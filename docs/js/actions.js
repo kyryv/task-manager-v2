@@ -1,11 +1,12 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=0.3.0';
-import { apply, purge, beforeFirstChange } from './sync.js?v=0.3.0';
-import { norm, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.3.0';
-import { showToast } from './toast.js?v=0.3.0';
+import { state } from './state.js?v=0.4.0';
+import { apply, purge, beforeFirstChange } from './sync.js?v=0.4.0';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.4.0';
+import { showToast } from './toast.js?v=0.4.0';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
+const findEvent = (id) => state.events.find((e) => e.id === id) || null;
 const short = (s) => (s.length > 40 ? s.slice(0, 38) + '…' : s);
 const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.now()) - 1;
 
@@ -14,14 +15,15 @@ async function change(make, msg, extra) {
   if (!(await beforeFirstChange())) return null;
   const res = make();
   if (!res) return null;
-  const { tasks = [], times = {}, added = [] } = res;
+  const { tasks = [], times = {}, added = [], events = [] } = res;
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean).map((t) => ({ ...t }));
   const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
-  apply({ tasks, times });
+  const eventsBefore = events.map((e) => findEvent(e.id) || { ...e, status: 'deleted' }).map((e) => ({ ...e }));
+  apply({ tasks, times, events });
   if (msg) {
     showToast(msg, () => {
       if (added.length) purge(added);
-      apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore });
+      apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore, events: eventsBefore.map((e) => ({ ...e, updated: Date.now() })) });
     }, extra);
   }
   return res;
@@ -129,3 +131,34 @@ export function remove(id) {
 
 // Days between two 'YYYY-MM-DD' strings, for the deadline rule in the editor.
 export const later = (a, b) => parseD(a) > parseD(b);
+
+/* ---------- events (Phase 3) ---------- */
+const TYPE_WORD = { online: 'online event', offline: 'event', birthday: 'birthday' };
+export function addEvent(p, ctx = {}) {
+  if (!p.title.trim()) return null;
+  const e = normEvent({
+    id: newId(), title: p.title.trim(), type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
+    date: p.date || p.due || ctx.date || state.today,
+    start: p.time ? p.time.start : '', end: p.time ? addMinutes(p.time.start, p.time.minutes) : '',
+    cat: p.cat || ctx.cat || '', repeat: p.repeat || '',
+  });
+  return change(() => ({ events: [e] }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}`);
+}
+export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+const minutesOf = (e) => { if (!e.start || !e.end) return 60; const [a, b] = [e.start, e.end].map((x) => x.split(':').map(Number)); return (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]); };
+export async function updateEvent(id, patch) {
+  const e = findEvent(id); if (!e) return;
+  if (!(await beforeFirstChange())) return;
+  apply({ events: [{ ...e, ...patch, updated: Date.now() }] });
+}
+// Drag: move an event to another day and/or time. A repeating event moves its whole series.
+export function moveEvent(id, day, start) {
+  const e = findEvent(id); if (!e) return;
+  const patch = { date: day || e.date, updated: Date.now() };
+  if (start) { patch.start = start; patch.end = addMinutes(start, minutesOf(e)); }
+  return change(() => ({ events: [{ ...e, ...patch }] }), `Moved “${short(e.title)}” · ${formatDay(patch.date, state.today)}${patch.start ? ' ' + patch.start : e.start ? ' ' + e.start : ''}`);
+}
+export function removeEvent(id) {
+  const e = findEvent(id); if (!e) return;
+  return change(() => ({ events: [{ ...e, status: 'deleted', updated: Date.now() }] }), `Deleted “${short(e.title)}”`);
+}

@@ -1,13 +1,14 @@
 // Saving. Changes apply to the in-memory store at once and are written to Firestore 250 ms later in one batch
 // (like v1). Incoming snapshots never overwrite a change that has not been saved yet ("your own edits win").
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=0.3.0';
-import { norm, ymd } from './model.js?v=0.3.0';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=0.4.0';
+import { norm, normEvent, ymd } from './model.js?v=0.4.0';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 const dirty = new Set();         // task ids changed locally, not yet saved
 const removed = new Set();       // task ids to delete for good (not used for normal deletes, which are restorable)
 const dirtyTimes = new Set();    // task ids whose time of day changed
+const dirtyEvents = new Set();   // event ids changed locally
 let timer = 0, saving = false;
 
 export function useBackend(b) { backend = b; }
@@ -20,6 +21,13 @@ export function receiveTasks(list) {
   dirty.forEach((id) => { if (!out.some((t) => t.id === id) && local.has(id)) out.push(local.get(id)); });
   set({ tasks: out });
 }
+export function receiveEvents(list) {
+  if (!dirtyEvents.size) { set({ events: list }); return; }
+  const local = new Map(state.events.map((e) => [e.id, e]));
+  const out = list.map((e) => (dirtyEvents.has(e.id) && local.has(e.id) ? local.get(e.id) : e));
+  dirtyEvents.forEach((id) => { if (!out.some((e) => e.id === id) && local.has(id)) out.push(local.get(id)); });
+  set({ events: out });
+}
 export function receiveTimes(map) {
   if (!dirtyTimes.size) { set({ times: map }); return; }
   const out = { ...map };
@@ -28,7 +36,12 @@ export function receiveTimes(map) {
 }
 
 // Apply new versions of tasks (and times) locally and queue them for saving.
-export function apply({ tasks = [], times = {} } = {}) {
+export function apply({ tasks = [], times = {}, events = [] } = {}) {
+  if (events.length) {
+    const byId = new Map(state.events.map((e) => [e.id, e]));
+    events.forEach((e) => { const n = normEvent(e); byId.set(n.id, n); dirtyEvents.add(n.id); });
+    state.events = [...byId.values()];
+  }
   if (tasks.length) {
     const byId = new Map(state.tasks.map((t) => [t.id, t]));
     tasks.forEach((t) => { const n = norm(t); byId.set(n.id, n); dirty.add(n.id); removed.delete(n.id); });
@@ -40,7 +53,7 @@ export function apply({ tasks = [], times = {} } = {}) {
     tkeys.forEach((id) => { if (times[id]) next[id] = times[id]; else delete next[id]; dirtyTimes.add(id); });
     state.times = next;
   }
-  set({ tasks: state.tasks, times: state.times });
+  set({ tasks: state.tasks, times: state.times, events: state.events });
   queue();
 }
 // Remove tasks completely (only used to undo adding a task).
@@ -58,27 +71,28 @@ function queue() {
 }
 async function flush() {
   if (saving) { queue(); return; }
-  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes];
-  if (!ids.length && !rem.length && !tids.length) return;
-  dirty.clear(); removed.clear(); dirtyTimes.clear();
+  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents];
+  if (!ids.length && !rem.length && !tids.length && !eids.length) return;
+  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear();
+  const events = eids.map((id) => state.events.find((e) => e.id === id)).filter(Boolean);
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const tasks = ids.map((id) => byId.get(id)).filter(Boolean);
   const times = tids.filter((id) => state.times[id]).map((id) => [id, state.times[id]]);
   const removedTimes = tids.filter((id) => !state.times[id]);
   saving = true;
   // Firestore applies the write to the offline cache at once; the promise waits for the server.
-  const done = backend.write({ tasks, removed: rem, times, removedTimes });
+  const done = backend.write({ tasks, removed: rem, times, removedTimes, events });
   saving = false;
   setSync(navigator.onLine ? 'Saving…' : 'Offline — saved on this device');
   try { await done; setSync('Saved'); }
   catch (e) {
-    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id));
+    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id));
     setSync('Not saved yet — retrying');
     setTimeout(queue, 5000);
   }
 }
 const setSync = (s) => set({ sync: s });
-export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size > 0 || saving;
+export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size > 0 || saving;
 addEventListener('beforeunload', (e) => { if (backend && pendingSave()) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- backups (v1's export format, which v1 can import) ---------- */
@@ -91,9 +105,9 @@ function download(name, data) {
 export async function exportBackup() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
-  const data = backend ? await backend.readAll() : { tasks: state.tasks, categories: state.folders };
+  const data = backend ? await backend.readAll() : { tasks: state.tasks, categories: state.folders, events: state.events };
   download(`tasks-${ymd(d)}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`,
-    { app: 'task-manager', version: 2, exported: d.toISOString(), categories: data.categories || [], tasks: data.tasks });
+    { app: 'task-manager', version: 2, exported: d.toISOString(), categories: data.categories || [], tasks: data.tasks, events: data.events || [] });
 }
 
 // The first time v2 is about to change an account, ask once for a backup. Resolves when it is OK to go on.

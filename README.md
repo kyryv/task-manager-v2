@@ -6,7 +6,7 @@ dark theme. It runs on the **same Firebase project and data as v1**
 
 - **Web address:** https://kyryv.github.io/task-manager-v2/
 - **Design and plan:** Figma file “Task Manager”, page **v2 · Plan & UX** (mockups A–L, boards 01–11)
-- **Status:** Phase 2: the Day list, schedule, task editor, adding, completing and drag-and-drop. **v2 now writes** (same data as v1).
+- **Status:** Phase 3: events (online, offline, birthdays) on top of Phase 2 (Day list, schedule, task editor, adding, completing, drag-and-drop). **v2 writes** (same data as v1).
 - **Try it without signing in:** https://kyryv.github.io/task-manager-v2/?demo (example data from the plan, nothing saved)
 
 ## How it fits with v1
@@ -16,7 +16,7 @@ dark theme. It runs on the **same Firebase project and data as v1**
 | Firebase project | `task-manager-vkyry`, Google sign-in, the same `allowed` list and Firestore rules |
 | Tasks | `users/{uid}/tasks/{id}`: exactly v1’s 18 fields, always written whole (`docs/js/model.js` → `norm`) |
 | Folders | `users/{uid}/meta/categories`; v2 adds `parent` (sub-folders) and `icon`, which v1 keeps when it saves |
-| New, v2 only | `tasktimes` (a task’s time of day, Phase 2); later `goals`, `goallog`, `events`, `reminders`, `meta/v2prefs`. v1 ignores them. |
+| New, v2 only | `tasktimes` (a task’s time of day), `events` { title, type online/offline/birthday, date, start, end, place, link, cat, repeat }; later `goals`, `goallog`, `reminders`, `meta/v2prefs`. v1 ignores them. |
 | SDK | Firebase JS 10.14.1, like v1: both apps share one offline cache on kyryv.github.io |
 | Hosting | GitHub Pages from `docs/`. `kyryv.github.io` is already an authorised domain and allowed by the API key, so no Google Cloud change is needed. |
 
@@ -41,6 +41,7 @@ docs/
   js/parse.js         quick add, same rules as v1 + times ("15:00–16:00")
   js/day.js           Day list and schedule
   js/editor.js        task editor (side sheet) with steps
+  js/eventeditor.js   event editor (online link, offline place, birthdays)
   js/actions.js       add, complete (v1 repeat rules), dates, times, delete — all with Undo
   js/sync.js          batched saving, "your unsaved edits win", backup prompt, export
   js/dnd.js           drag to the schedule or a calendar day
@@ -62,8 +63,8 @@ Without it, test on the GitHub Pages address.
 
 0. Setup: repo, Pages, sign-in, shared data store ✓
 1. Shell: command bar (Ctrl+K), Help (?), first-run tour, 2×2 grid with splitters, Undo toast, mobile tabs ✓
-2. Day + Calendar: statuses, collapsed done, schedule with timed tasks, drag to timeline / calendar, task editor ← **now**
-3. Events
+2. Day + Calendar: statuses, collapsed done, schedule with timed tasks, drag to timeline / calendar, task editor ✓
+3. Events: online / offline / birthday, repeat rules, schedule + calendar chips, event editor ← **now**
 4. Folders: sub-folders, folder icons, windows, Settings / Done / Trash
 5. Goals: quests and habits (amount + unit, charts)
 6. Reminders: unread / upcoming / read

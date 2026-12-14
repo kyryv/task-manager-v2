@@ -1,12 +1,27 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=0.3.0';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.3.0';
-import { icon } from './icons.js?v=0.3.0';
-import { selectDay } from './panels.js?v=0.3.0';
-import { showToast } from './toast.js?v=0.3.0';
-import { parseQuick } from './parse.js?v=0.3.0';
-import { addTask } from './actions.js?v=0.3.0';
-import { openEditor } from './editor.js?v=0.3.0';
+import { state, set } from './state.js?v=0.4.0';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.4.0';
+import { icon } from './icons.js?v=0.4.0';
+import { selectDay } from './panels.js?v=0.4.0';
+import { showToast } from './toast.js?v=0.4.0';
+import { parseQuick } from './parse.js?v=0.4.0';
+import { addTask, addEvent } from './actions.js?v=0.4.0';
+import { openEventEditor } from './eventeditor.js?v=0.4.0';
+import { occursOn, addDays } from './model.js?v=0.4.0';
+const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
+const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
+function eventHtml(p) {
+  const ev = p.event; const f = ev.type === 'birthday' ? null : folderOf(p.cat || state.folderFilter);
+  const day = p.date || p.due || (noDate ? state.today : state.selected);
+  const bits = [];
+  if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
+  bits.push(`<span>${formatDay(day, state.today)}</span>`);
+  if (p.time && ev.type !== 'birthday') bits.push(`<span>${icon('time', 16)}${p.time.start}–${addMinutesLabel(p.time)}</span>`);
+  if (ev.type === 'birthday') bits.push('<span>every year</span>');
+  return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
+}
+const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+import { openEditor } from './editor.js?v=0.4.0';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -49,7 +64,13 @@ function build(q) {
   if (!text) return;
   const low = text.toLowerCase();
   const p = parseQuick(text, { today: state.today, folders: state.folders });
+  if (p.title && p.event) options.push({ kind: 'create', ev: true, parsed: p, html: eventHtml(p) });
   if (p.title) options.push({ kind: 'create', parsed: p, html: createHtml(p) });
+  state.events.filter((e) => e.status !== 'deleted' && e.title.toLowerCase().includes(low)).slice(0, 4).forEach((e) => {
+    let next = e.date; for (let i = 0; i < 400 && !occursOn(e, next < state.today ? state.today : next); i++) next = addDays(next < state.today ? state.today : next, 1);
+    const when = next < state.today ? state.today : next;
+    options.push({ kind: 'event', event: e, day: occursOn(e, when) ? when : e.date, html: `<span class="muted">${icon(TYPE_ICON[e.type], 16)}</span><span class="t">${esc(e.title)}</span><span class="m"><span>${formatDay(occursOn(e, when) ? when : e.date, state.today)}${e.start ? ' ' + e.start : ''}</span></span>` });
+  });
   const hits = state.tasks.filter((t) => t.status !== 'deleted' && t.title.toLowerCase().includes(low))
     .sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.date || a.due || '9').localeCompare(b.date || b.due || '9'))
     .slice(0, 8);
@@ -68,7 +89,7 @@ function paint() {
   if (!options.length) { pop.hidden = true; box.setAttribute('aria-expanded', 'false'); return; }
   let html = '', sec = '';
   options.forEach((o, i) => {
-    const s = o.kind === 'create' ? 'Create' : o.kind === 'task' ? 'Matches' : 'Go to';
+    const s = o.kind === 'create' ? 'Create' : o.kind === 'task' || o.kind === 'event' ? 'Matches' : 'Go to';
     if (s !== sec) { sec = s; html += `<li class="sec" role="presentation">${s}</li>`; }
     html += `<li class="opt" role="option" id="opt${i}" data-i="${i}" aria-selected="${i === active}" ${o.disabled ? 'aria-disabled="true"' : ''}>${o.html}</li>`;
   });
@@ -89,11 +110,13 @@ function choose(i) {
   const o = options[i];
   if (!o || o.disabled) return;
   if (o.kind === 'create') {
-    addTask(o.parsed, { date: noDate ? '' : state.selected, cat: state.folderFilter });
+    if (o.ev) addEvent(o.parsed, { date: noDate ? state.today : state.selected, cat: state.folderFilter });
+    else addTask(o.parsed, { date: noDate ? '' : state.selected, cat: state.folderFilter });
     input.value = ''; options = []; active = -1; paint(); input.focus();
     return;
   }
   close();
+  if (o.kind === 'event') { selectDay(o.day); openEventEditor(o.event.id); return; }
   if (o.kind === 'task') {
     const t = o.task, when = t.date || t.due;
     if (when) selectDay(when);

@@ -1,7 +1,7 @@
 // Quick add, ported from v1 so typing works the same in both versions:
 //   "Essay due fri #uni", "Gym tomorrow 17:00", "Standup every weekday 09:30-09:45", "Read 20.11".
 // v2 adds times of day ("15:00", "15:00–16:00"). Pure: pass `today` and the folders in.
-import { ymd, parseD, addDays, makeSpec, repeatLabel } from './model.js?v=0.3.0';
+import { ymd, parseD, addDays, makeSpec, repeatLabel } from './model.js?v=0.4.0';
 
 const WDS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
@@ -78,9 +78,11 @@ function repeatFrom(phrase, nStr, word) {
 const hhmm = (h, m) => `${String(+h).padStart(2, '0')}:${m}`;
 const minutesBetween = (a, b) => { const [ah, am] = a.split(':').map(Number), [bh, bm] = b.split(':').map(Number); return (bh * 60 + bm) - (ah * 60 + am); };
 
-// Returns { title, cat, unknownFolder, date, due, repeat, time: {start, minutes} | null, tokens: [{label, kind}] }.
+// Returns { title, cat, unknownFolder, date, due, repeat, time: {start, minutes} | null, tokens,
+//   event: { type, link } | null }. `event` is set when the text looks like an event: a time range
+//   ("15:00–16:00"), "online" / "offline", a link, or "bday" / "birthday".
 export function parseQuick(text, { today, folders = [] }) {
-  const out = { title: '', cat: null, unknownFolder: null, date: null, due: null, repeat: null, time: null, tokens: [] };
+  const out = { title: '', cat: null, unknownFolder: null, date: null, due: null, repeat: null, time: null, tokens: [], event: null };
   let s = ' ' + text + ' ';
   const cut = (start, len) => { s = s.slice(0, start) + ' ' + s.slice(start + len); };
   let m;
@@ -100,6 +102,13 @@ export function parseQuick(text, { today, folders = [] }) {
     if (hit) { out.cat = hit.id; out.tokens.push({ kind: 'folder', label: hit.name, folder: hit }); cut(m.index, m[0].length); }
     else out.unknownFolder = m[2]; // stays in the title; new folders are made in the Folders panel
   }
+  // event hints
+  let range = false, type = null, link = '';
+  if ((m = /(^|\s)(https?:\/\/\S+)(?=\s)/i.exec(s))) { link = m[2]; type = 'online'; cut(m.index + m[1].length, m[2].length); }
+  if ((m = /(^|\s)(online)(?=\s)/i.exec(s))) { type = 'online'; cut(m.index + m[1].length, m[2].length); }
+  else if ((m = /(^|\s)(offline|in person)(?=\s)/i.exec(s))) { type = 'offline'; cut(m.index + m[1].length, m[2].length); }
+  let bday = false;
+  if ((m = /(^|\s)(b-?day|birthday)(?=\s)/i.exec(s))) { bday = true; type = 'birthday'; cut(m.index + m[1].length, m[2].length); }
   // repeat (before dates, so "every fri" is not read as a date); "every …" wins over a bare "weekly"
   const all = [];
   const reG = new RegExp(REPEAT_SRC, 'gi');
@@ -117,6 +126,7 @@ export function parseQuick(text, { today, folders = [] }) {
     let minutes = 60;
     if (m[6] != null) { const mins = minutesBetween(start, hhmm(m[6], m[7])); if (mins > 0) minutes = mins; }
     out.time = { start, minutes };
+    if (m[6] != null) range = true;
     out.tokens.push({ kind: 'time', label: m[6] != null ? `${start}–${hhmm(m[6], m[7])}` : start });
     cut(m.index + m[1].length, m[2].length);
     break;
@@ -143,5 +153,7 @@ export function parseQuick(text, { today, folders = [] }) {
     cut(found.m.index + found.m[1].length, found.phrase.length);
   }
   out.title = s.replace(/\s+/g, ' ').trim();
+  if (bday) out.title = /birthday/i.test(out.title) || !out.title ? out.title || 'Birthday' : out.title.replace(/[’']s$/i, '') + '’s birthday';
+  if (type || range) out.event = { type: type || 'offline', link };
   return out;
 }

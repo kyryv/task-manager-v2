@@ -280,3 +280,17 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .modalcard h2 { font-size: var(--fs-xl); }
 .modalcard p { line-height: 1.5; color: var(--text); }
 .modalbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* ---------- events ---------- */
+.blk.ev { border: 0; background: var(--card); padding: 4px 6px; }
+.blk.ev .eic { flex: none; display: grid; place-items: center; width: 22px; height: 18px; color: var(--text); }
+.allday { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: none; }
+.evchip { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 10px; background: var(--card); border-radius: var(--r-sm); cursor: pointer; user-select: none; }
+.evchip .title { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day .evs { display: grid; gap: 2px; min-width: 0; margin-top: auto; }
+.day .evc { display: flex; align-items: center; gap: 4px; min-width: 0; height: 17px; padding: 0 5px; border-radius: 4px; background: var(--line); font-size: var(--fs-xs); font-weight: 600; color: var(--text); }
+.day .evc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day.past .evc { opacity: .6; }
+.day .evmore { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); padding-left: 2px; }
+@container (max-width: 560px) { .day .evc span { display: none; } .day .evs { display: flex; flex-wrap: wrap; gap: 2px; } .day .evc { padding: 0 3px; } }
+a.btn { text-decoration: none; }

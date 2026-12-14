@@ -187,6 +187,55 @@ export function progressOf(t, tasks) {
   return { done: steps.filter((s) => s.status === 'done').length, all: steps.length };
 }
 
+/* ---------- events (v2 only: users/{uid}/events/{id}, v1 never reads them) ---------- */
+export const EVENT_TYPES = ['online', 'offline', 'birthday'];
+const okTime = (s) => (typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : '');
+export function normEvent(e, now = Date.now()) {
+  const type = EVENT_TYPES.includes(e.type) ? e.type : 'offline';
+  const date = typeof e.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(e.date) ? e.date : todayStr();
+  let start = type === 'birthday' ? '' : okTime(e.start);
+  let end = start ? okTime(e.end) : '';
+  if (end && end <= start) end = '';
+  return {
+    id: String(e.id || newId()),
+    title: String(e.title || '').slice(0, 300),
+    desc: typeof e.desc === 'string' ? e.desc.slice(0, 5000) : '',
+    type, date, start, end,
+    place: typeof e.place === 'string' ? e.place.slice(0, 300) : '',
+    link: typeof e.link === 'string' && /^https?:\/\//i.test(e.link) ? e.link.slice(0, 1000) : '',
+    cat: type === 'birthday' ? '' : e.cat ? String(e.cat) : '', // birthdays stand on their own
+    repeat: type === 'birthday' ? '1y' : (typeof e.repeat === 'string' && parseSpec(e.repeat) ? e.repeat : ''),
+    status: e.status === 'deleted' ? 'deleted' : 'active',
+    created: +e.created || now,
+    updated: +e.updated || now,
+  };
+}
+// Does an event (with its repeat rule) happen on `day`?
+export function occursOn(e, day) {
+  if (e.status === 'deleted' || day < e.date) return false;
+  if (day === e.date) return true;
+  const p = parseSpec(e.repeat);
+  if (!p) return false;
+  const a = parseD(e.date), b = parseD(day);
+  if (p.u === 'd') return daysBetween(e.date, day) % p.n === 0;
+  if (p.u === 'w') {
+    const weeks = Math.round((weekStart(day) - weekStart(e.date)) / (7 * 864e5));
+    if (weeks % p.n) return false;
+    return p.days ? p.days.includes(b.getDay()) : b.getDay() === a.getDay();
+  }
+  const months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+  if (p.u === 'm' && months % p.n) return false;
+  if (p.u === 'y' && (months % 12 || (months / 12) % p.n)) return false;
+  // same day of the month; the 29th–31st fall on the month's last day when the month is shorter
+  const last = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
+  return b.getDate() === Math.min(a.getDate(), last);
+}
+// Events on a day: all-day first, then by start time.
+export function eventsOn(events, day) {
+  return events.filter((e) => occursOn(e, day))
+    .sort((x, y) => (x.start ? 1 : 0) - (y.start ? 1 : 0) || x.start.localeCompare(y.start) || x.title.localeCompare(y.title));
+}
+
 /* ---------- calendar ---------- */
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // Day strings for a month view, weeks starting on Monday: 5 or 6 full weeks.

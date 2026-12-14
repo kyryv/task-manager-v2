@@ -1,18 +1,33 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=0.3.0';
+import { state, set } from './state.js?v=0.4.0';
 import {
-  formatHeading, addDays, parseD, monthGrid, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=0.3.0';
-import { icon } from './icons.js?v=0.3.0';
-import { renderDay } from './day.js?v=0.3.0';
-import { toggleDone } from './actions.js?v=0.3.0';
-import { openEditor } from './editor.js?v=0.3.0';
-import { wasDragging } from './dnd.js?v=0.3.0';
+  formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
+} from './model.js?v=0.4.0';
+import { icon } from './icons.js?v=0.4.0';
+import { renderDay } from './day.js?v=0.4.0';
+import { toggleDone } from './actions.js?v=0.4.0';
+import { openEditor } from './editor.js?v=0.4.0';
+import { wasDragging } from './dnd.js?v=0.4.0';
+import { openEventEditor } from './eventeditor.js?v=0.4.0';
+const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+// Events in the chosen folder (birthdays have no folder: shown only when no folder is chosen).
+export function visibleEvents(s = state) {
+  const ev = s.events.filter((e) => e.status !== 'deleted');
+  if (!s.folderFilter) return ev;
+  const ids = folderIds(s);
+  return ev.filter((e) => ids.has(e.cat));
+}
+function folderIds(s) {
+  const ids = new Set([s.folderFilter]);
+  let grew = true;
+  while (grew) { grew = false; for (const f of s.folders) if (f.parent && ids.has(f.parent) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
+  return ids;
+}
 // Tasks in the chosen folder (and its sub-folders), or all tasks.
 export function visibleTasks(s = state) {
   if (!s.folderFilter) return s.tasks;
@@ -35,6 +50,7 @@ export function selectDay(d) {
 function renderCalendar(s) {
   const el = document.getElementById('p-calendar');
   const tasks = visibleTasks(s);
+  const events = visibleEvents(s);
   const sel = parseD(s.selected);
   const { y, m } = s.month || { y: sel.getFullYear(), m: sel.getMonth() };
   const days = monthGrid(y, m);
@@ -52,9 +68,12 @@ function renderCalendar(s) {
       if (mk.tasks) { marks.push(`<span class="muted">${icon('task', 12)}${mk.tasks}</span>`); words.push(plural(mk.tasks, 'task', 'tasks')); }
       if (mk.deadlines) { marks.push(`<span class="${mk.soon ? 'soon' : ''}">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline', 'deadlines')); }
     }
+    const evs = other ? [] : eventsOn(events, d);
+    if (evs.length) words.push(plural(evs.length, 'event', 'events'));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
+    const chips = evs.slice(0, 2).map((ev) => `<span class="evc" data-drag-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (evs.length > 2 ? `<span class="evmore">+${evs.length - 2} more</span>` : '');
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}">
-      <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}</button>`;
+      <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
   }).join('');
   el.innerHTML = `<div class="phead">
       <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}
@@ -111,7 +130,7 @@ function renderGoals(s) {
       : 'Habits — counted in minutes, times, km… with a chart per habit — arrive in <b>Phase 5</b>.'}</p></div>`;
 }
 
-export function renderPanels(s) { renderDay(s, visibleTasks(s)); renderCalendar(s); renderFolders(s); renderGoals(s); }
+export function renderPanels(s) { renderDay(s, visibleTasks(s), visibleEvents(s)); renderCalendar(s); renderFolders(s); renderGoals(s); }
 
 export function initPanels() {
   document.getElementById('grid').addEventListener('click', (e) => {
@@ -119,6 +138,8 @@ export function initPanels() {
     const tg = e.target.closest('[data-toggle]');
     if (tg) { toggleDone(tg.dataset.toggle); return; }
     if (e.target.closest('[data-showdone]')) { set({ showDone: !state.showDone }); return; }
+    const oe = e.target.closest('[data-open-event]');
+    if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent); return; }
     const op = e.target.closest('[data-open]');
     if (op && !e.target.closest('button')) { openEditor(op.dataset.open); return; }
     const b = e.target.closest('button');

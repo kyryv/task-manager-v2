@@ -1,9 +1,9 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=0.3.0';
-import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=0.3.0';
-import { parseQuick } from './parse.js?v=0.3.0';
-import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=0.3.0';
-import { icon } from './icons.js?v=0.3.0';
+import { state, set, subscribe } from './state.js?v=0.4.0';
+import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=0.4.0';
+import { parseQuick } from './parse.js?v=0.4.0';
+import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=0.4.0';
+import { icon } from './icons.js?v=0.4.0';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,6 +14,7 @@ let openId = '', lastFocus = null, timer = 0;
 
 export function openEditor(id) {
   if (!find(id)) return;
+  sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'task' })); // the event editor lets go of the sheet
   lastFocus = document.activeElement;
   openId = id;
   set({ editing: id });

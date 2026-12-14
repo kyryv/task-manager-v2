@@ -1,11 +1,11 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state } from './state.js?v=0.3.0';
+import { state } from './state.js?v=0.4.0';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
-  progressOf, repeatLabel, ymd, addDays,
-} from './model.js?v=0.3.0';
-import { icon } from './icons.js?v=0.3.0';
+  progressOf, repeatLabel, ymd, addDays, eventsOn,
+} from './model.js?v=0.4.0';
+import { icon } from './icons.js?v=0.4.0';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -80,10 +80,14 @@ function lists(tasks) {
 /* ---------- schedule ---------- */
 const toMin = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 export const fromMin = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
-function schedule(tasks) {
+const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
+function schedule(tasks, events) {
   const sel = state.selected;
+  const dayEvents = eventsOn(events, sel);
+  const allDay = dayEvents.filter((e) => !e.start);
   const items = tasks.filter((t) => t.status !== 'deleted' && state.times[t.id] && (t.date === sel || t.due === sel))
     .map((t) => ({ t, s: toMin(state.times[t.id].start), e: toMin(state.times[t.id].start) + state.times[t.id].minutes }))
+    .concat(dayEvents.filter((e) => e.start).map((ev) => ({ ev, s: toMin(ev.start), e: ev.end ? toMin(ev.end) : toMin(ev.start) + 60 })))
     .sort((a, b) => a.s - b.s);
   // side-by-side lanes for overlapping items
   const lanesEnd = [];
@@ -91,8 +95,12 @@ function schedule(tasks) {
   const lanes = Math.max(1, lanesEnd.length);
   const hours = [];
   for (let h = FIRST_HOUR; h <= LAST_HOUR; h++) hours.push(`<div class="hr" style="top:${(h - FIRST_HOUR) * HOUR_PX}px"><span>${String(h).padStart(2, '0')}</span></div>`);
-  const blocks = items.map(({ t, s, e, lane }) => {
+  const blocks = items.map(({ t, ev, s, e, lane }) => {
     const top = (s - FIRST_HOUR * 60) / 60 * HOUR_PX, h = Math.max(22, (e - s) / 60 * HOUR_PX - 2);
+    if (ev) {
+      return `<div class="blk ev" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}">
+        <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm">${fromMin(s)}–${fromMin(e)}${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span></span>${folderMark(ev)}</div>`;
+    }
     const [ic, cls] = statusIcon(t);
     return `<div class="blk${t.status === 'done' ? ' done' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">
       <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon(ic, 16)}</button>
@@ -103,7 +111,8 @@ function schedule(tasks) {
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
     if (m >= FIRST_HOUR * 60 && m <= LAST_HOUR * 60) now = `<div class="now" style="top:${(m - FIRST_HOUR * 60) / 60 * HOUR_PX}px" aria-hidden="true"></div>`;
   }
-  return `<div class="sched"><h3>${icon('time', 16)}<span>SCHEDULE</span></h3>
+  const strip = allDay.length ? `<ul class="allday">${allDay.map((ev) => `<li class="evchip" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span>${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
+  return `<div class="sched"><h3>${icon('time', 16)}<span>SCHEDULE</span></h3>${strip}
     <div class="tl" data-tl><div class="tl-grid" data-drop="timeline" data-day="${sel}" style="height:${(LAST_HOUR - FIRST_HOUR) * HOUR_PX}px" aria-label="Schedule for ${formatHeading(sel)}">${hours.join('')}<div class="tl-items">${blocks}</div>${now}<div class="tl-drop" hidden></div></div></div></div>`;
 }
 
@@ -123,7 +132,7 @@ new ResizeObserver(() => {
   if (visible && (!lastVisible || scrolledFor !== state.selected)) scrollToStart(tl, state.selected);
   lastVisible = visible;
 }).observe(document.getElementById('p-day'));
-export function renderDay(s, tasks) {
+export function renderDay(s, tasks, events = []) {
   const el = document.getElementById('p-day');
   const keep = el.querySelector('[data-tl]');
   const prevScroll = keep ? keep.scrollTop : null;
@@ -137,7 +146,7 @@ export function renderDay(s, tasks) {
       <span class="grow"></span>
       <span class="chip" title="Deadlines after today, up to 7 days ahead">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</span>
     </div>
-    <div class="daybody"><div class="daylist">${lists(tasks)}</div>${schedule(tasks)}</div>`;
+    <div class="daybody"><div class="daylist">${lists(tasks)}</div>${schedule(tasks, events)}</div>`;
   el.querySelector('.daylist').scrollTop = listScroll;
   const tl = el.querySelector('[data-tl]');
   if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll;

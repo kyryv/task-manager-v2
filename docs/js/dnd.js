@@ -1,11 +1,11 @@
-// Drag a task (a Day row or a schedule block):
+// Drag a task or an event (a Day row, a schedule block or an all-day chip):
 //   onto the schedule   → give it a time on that day (15-minute steps)
 //   onto a calendar day → plan it for that day (hold Shift: make it the deadline)
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=0.3.0';
-import { setTime, setDay } from './actions.js?v=0.3.0';
-import { formatHeading } from './model.js?v=0.3.0';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=0.3.0';
+import { state } from './state.js?v=0.4.0';
+import { setTime, setDay, moveEvent } from './actions.js?v=0.4.0';
+import { formatHeading } from './model.js?v=0.4.0';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=0.4.0';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -27,9 +27,11 @@ function targetAt(x, y) {
 }
 
 function start(e, item) {
-  const id = item.dataset.dragId;
-  const t = state.tasks.find((x) => x.id === id);
+  const evId = item.dataset.dragEvent;
+  const id = evId || item.dataset.dragId;
+  const t = evId ? state.events.find((x) => x.id === id) : state.tasks.find((x) => x.id === id);
   if (!t) return;
+  const evMinutes = evId && t.start && t.end ? (+t.end.slice(0, 2) * 60 + +t.end.slice(3)) - (+t.start.slice(0, 2) * 60 + +t.start.slice(3)) : 60;
   const r = item.getBoundingClientRect();
   const ghost = document.createElement('div');
   ghost.className = 'ghost';
@@ -39,7 +41,7 @@ function start(e, item) {
   hint.className = 'drophint';
   document.body.append(ghost, hint);
   item.classList.add('dragging-src');
-  drag = { id, t, item, ghost, hint, minutes: (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
+  drag = { id, t, item, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
   document.body.classList.add('is-dragging');
   move(e);
 }
@@ -51,7 +53,7 @@ function move(e) {
   const tg = targetAt(e.clientX, e.clientY);
   drag.target = null;
   let text = '';
-  if (tg && tg.dataset.drop === 'timeline') {
+  if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
     const m = slotAt(tg, e.clientY, drag.minutes);
     const ind = tg.querySelector('.tl-drop');
     ind.hidden = false;
@@ -61,9 +63,14 @@ function move(e) {
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');
-    const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
-    drag.target = { kind: 'day', day: tg.dataset.day, field };
-    text = `${field === 'due' ? 'Deadline' : 'Do on'} ${formatHeading(tg.dataset.day)}` + (field === 'date' ? ' · Shift = deadline' : '');
+    if (drag.isEvent) {
+      drag.target = { kind: 'day', day: tg.dataset.day };
+      text = `Move to ${formatHeading(tg.dataset.day)}` + (drag.t.repeat ? ' (whole series)' : '');
+    } else {
+      const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
+      drag.target = { kind: 'day', day: tg.dataset.day, field };
+      text = `${field === 'due' ? 'Deadline' : 'Do on'} ${formatHeading(tg.dataset.day)}` + (field === 'date' ? ' · Shift = deadline' : '');
+    }
   }
   drag.hint.hidden = !text;
   drag.hint.textContent = text;
@@ -78,7 +85,8 @@ function end(drop) {
   clearMarks();
   justDragged = Date.now();
   if (!drop || !d.target) return;
-  if (d.target.kind === 'time') setTime(d.id, d.target.day, d.target.start, d.minutes);
+  if (d.isEvent) moveEvent(d.id, d.target.day, d.target.kind === 'time' ? d.target.start : '');
+  else if (d.target.kind === 'time') setTime(d.id, d.target.day, d.target.start, d.minutes);
   else if (d.target.kind === 'day') setDay(d.id, d.target.field, d.target.day);
 }
 
@@ -86,7 +94,7 @@ export function initDnd() {
   let pending = null;
   document.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || drag) return;
-    const item = e.target.closest('[data-drag-id]');
+    const item = e.target.closest('[data-drag-id], [data-drag-event]');
     if (!item || e.target.closest('button, input, select, textarea, a')) return;
     pending = { x: e.clientX, y: e.clientY, item, touch: e.pointerType !== 'mouse', t0: Date.now(), ev: e };
     if (pending.touch) {
