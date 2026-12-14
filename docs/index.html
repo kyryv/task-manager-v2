@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/tokens.css?v=0.2.0">
-<link rel="stylesheet" href="css/app.css?v=0.2.0">
+<link rel="stylesheet" href="css/tokens.css?v=0.3.0">
+<link rel="stylesheet" href="css/app.css?v=0.3.0">
 </head>
 <body>
 
@@ -40,7 +40,7 @@
     </div>
     <div class="legend" id="legend" role="group" aria-label="Filter by folder"></div>
     <button type="button" class="btn" id="helpBtn" aria-haspopup="dialog" aria-expanded="false"><span data-icon="help"></span><span>Help</span></button>
-    <div class="pop cmdpop" id="cmdPop" hidden><ul id="cmdList" role="listbox" aria-label="Results"></ul><p class="pophint">↑↓ choose · Enter open · Esc close</p></div>
+    <div class="pop cmdpop" id="cmdPop" hidden><ul id="cmdList" role="listbox" aria-label="Results"></ul><p class="pophint">Enter adds · ↑↓ pick a match · Esc close</p></div>
   </header>
 
   <main class="grid" id="grid">
@@ -57,14 +57,33 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden>
     <span class="toastmsg" id="toastMsg"></span>
+    <button type="button" class="btn" id="toastExtra" hidden></button>
     <button type="button" class="btn primary" id="toastUndo">Undo</button>
     <span class="toastbar"><i id="toastBar"></i></span>
   </div>
 
   <div class="pop helppop" id="helpPop" role="dialog" aria-labelledby="helpTitle" hidden></div>
   <div class="tour" id="tour" role="dialog" aria-live="polite" hidden></div>
+
+  <aside class="sheet" id="editor" role="dialog" aria-modal="false" aria-labelledby="edTitleLbl" hidden></aside>
+
+  <div class="modal" id="backupDlg" role="dialog" aria-modal="true" aria-labelledby="bkTitle" hidden>
+    <div class="modalcard">
+      <h2 id="bkTitle">Back up before the first change?</h2>
+      <p>This is the first time v2 changes tasks on your account. v1 and v2 share the same data, so a backup protects both. The file is v1’s export format: v1 can import it.</p>
+      <div class="modalbtns"><button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn" data-skip>Continue without</button><button type="button" class="btn primary" data-backup>Download backup and continue</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="stepsDlg" role="dialog" aria-modal="true" aria-labelledby="stTitle" hidden>
+    <div class="modalcard">
+      <h2 id="stTitle">Complete the open steps too?</h2>
+      <p data-msg></p>
+      <div class="modalbtns"><button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn" data-only>Only this task</button><button type="button" class="btn primary" data-all>Complete all</button></div>
+    </div>
+  </div>
 </div>
 
-<script type="module" src="js/app.js?v=0.2.0"></script>
+<script type="module" src="js/app.js?v=0.3.0"></script>
 </body>
 </html>

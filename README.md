@@ -6,7 +6,7 @@ dark theme. It runs on the **same Firebase project and data as v1**
 
 - **Web address:** https://kyryv.github.io/task-manager-v2/
 - **Design and plan:** Figma file “Task Manager”, page **v2 · Plan & UX** (mockups A–L, boards 01–11)
-- **Status:** Phase 1: the app shell (command bar, 2×2 grid, calendar, Help, tour), still **read-only**. Nothing is written yet.
+- **Status:** Phase 2: the Day list, schedule, task editor, adding, completing and drag-and-drop. **v2 now writes** (same data as v1).
 - **Try it without signing in:** https://kyryv.github.io/task-manager-v2/?demo (example data from the plan, nothing saved)
 
 ## How it fits with v1
@@ -16,11 +16,11 @@ dark theme. It runs on the **same Firebase project and data as v1**
 | Firebase project | `task-manager-vkyry`, Google sign-in, the same `allowed` list and Firestore rules |
 | Tasks | `users/{uid}/tasks/{id}`: exactly v1’s 18 fields, always written whole (`docs/js/model.js` → `norm`) |
 | Folders | `users/{uid}/meta/categories`; v2 adds `parent` (sub-folders) and `icon`, which v1 keeps when it saves |
-| New, v2 only | `goals`, `goallog`, `events`, `reminders`, `tasktimes`, `meta/v2prefs` (added in later phases; v1 ignores them) |
+| New, v2 only | `tasktimes` (a task’s time of day, Phase 2); later `goals`, `goallog`, `events`, `reminders`, `meta/v2prefs`. v1 ignores them. |
 | SDK | Firebase JS 10.14.1, like v1: both apps share one offline cache on kyryv.github.io |
 | Hosting | GitHub Pages from `docs/`. `kyryv.github.io` is already an authorised domain and allowed by the API key, so no Google Cloud change is needed. |
 
-Before the first version that **writes** (Phase 2), export a backup from v1 (**Settings → Export (.json)**).
+Before v2 changes anything on an account for the first time, it offers to download a backup in v1’s export format (v1 can import it). Help → Export (.json) makes one any time.
 
 ## Files
 
@@ -37,11 +37,17 @@ docs/
   js/state.js         the one in-memory store every panel reads
   js/layout.js        2×2 grid, splitters, maximise, phone tabs
   js/panels.js        Day, Calendar, Folders, Goals
-  js/cmdbar.js        command bar: search and go to (adding in Phase 2)
+  js/cmdbar.js        command bar: add (with preview), search, go to
+  js/parse.js         quick add, same rules as v1 + times ("15:00–16:00")
+  js/day.js           Day list and schedule
+  js/editor.js        task editor (side sheet) with steps
+  js/actions.js       add, complete (v1 repeat rules), dates, times, delete — all with Undo
+  js/sync.js          batched saving, "your unsaved edits win", backup prompt, export
+  js/dnd.js           drag to the schedule or a calendar day
   js/help.js          Help (?) and the first-run tour
   js/toast.js         Undo message (5 s, Ctrl+Z)
   js/demo.js          example data for ?demo
-tests/model.test.mjs  run: npm test   (Node 20+)
+tests/*.test.mjs      run: npm test   (Node 20+)
 tools/serve.mjs       local server: node tools/serve.mjs → http://localhost:5173/?demo
 firestore.rules       same rules as v1 (paste into the Firebase console if they ever change)
 ```
@@ -55,8 +61,8 @@ Without it, test on the GitHub Pages address.
 ## Roadmap
 
 0. Setup: repo, Pages, sign-in, shared data store ✓
-1. Shell: command bar (Ctrl+K), Help (?), first-run tour, 2×2 grid with splitters, Undo toast, mobile tabs ← **now**
-2. Day + Calendar: statuses, collapsed done, schedule with timed tasks, drag to timeline / calendar, task editor
+1. Shell: command bar (Ctrl+K), Help (?), first-run tour, 2×2 grid with splitters, Undo toast, mobile tabs ✓
+2. Day + Calendar: statuses, collapsed done, schedule with timed tasks, drag to timeline / calendar, task editor ← **now**
 3. Events
 4. Folders: sub-folders, folder icons, windows, Settings / Done / Trash
 5. Goals: quests and habits (amount + unit, charts)

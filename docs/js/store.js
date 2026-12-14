@@ -7,10 +7,10 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
-  writeBatch, getDoc, terminate, clearIndexedDbPersistence,
+  writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { norm, normCats } from './model.js?v=0.2.0';
+import { norm, normCats } from './model.js?v=0.3.0';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.
@@ -94,25 +94,33 @@ onAuthStateChanged(auth, async (u) => {
 /* ---------- data ---------- */
 const tasksCol = () => collection(db, 'users', current.uid, 'tasks');
 const catsDoc = () => doc(db, 'users', current.uid, 'meta', 'categories');
+const timesCol = () => collection(db, 'users', current.uid, 'tasktimes'); // v2 only: a task's time of day
 
-// Live sync. onTasks(list, { fromCache, pending }) gets the whole normalised list on every change;
-// onCats(items) gets the normalised folders. Returns a function that stops listening.
-export function listen(onTasks, onCats) {
+// Live sync. onTasks(list, info) gets the whole normalised list on every change; onCats(items) the folders;
+// onTimes(map) the times of day { taskId: { start, minutes } }. Returns a function that stops listening.
+export function listen(onTasks, onCats, onTimes) {
   // includeMetadataChanges: also report when the server confirms the cached copy
   // (otherwise an unchanged list never says "from the server" — a v1 bug fixed the same way).
   const u1 = onSnapshot(tasksCol(), { includeMetadataChanges: true }, (snap) => {
     onTasks(snap.docs.map((d) => norm(d.data())), { fromCache: snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites });
   }, (e) => onTasks(null, { error: e }));
   const u2 = onSnapshot(catsDoc(), (snap) => onCats(normCats(snap.exists() ? snap.data().items : null)), () => onCats(normCats(null)));
-  return () => { u1(); u2(); };
+  const u3 = onSnapshot(timesCol(), (snap) => {
+    const map = {};
+    snap.docs.forEach((d) => { const v = d.data(); if (/^\d\d:\d\d$/.test(v.start || '')) map[d.id] = { start: v.start, minutes: Math.max(15, +v.minutes || 60) }; });
+    onTimes(map);
+  }, () => onTimes({}));
+  return () => { u1(); u2(); u3(); };
 }
 
 // Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,
-// and saves folders. Not used by the Phase 0 preview, which only reads.
-export async function write({ tasks = [], removed = [], categories = null }) {
+// saves times of day and folders. Resolves when the server has the change (the local cache updates at once).
+export async function write({ tasks = [], removed = [], times = [], removedTimes = [], categories = null }) {
   const ops = [];
   tasks.forEach((t) => { const n = norm(t); ops.push((b) => b.set(doc(tasksCol(), n.id), n)); });
   removed.forEach((id) => ops.push((b) => b.delete(doc(tasksCol(), String(id)))));
+  times.forEach(([id, v]) => ops.push((b) => b.set(doc(timesCol(), String(id)), { start: v.start, minutes: v.minutes, updated: Date.now() })));
+  removedTimes.forEach((id) => ops.push((b) => b.delete(doc(timesCol(), String(id)))));
   if (categories) ops.push((b) => b.set(catsDoc(), { items: categories }));
   const commits = [];
   for (let i = 0; i < ops.length; i += 450) { // Firestore allows 500 writes per batch
@@ -121,4 +129,13 @@ export async function write({ tasks = [], removed = [], categories = null }) {
     commits.push(b.commit());
   }
   await Promise.all(commits);
+}
+
+// Everything of the signed-in user, from the server when online (for backups).
+export async function readAll() {
+  let snap;
+  try { snap = await getDocsFromServer(tasksCol()); } catch { snap = await getDocs(tasksCol()); }
+  let categories = null;
+  try { const c = await getDoc(catsDoc()); categories = c.exists() ? (c.data().items || []) : null; } catch {}
+  return { tasks: snap.docs.map((d) => d.data()), categories };
 }

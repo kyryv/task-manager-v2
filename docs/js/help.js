@@ -1,8 +1,9 @@
 // Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
 // instead of helper sentences inside the panels.
-import { icon } from './icons.js?v=0.2.0';
-import { loadPrefs, savePrefs } from './state.js?v=0.2.0';
-import { showTab } from './layout.js?v=0.2.0';
+import { icon } from './icons.js?v=0.3.0';
+import { loadPrefs, savePrefs } from './state.js?v=0.3.0';
+import { showTab } from './layout.js?v=0.3.0';
+import { exportBackup } from './sync.js?v=0.3.0';
 
 const pop = document.getElementById('helpPop');
 const btn = document.getElementById('helpBtn');
@@ -24,10 +25,11 @@ function renderHelp() {
       <div><span class="sw" style="background:var(--accent-text)"></span>Blue — buttons, today, now, unread</div></div>
     <h3>DATES</h3><p>today · tomorrow · Thu (this week) · 17 Dec</p>
     <h3>LAYOUT</h3><p>Drag the borders between panels (or the dot where they meet). Double-click a border to reset it. Double-click a panel title to maximise it; Esc returns.</p>
-    <h3>KEYS</h3><p>Ctrl+K or / add or search · 1–4 panels · T today · ← → day · Ctrl+Z undo · ? help · Esc close</p>
+    <h3>DRAG AND DROP</h3><p>Drag a task onto the schedule to give it a time, or onto a calendar day to plan it (hold Shift: deadline). On phones, open the task and set the date or time there.</p>
+    <h3>KEYS</h3><p>Ctrl+K, / or N add or search · 1–4 panels · T today · ← → day · Ctrl+Z undo · ? help · Esc close</p>
     <h3>ACCOUNT</h3><div class="cols"><div><span class="grow">${account.email || ''}</span>
-      ${account.signOut ? `<button type="button" class="btn" data-signout>${icon('signout', 16)}Sign out</button>` : ''}</div></div>
-    <p class="muted" style="margin-top:14px">Task Manager v.2 · Phase 1 (reads your data, does not change it yet)</p>`;
+      <button type="button" class="btn" data-export>Export (.json)</button>${account.signOut ? `<button type="button" class="btn" data-signout>${icon('signout', 16)}Sign out</button>` : ''}</div></div>
+    <p class="muted" style="margin-top:14px">Task Manager v.2 · Phase 2 · same data as v1</p>`;
 }
 const account = { email: '', signOut: null };
 export function setAccount(email, signOut) { account.email = email; account.signOut = signOut; }
@@ -42,6 +44,7 @@ pop.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) { toggleHelp(false); btn.focus(); }
   else if (e.target.closest('[data-tour]')) { toggleHelp(false); startTour(); }
   else if (e.target.closest('[data-signout]') && account.signOut) account.signOut();
+  else if (e.target.closest('[data-export]')) exportBackup();
 });
 btn.addEventListener('click', () => toggleHelp());
 document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) toggleHelp(false); });

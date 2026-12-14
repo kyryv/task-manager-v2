@@ -65,6 +65,17 @@ export function nextOcc(spec, from) {
   }
   return addDays(from, 7 * p.n);
 }
+export const makeSpec = (n, u, days) => n + u + (u === 'w' && days && days.length ? ':' + [...days].sort((a, b) => a - b).join(',') : '');
+export function repeatLabel(s) {
+  const p = parseSpec(s); if (!p) return '';
+  const U = { d: ['day', 'days'], w: ['week', 'weeks'], m: ['month', 'months'], y: ['year', 'years'] }[p.u];
+  if (p.u === 'w' && p.days) {
+    const sorted = [...p.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+    const txt = sorted.join(',') === '1,2,3,4,5' ? 'weekday' : sorted.length === 7 ? 'day' : sorted.map((d) => WEEKDAYS[d]).join(', ');
+    return p.n === 1 ? 'every ' + txt : 'every ' + p.n + ' weeks on ' + txt;
+  }
+  return p.n === 1 ? (p.u === 'd' ? 'daily' : 'every ' + U[0]) : 'every ' + p.n + ' ' + U[1];
+}
 // Completing a repeating task moves it one step after its current date (v1 rule: each missed day comes back once).
 export function advance(t, today = todayStr()) {
   const anchor = t.date || t.due || today;
@@ -75,6 +86,17 @@ export function advance(t, today = todayStr()) {
   else if (t.due) out.due = next;
   else out.date = next;
   return out;
+}
+
+// What completing a task changes (v1 rules). Returns the new versions of every task that changes.
+// Not repeating: the task is done. Repeating: a done copy is kept for history (new id, no repeat, no parent),
+// the task moves one step on, a count goal restarts at 0, and its done steps become active again.
+export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = newId } = {}) {
+  if (!t.repeat) return [{ ...t, status: 'done', closedAt: now, updated: now }];
+  const copy = { ...t, id: id(), repeat: '', parent: '', status: 'done', closedAt: now, updated: now };
+  const moved = { ...t, ...advance(t, today), updated: now };
+  const kids = tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }));
+  return [moved, copy, ...kids];
 }
 
 /* ---------- task format: exactly the 18 fields v1 writes ---------- */

@@ -1,6 +1,6 @@
 // Demo data (open the app with ?demo): the example dataset from the Figma plan (board 10),
 // placed around the real today so it always looks current. No sign-in, nothing is saved.
-import { norm, normCats, todayStr, addDays } from './model.js?v=0.2.0';
+import { norm, normCats, todayStr, addDays } from './model.js?v=0.3.0';
 
 export function demoData() {
   const T = todayStr();

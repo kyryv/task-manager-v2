@@ -1,6 +1,6 @@
 // One in-memory store for the whole app (design rule: one data source for every panel).
 // Panels subscribe and re-render; nothing else holds its own copy of the data.
-import { todayStr } from './model.js?v=0.2.0';
+import { todayStr } from './model.js?v=0.3.0';
 
 const listeners = new Set();
 export const state = {
@@ -14,6 +14,9 @@ export const state = {
   month: null,           // { y, m } shown in Calendar
   folderFilter: '',      // '' = all folders
   goalsTab: 'quests',
+  times: {},             // time of day per task id { start: 'HH:MM', minutes } (v2 only)
+  showDone: false,       // Day: done items collapsed behind "+N done"
+  editing: '',           // task id open in the editor
 };
 
 let queued = false;

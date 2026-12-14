@@ -1,19 +1,24 @@
-// Task Manager v2 — app start. Phase 1: the shell (command bar, 2×2 grid, Help, tour, Undo), read-only.
+// Task Manager v2 — app start. Phase 2: Day list, schedule, editor, adding and saving (same data as v1).
 // Open with ?demo to try it on the example data from the Figma plan without signing in.
-import { state, set, subscribe } from './state.js?v=0.2.0';
-import { todayStr, addDays } from './model.js?v=0.2.0';
-import { icon } from './icons.js?v=0.2.0';
-import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=0.2.0';
-import { initPanels, renderPanels, selectDay } from './panels.js?v=0.2.0';
-import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=0.2.0';
-import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=0.2.0';
-import { undoLast } from './toast.js?v=0.2.0';
+import { state, set, subscribe } from './state.js?v=0.3.0';
+import { todayStr, addDays } from './model.js?v=0.3.0';
+import { icon } from './icons.js?v=0.3.0';
+import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=0.3.0';
+import { initPanels, renderPanels, selectDay } from './panels.js?v=0.3.0';
+import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=0.3.0';
+import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=0.3.0';
+import { undoLast } from './toast.js?v=0.3.0';
+import { initDnd } from './dnd.js?v=0.3.0';
+import { initEditor, closeEditor, editorOpen } from './editor.js?v=0.3.0';
+import { useBackend, receiveTasks, receiveTimes } from './sync.js?v=0.3.0';
 
 document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
 
 initLayout();
 initPanels();
 initBar();
+initDnd();
+initEditor();
 subscribe((s) => { renderPanels(s); renderBar(s); });
 
 const typing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -24,13 +29,15 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'z' && !typing(e.target)) { if (undoLast()) e.preventDefault(); return; }
   if (e.key === 'Escape') {
     if (tourOpen()) endTour();
+    else if (!document.getElementById('stepsDlg').hidden || !document.getElementById('backupDlg').hidden) return;
+    else if (editorOpen()) closeEditor();
     else if (!document.getElementById('helpPop').hidden) toggleHelp(false);
     else if (isMaximised()) maximise(null);
     else closeBar();
     return;
   }
   if (mod || e.altKey || typing(e.target) || e.target.getAttribute?.('role') === 'separator') return;
-  if (e.key === '/') { e.preventDefault(); focusBar(); }
+  if (e.key === '/' || e.key.toLowerCase() === 'n') { e.preventDefault(); focusBar(); }
   else if (e.key === '?') { e.preventDefault(); toggleHelp(); }
   else if (/^[1-4]$/.test(e.key)) focusPanel(KEY_PANELS[+e.key - 1]);
   else if (e.key.toLowerCase() === 't') selectDay(state.today);
@@ -44,19 +51,21 @@ setInterval(() => { const t = todayStr(); if (t !== state.today) set({ today: t 
 function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
 
 if (new URLSearchParams(location.search).has('demo')) {
-  const { demoData } = await import('./demo.js?v=0.2.0');
+  const { demoData } = await import('./demo.js?v=0.3.0');
   const { tasks, folders } = demoData();
   setAccount('Demo — example data, nothing is saved', null);
-  set({ demo: true, tasks, folders, sync: 'Demo data' });
+  set({ demo: true, tasks, folders, sync: 'Demo data', times: { d7: { start: '17:00', minutes: 60 }, d14: { start: '10:00', minutes: 30 } } });
   show();
 } else {
-  const store = await import('./store.js?v=0.2.0');
+  const store = await import('./store.js?v=0.3.0');
   const user = await store.ready; // the sign-in screen stays up until then
   setAccount(user.email, () => store.logOut());
+  useBackend({ write: store.write, readAll: store.readAll });
   set({ user });
   show();
   store.listen((list, info) => {
     if (!list) { set({ sync: 'Not connected' }); return; }
-    set({ tasks: list, sync: info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline') : 'Synced' });
-  }, (folders) => set({ folders }));
+    receiveTasks(list);
+    if (!/Saving|Not saved/.test(state.sync)) set({ sync: info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline') : 'Synced' });
+  }, (folders) => set({ folders }), receiveTimes);
 }

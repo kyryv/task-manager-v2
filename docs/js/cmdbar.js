@@ -1,9 +1,14 @@
-// One bar for adding and searching (Ctrl+K). Phase 1: search and "go to"; adding arrives in Phase 2.
-import { state, set } from './state.js?v=0.2.0';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.2.0';
-import { icon } from './icons.js?v=0.2.0';
-import { selectDay } from './panels.js?v=0.2.0';
-import { showToast } from './toast.js?v=0.2.0';
+// One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
+import { state, set } from './state.js?v=0.3.0';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.3.0';
+import { icon } from './icons.js?v=0.3.0';
+import { selectDay } from './panels.js?v=0.3.0';
+import { showToast } from './toast.js?v=0.3.0';
+import { parseQuick } from './parse.js?v=0.3.0';
+import { addTask } from './actions.js?v=0.3.0';
+import { openEditor } from './editor.js?v=0.3.0';
+
+let noDate = false; // the "for <day>" chip was switched off: add without a date
 
 const input = document.getElementById('cmd');
 const box = document.getElementById('cmdBox');
@@ -24,12 +29,27 @@ function taskIcon(t) {
   return `<span class="muted">${icon('task', 16)}</span>`;
 }
 
+function createHtml(p) {
+  const f = folderOf(p.cat || state.folderFilter);
+  const day = p.due || p.date || (noDate ? '' : (p.repeat ? state.selected : state.selected));
+  const bits = [];
+  if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
+  if (p.due) bits.push(`<span>${icon('deadline', 16)}due ${formatDay(p.due, state.today)}</span>`);
+  else if (day) bits.push(`<span>${formatDay(day, state.today)}</span>`);
+  else bits.push('<span>no date</span>');
+  if (p.time) bits.push(`<span>${icon('time', 16)}${p.time.start}</span>`);
+  if (p.repeat) bits.push(`<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`);
+  if (p.unknownFolder) bits.push(`<span title="There is no folder with this name">no folder #${esc(p.unknownFolder)}</span>`);
+  return `<span class="muted">${icon('plus', 16)}</span><span class="t">New ${p.due ? 'deadline' : 'task'} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
+}
+
 function build(q) {
   const text = q.trim();
   options = [];
   if (!text) return;
   const low = text.toLowerCase();
-  options.push({ kind: 'create', html: `<span class="muted">${icon('plus', 16)}</span><span class="t">Add “${esc(text)}”</span><span class="m">Adding arrives in Phase 2</span>`, disabled: true });
+  const p = parseQuick(text, { today: state.today, folders: state.folders });
+  if (p.title) options.push({ kind: 'create', parsed: p, html: createHtml(p) });
   const hits = state.tasks.filter((t) => t.status !== 'deleted' && t.title.toLowerCase().includes(low))
     .sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.date || a.due || '9').localeCompare(b.date || b.due || '9'))
     .slice(0, 8);
@@ -68,11 +88,16 @@ function move(d) {
 function choose(i) {
   const o = options[i];
   if (!o || o.disabled) return;
+  if (o.kind === 'create') {
+    addTask(o.parsed, { date: noDate ? '' : state.selected, cat: state.folderFilter });
+    input.value = ''; options = []; active = -1; paint(); input.focus();
+    return;
+  }
   close();
   if (o.kind === 'task') {
     const t = o.task, when = t.date || t.due;
     if (when) selectDay(when);
-    else { const f = folderOf(t.cat); showToast(`“${t.title}” has no date — it lives in ${f ? f.name : 'Inbox'}.`); }
+    openEditor(t.id);
   } else if (o.kind === 'folder') set({ folderFilter: o.folder.id });
 }
 export function close() { options = []; active = -1; input.value = ''; paint(); input.blur(); }
@@ -80,7 +105,7 @@ export function focusBar() { input.focus(); input.select(); }
 
 export function renderBar(s) {
   const f = folderOf(s.folderFilter);
-  chips.innerHTML = `<span class="chip">for ${formatHeading(s.selected)}</span>` +
+  chips.innerHTML = `<button type="button" class="chip" data-nodate aria-pressed="${!noDate}" title="New tasks get this day. Click for no date.">${noDate ? 'no date' : 'for ' + formatHeading(s.selected)}</button>` +
     (f ? `<button type="button" class="chip" data-clear title="Show all folders">in ${esc(f.name)} ${icon('close', 12)}</button>` : '<span class="chip">in All folders</span>');
   const top = s.folders.filter((x) => !x.parent);
   legend.innerHTML = `<span class="lbl">Folders:</span>` + top.map((x) =>
@@ -97,6 +122,9 @@ export function initBar() {
   });
   list.addEventListener('mousedown', (e) => { const li = e.target.closest('.opt'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
   input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) { options = []; paint(); } }, 100));
-  chips.addEventListener('click', (e) => { if (e.target.closest('[data-clear]')) set({ folderFilter: '' }); });
+  chips.addEventListener('click', (e) => {
+    if (e.target.closest('[data-clear]')) set({ folderFilter: '' });
+    else if (e.target.closest('[data-nodate]')) { noDate = !noDate; renderBar(state); if (input.value) { build(input.value); paint(); } input.focus(); }
+  });
   legend.addEventListener('click', (e) => { const b = e.target.closest('[data-folder]'); if (b) set({ folderFilter: state.folderFilter === b.dataset.folder ? '' : b.dataset.folder }); });
 }

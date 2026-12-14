@@ -1,10 +1,14 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=0.2.0';
+import { state, set } from './state.js?v=0.3.0';
 import {
   formatHeading, addDays, parseD, monthGrid, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=0.2.0';
-import { icon } from './icons.js?v=0.2.0';
+} from './model.js?v=0.3.0';
+import { icon } from './icons.js?v=0.3.0';
+import { renderDay } from './day.js?v=0.3.0';
+import { toggleDone } from './actions.js?v=0.3.0';
+import { openEditor } from './editor.js?v=0.3.0';
+import { wasDragging } from './dnd.js?v=0.3.0';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -25,38 +29,6 @@ const navButtons = (scope) => `<div class="navgrp">
 export function selectDay(d) {
   const dt = parseD(d);
   set({ selected: d, month: { y: dt.getFullYear(), m: dt.getMonth() } });
-}
-
-/* ---------- Day ---------- */
-function renderDay(s) {
-  const el = document.getElementById('p-day');
-  const tasks = visibleTasks(s);
-  const n7 = deadlinesNext7(tasks, s.today).length;
-  let counts;
-  if (s.selected === s.today) {
-    const c = dayCounts(tasks, s.today);
-    counts = [
-      c.overdue && `<span class="chip overdue">${icon('overdue', 16)}${c.overdue} overdue</span>`,
-      `<span class="chip ${c.dueToday ? 'soon' : ''}">${icon('deadline', 16)}${c.dueToday} due today</span>`,
-      `<span class="chip">${icon('task', 16)}${c.toDo} to do</span>`,
-      c.doneToday && `<span class="chip">${icon('done', 16)}<span class="sr">plus</span>${c.doneToday} done</span>`,
-    ];
-  } else {
-    const m = dayMarkers(tasks, s.selected, s.today);
-    counts = s.selected < s.today
-      ? [`<span class="chip ${m.overdue ? 'overdue' : ''}">${icon('overdue', 16)}${m.overdue} still open</span>`]
-      : [`<span class="chip">${icon('task', 16)}${plural(m.tasks, 'task', 'tasks')}</span>`,
-        `<span class="chip ${m.soon ? 'soon' : ''}">${icon('deadline', 16)}${plural(m.deadlines, 'deadline', 'deadlines')}</span>`];
-  }
-  el.innerHTML = `<div class="phead">
-      <h2 id="h-day">${formatHeading(s.selected)}</h2>${navButtons('day')}
-      <span class="grow"></span>
-      <span class="chip" title="Deadlines after today, up to 7 days ahead">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</span>
-    </div>
-    <div class="pbody">
-      <div class="counts">${counts.filter(Boolean).join('')}</div>
-      <p class="empty">The day’s list, the schedule with times and drag-to-schedule arrive in <b>Phase 2</b>.</p>
-    </div>`;
 }
 
 /* ---------- Calendar ---------- */
@@ -81,7 +53,7 @@ function renderCalendar(s) {
       if (mk.deadlines) { marks.push(`<span class="${mk.soon ? 'soon' : ''}">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline', 'deadlines')); }
     }
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
-    return `<button type="button" class="${cls}" data-day="${d}" aria-label="${label}" aria-pressed="${d === s.selected}">
+    return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}</button>`;
   }).join('');
   el.innerHTML = `<div class="phead">
@@ -139,10 +111,16 @@ function renderGoals(s) {
       : 'Habits — counted in minutes, times, km… with a chart per habit — arrive in <b>Phase 5</b>.'}</p></div>`;
 }
 
-export function renderPanels(s) { renderDay(s); renderCalendar(s); renderFolders(s); renderGoals(s); }
+export function renderPanels(s) { renderDay(s, visibleTasks(s)); renderCalendar(s); renderFolders(s); renderGoals(s); }
 
 export function initPanels() {
   document.getElementById('grid').addEventListener('click', (e) => {
+    if (wasDragging()) return;
+    const tg = e.target.closest('[data-toggle]');
+    if (tg) { toggleDone(tg.dataset.toggle); return; }
+    if (e.target.closest('[data-showdone]')) { set({ showDone: !state.showDone }); return; }
+    const op = e.target.closest('[data-open]');
+    if (op && !e.target.closest('button')) { openEditor(op.dataset.open); return; }
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const act = b.dataset.act;
