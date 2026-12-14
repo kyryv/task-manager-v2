@@ -66,7 +66,7 @@ function renderCalendar(s) {
     if (mk) {
       if (mk.overdue) { marks.push(`<span class="overdue">${icon('overdue', 12)}${mk.overdue}</span>`); words.push(plural(mk.overdue, 'overdue item', 'overdue items')); }
       if (mk.tasks) { marks.push(`<span class="muted">${icon('task', 12)}${mk.tasks}</span>`); words.push(plural(mk.tasks, 'task', 'tasks')); }
-      if (mk.deadlines) { marks.push(`<span class="${mk.soon ? 'soon' : ''}">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline', 'deadlines')); }
+      if (mk.deadlines) { marks.push(`<span class="soon">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline', 'deadlines')); }
     }
     const evs = other ? [] : eventsOn(events, d);
     if (evs.length) words.push(plural(evs.length, 'event', 'events'));
