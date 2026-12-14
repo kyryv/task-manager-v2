@@ -46,7 +46,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Keep "today" right after midnight.
-setInterval(() => { const t = todayStr(); if (t !== state.today) set({ today: t }); }, 60000);
+// Also redraw each minute so the schedule's “now” line moves.
+setInterval(() => { const t = todayStr(); set(t !== state.today ? { today: t } : {}); }, 60000);
 
 function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
 

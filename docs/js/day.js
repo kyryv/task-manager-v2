@@ -107,7 +107,22 @@ function schedule(tasks) {
     <div class="tl" data-tl><div class="tl-grid" data-drop="timeline" data-day="${sel}" style="height:${(LAST_HOUR - FIRST_HOUR) * HOUR_PX}px" aria-label="Schedule for ${formatHeading(sel)}">${hours.join('')}<div class="tl-items">${blocks}</div>${now}<div class="tl-drop" hidden></div></div></div></div>`;
 }
 
+// The schedule opens at the current time (today) or 8:00 (other days) the first time a day is shown,
+// and again whenever it becomes visible after being hidden (sign-in screen, another tab on phones).
 let scrolledFor = '';
+function scrollToStart(tl, sel) {
+  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const target = sel === state.today ? Math.max(FIRST_HOUR * 60, nowMin - 60) : 8 * 60;
+  tl.scrollTop = ((target - FIRST_HOUR * 60) / 60) * HOUR_PX;
+  if (tl.clientHeight > 0) scrolledFor = sel;
+}
+let lastVisible = false;
+new ResizeObserver(() => {
+  const tl = document.querySelector('#p-day [data-tl]');
+  const visible = !!tl && tl.clientHeight > 0;
+  if (visible && (!lastVisible || scrolledFor !== state.selected)) scrollToStart(tl, state.selected);
+  lastVisible = visible;
+}).observe(document.getElementById('p-day'));
 export function renderDay(s, tasks) {
   const el = document.getElementById('p-day');
   const keep = el.querySelector('[data-tl]');
@@ -126,9 +141,6 @@ export function renderDay(s, tasks) {
   el.querySelector('.daylist').scrollTop = listScroll;
   const tl = el.querySelector('[data-tl]');
   if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll;
-  else { // first show of a day: scroll to an hour before now (today) or to 8:00
-    const h = s.selected === s.today ? Math.max(FIRST_HOUR, new Date().getHours() - 1) : 8;
-    tl.scrollTop = (h - FIRST_HOUR) * HOUR_PX;
-    if (tl.clientHeight > 0) scrolledFor = s.selected; // not yet visible: try again on the next render
-  }
+  else scrollToStart(tl, s.selected);
+  lastVisible = tl.clientHeight > 0;
 }
