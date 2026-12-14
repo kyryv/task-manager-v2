@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf,
+  norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7,
 } from '../docs/js/model.js';
 
 const TODAY = '2026-12-14'; // Monday — the date used in every Figma mockup
@@ -67,8 +67,16 @@ test('day counts on the mockup dataset (board 10)', () => {
     { id: '11', title: 'Review with Olena', date: '2026-12-18', parent: '9' },
     { id: '12', title: 'Collect numbers', parent: '9', status: 'done', closedAt: at(8) - 864e5 },
   ].map((t) => norm(t));
-  assert.deepEqual(dayCounts(tasks, TODAY), { overdue: 2, dueToday: 2, toDo: 3, doneToday: 1, deadlines7: 3 });
+  // deadlines7 = after today up to today + 7 (v1's rule): only "Draft slides" on Thu 17 Dec.
+  assert.deepEqual(dayCounts(tasks, TODAY), { overdue: 2, dueToday: 2, toDo: 3, doneToday: 1, deadlines7: 1 });
   assert.deepEqual(progressOf(tasks[8], tasks), { done: 1, all: 3 });
+});
+
+test('deadlines in the next 7 days: skip today, include next Monday (same as v1)', () => {
+  const t = (id, due, status) => norm({ id, title: id, due, status });
+  const list = [t('today', TODAY), t('tue', '2026-12-15'), t('sun', '2026-12-20'), t('nextMon', '2026-12-21'),
+    t('tooLate', '2026-12-22'), t('late', '2026-12-10'), t('doneMon', '2026-12-21', 'done')];
+  assert.deepEqual(deadlinesNext7(list, TODAY).map((x) => x.id), ['tue', 'sun', 'nextMon']);
 });
 
 test('folders keep unknown fields, get default icons, and ignore broken parents', () => {

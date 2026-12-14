@@ -1,8 +1,8 @@
 // Task Manager v2 — Phase 0 preview: sign in, then show what the shared data layer reads.
 // Read-only on purpose: nothing is written until the editing UI exists (Phase 2) and a v1 backup is made.
-import { ready, listen, logOut } from './store.js';
-import { todayStr, formatHeading, dayCounts, openTasksIn } from './model.js';
-import { icon } from './icons.js';
+import { ready, listen, logOut } from './store.js?v=0.1.1';
+import { todayStr, formatHeading, dayCounts, openTasksIn } from './model.js?v=0.1.1';
+import { icon } from './icons.js?v=0.1.1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -10,7 +10,7 @@ import {
   writeBatch, getDoc, terminate, clearIndexedDbPersistence,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { norm, normCats } from './model.js';
+import { norm, normCats } from './model.js?v=0.1.1';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.

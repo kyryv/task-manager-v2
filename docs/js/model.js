@@ -142,9 +142,10 @@ export const isDoneToday = (t, today = todayStr()) => t.status === 'done' && t.c
 // "Due today or tomorrow" — the only deadlines shown in yellow.
 export const isDueSoon = (t, today = todayStr()) => isActive(t) && t.due && t.due >= today && t.due <= addDays(today, 1);
 
+// Same rule as v1's Today header: deadlines after today, up to 7 days ahead (today's are already "Due today").
 export function deadlinesNext7(tasks, today = todayStr()) {
-  const end = addDays(today, 6);
-  return tasks.filter((t) => isActive(t) && t.due && t.due >= today && t.due <= end);
+  const end = addDays(today, 7);
+  return tasks.filter((t) => isActive(t) && t.due && t.due > today && t.due <= end);
 }
 
 export function dayCounts(tasks, today = todayStr()) {
