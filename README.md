@@ -6,7 +6,8 @@ dark theme. It runs on the **same Firebase project and data as v1**
 
 - **Web address:** https://kyryv.github.io/task-manager-v2/
 - **Design and plan:** Figma file “Task Manager”, page **v2 · Plan & UX** (mockups A–L, boards 01–11)
-- **Status:** Phase 0: sign-in and a **read-only** preview of your data. Nothing is written yet.
+- **Status:** Phase 1: the app shell (command bar, 2×2 grid, calendar, Help, tour), still **read-only**. Nothing is written yet.
+- **Try it without signing in:** https://kyryv.github.io/task-manager-v2/?demo (example data from the plan, nothing saved)
 
 ## How it fits with v1
 
@@ -25,15 +26,23 @@ Before the first version that **writes** (Phase 2), export a backup from v1 (**S
 
 ```
 docs/
-  index.html          sign-in screen + Phase 0 preview
+  index.html          sign-in screen + app shell
   firebase-config.js  public Firebase web config (same as v1)
   css/tokens.css      colours, type, the optional TASK-OS theme
   css/app.css
   js/model.js         task format, repeat rules, dates, statuses and counts (pure, tested)
   js/store.js         sign-in, allowed-list check, Firestore listeners and writes
   js/icons.js         the icon set (types, statuses, 26 folder icons)
-  js/app.js           Phase 0 preview
+  js/app.js           start-up, keyboard shortcuts, demo mode (?demo)
+  js/state.js         the one in-memory store every panel reads
+  js/layout.js        2×2 grid, splitters, maximise, phone tabs
+  js/panels.js        Day, Calendar, Folders, Goals
+  js/cmdbar.js        command bar: search and go to (adding in Phase 2)
+  js/help.js          Help (?) and the first-run tour
+  js/toast.js         Undo message (5 s, Ctrl+Z)
+  js/demo.js          example data for ?demo
 tests/model.test.mjs  run: npm test   (Node 20+)
+tools/serve.mjs       local server: node tools/serve.mjs → http://localhost:5173/?demo
 firestore.rules       same rules as v1 (paste into the Firebase console if they ever change)
 ```
 
@@ -45,8 +54,8 @@ Without it, test on the GitHub Pages address.
 
 ## Roadmap
 
-0. Setup: repo, Pages, sign-in, shared data store ← **now**
-1. Shell: command bar (Ctrl+K), Help (?), first-run tour, 2×2 grid with splitters, Undo toast, mobile tabs
+0. Setup: repo, Pages, sign-in, shared data store ✓
+1. Shell: command bar (Ctrl+K), Help (?), first-run tour, 2×2 grid with splitters, Undo toast, mobile tabs ← **now**
 2. Day + Calendar: statuses, collapsed done, schedule with timed tasks, drag to timeline / calendar, task editor
 3. Events
 4. Folders: sub-folders, folder icons, windows, Settings / Done / Trash

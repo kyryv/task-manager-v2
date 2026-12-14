@@ -1,69 +1,62 @@
-// Task Manager v2 — Phase 0 preview: sign in, then show what the shared data layer reads.
-// Read-only on purpose: nothing is written until the editing UI exists (Phase 2) and a v1 backup is made.
-import { ready, listen, logOut } from './store.js?v=0.1.1';
-import { todayStr, formatHeading, dayCounts, openTasksIn } from './model.js?v=0.1.1';
-import { icon } from './icons.js?v=0.1.1';
+// Task Manager v2 — app start. Phase 1: the shell (command bar, 2×2 grid, Help, tour, Undo), read-only.
+// Open with ?demo to try it on the example data from the Figma plan without signing in.
+import { state, set, subscribe } from './state.js?v=0.2.0';
+import { todayStr, addDays } from './model.js?v=0.2.0';
+import { icon } from './icons.js?v=0.2.0';
+import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=0.2.0';
+import { initPanels, renderPanels, selectDay } from './panels.js?v=0.2.0';
+import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=0.2.0';
+import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=0.2.0';
+import { undoLast } from './toast.js?v=0.2.0';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
 
-$('signOut').innerHTML = icon('signout', 16) + '<span>Sign out</span>';
-$('signOut').onclick = () => logOut();
+initLayout();
+initPanels();
+initBar();
+subscribe((s) => { renderPanels(s); renderBar(s); });
 
-let tasks = [];
-let folders = [];
-let syncState = 'Loading…';
+const typing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+const KEY_PANELS = ['day', 'folders', 'calendar', 'goals']; // reading order on screen
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); focusBar(); return; }
+  if (mod && e.key.toLowerCase() === 'z' && !typing(e.target)) { if (undoLast()) e.preventDefault(); return; }
+  if (e.key === 'Escape') {
+    if (tourOpen()) endTour();
+    else if (!document.getElementById('helpPop').hidden) toggleHelp(false);
+    else if (isMaximised()) maximise(null);
+    else closeBar();
+    return;
+  }
+  if (mod || e.altKey || typing(e.target) || e.target.getAttribute?.('role') === 'separator') return;
+  if (e.key === '/') { e.preventDefault(); focusBar(); }
+  else if (e.key === '?') { e.preventDefault(); toggleHelp(); }
+  else if (/^[1-4]$/.test(e.key)) focusPanel(KEY_PANELS[+e.key - 1]);
+  else if (e.key.toLowerCase() === 't') selectDay(state.today);
+  else if (e.key === 'ArrowLeft' && !e.target.closest?.('.days')) selectDay(addDays(state.selected, -1));
+  else if (e.key === 'ArrowRight' && !e.target.closest?.('.days')) selectDay(addDays(state.selected, 1));
+});
 
-function render() {
-  const today = todayStr();
-  $('todayLabel').textContent = formatHeading(today);
-  const c = dayCounts(tasks, today);
-  $('todayStats').innerHTML = [
-    ['overdue', 'overdue', 'Overdue', c.overdue],
-    ['deadline', 'soon', 'Due today', c.dueToday],
-    ['task', '', 'To do today', c.toDo],
-    ['done', 'ok', 'Done today', c.doneToday],
-    ['deadline', '', 'Deadlines in the next 7 days', c.deadlines7],
-  ].map(([ic, cls, label, n]) => `<li><span class="${cls}">${icon(ic, 16)}</span><span>${label}</span><span class="n">${n}</span></li>`).join('');
+// Keep "today" right after midnight.
+setInterval(() => { const t = todayStr(); if (t !== state.today) set({ today: t }); }, 60000);
 
-  // Folders: top level first, sub-folders under their parent (v2 adds `parent`; v1 data has none yet).
-  const top = folders.filter((f) => !f.parent);
-  const rows = [];
-  const add = (f, depth) => {
-    rows.push(`<li class="${depth ? 'sub' : ''}"><span style="color:${esc(f.color)}">${icon(f.icon, 16, f.name)}</span><span>${esc(f.name)}</span><span class="n">${openTasksIn(f.id, tasks)} open</span></li>`);
-    folders.filter((s) => s.parent === f.id).forEach((s) => add(s, depth + 1));
-  };
-  top.forEach((f) => add(f, 0));
-  const inbox = tasks.filter((t) => t.status === 'active' && !t.parent && !folders.some((f) => f.id === t.cat)).length;
-  rows.push(`<li><span class="muted">${icon('inbox', 16, 'Inbox')}</span><span>Inbox (no folder)</span><span class="n">${inbox} open</span></li>`);
-  $('folders').innerHTML = rows.join('');
+function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
 
-  const by = (s) => tasks.filter((t) => t.status === s).length;
-  $('dataStats').innerHTML = [
-    ['Tasks in your account', tasks.length],
-    ['Active', by('active')],
-    ['Done', by('done')],
-    ['Deleted (restorable in v1)', by('deleted')],
-    ['Subtasks (steps)', tasks.filter((t) => t.parent).length],
-    ['Repeating', tasks.filter((t) => t.repeat && t.status === 'active').length],
-    ['Folders', folders.length],
-  ].map(([label, n]) => `<li><span>${label}</span><span class="n">${n}</span></li>`).join('');
-
-  $('sync').innerHTML = icon('cloud', 16) + `<span>${esc(syncState)}</span>`;
+if (new URLSearchParams(location.search).has('demo')) {
+  const { demoData } = await import('./demo.js?v=0.2.0');
+  const { tasks, folders } = demoData();
+  setAccount('Demo — example data, nothing is saved', null);
+  set({ demo: true, tasks, folders, sync: 'Demo data' });
+  show();
+} else {
+  const store = await import('./store.js?v=0.2.0');
+  const user = await store.ready; // the sign-in screen stays up until then
+  setAccount(user.email, () => store.logOut());
+  set({ user });
+  show();
+  store.listen((list, info) => {
+    if (!list) { set({ sync: 'Not connected' }); return; }
+    set({ tasks: list, sync: info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline') : 'Synced' });
+  }, (folders) => set({ folders }));
 }
-
-const user = await ready;
-$('who').textContent = user.email;
-$('page').hidden = false;
-render();
-
-listen((list, info) => {
-  if (!list) { syncState = 'Could not reach your account: ' + (info.error && (info.error.code || info.error.message)); render(); return; }
-  tasks = list;
-  syncState = info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline (saved copy)') : 'Synced';
-  render();
-}, (items) => { folders = items; render(); });
-
-// Keep "today" correct after midnight.
-let day = todayStr();
-setInterval(() => { if (todayStr() !== day) { day = todayStr(); render(); } }, 60000);

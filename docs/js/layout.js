@@ -1,0 +1,109 @@
+// 2×2 grid: draggable borders (and the corner knob), double-click to reset, arrow keys when focused,
+// sizes remembered per device, maximise one panel, and bottom tabs on phones.
+import { loadPrefs, savePrefs } from './state.js?v=0.2.0';
+import { showToast } from './toast.js?v=0.2.0';
+import { icon } from './icons.js?v=0.2.0';
+
+const grid = document.getElementById('grid');
+const MIN_W = 320, MIN_H = 240, GAP = 12;
+export const PANELS = [
+  ['day', 'Day', 'task'],
+  ['calendar', 'Calendar', 'calendar'],
+  ['folders', 'Folders', 'folder'],
+  ['goals', 'Goals', 'quest'],
+];
+
+let c = 0.5, r = 0.5;
+const p = loadPrefs();
+if (p.split) { c = p.split.c ?? 0.5; r = p.split.r ?? 0.5; }
+
+function clamp() {
+  const w = grid.clientWidth - GAP, h = grid.clientHeight - GAP;
+  if (w > 2 * MIN_W) c = Math.min(1 - MIN_W / w, Math.max(MIN_W / w, c));
+  if (h > 2 * MIN_H) r = Math.min(1 - MIN_H / h, Math.max(MIN_H / h, r));
+}
+function apply() {
+  clamp();
+  grid.style.setProperty('--c', c.toFixed(4));
+  grid.style.setProperty('--r', r.toFixed(4));
+  const v = document.getElementById('splitV'), hz = document.getElementById('splitH');
+  v.setAttribute('aria-valuenow', Math.round(c * 100)); v.setAttribute('aria-valuemin', '0'); v.setAttribute('aria-valuemax', '100');
+  hz.setAttribute('aria-valuenow', Math.round(r * 100)); hz.setAttribute('aria-valuemin', '0'); hz.setAttribute('aria-valuemax', '100');
+}
+const save = () => savePrefs({ split: { c, r } });
+
+function drag(el, axes) {
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    grid.classList.add('dragging');
+    const box = grid.getBoundingClientRect();
+    const move = (ev) => {
+      if (axes.includes('x')) c = (ev.clientX - box.left - GAP / 2) / (box.width - GAP);
+      if (axes.includes('y')) r = (ev.clientY - box.top - GAP / 2) / (box.height - GAP);
+      apply();
+    };
+    const up = () => { el.removeEventListener('pointermove', move); grid.classList.remove('dragging'); save(); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up, { once: true });
+    el.addEventListener('pointercancel', up, { once: true });
+  });
+  el.addEventListener('dblclick', () => {
+    const before = { c, r };
+    if (axes.includes('x')) c = 0.5;
+    if (axes.includes('y')) r = 0.5;
+    apply(); save();
+    showToast('Panel sizes reset', () => { c = before.c; r = before.r; apply(); save(); });
+  });
+  el.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 0.1 : 0.03;
+    let used = true;
+    if (axes.includes('x') && e.key === 'ArrowLeft') c -= step;
+    else if (axes.includes('x') && e.key === 'ArrowRight') c += step;
+    else if (axes.includes('y') && e.key === 'ArrowUp') r -= step;
+    else if (axes.includes('y') && e.key === 'ArrowDown') r += step;
+    else if (e.key === 'Home' || e.key === 'Enter') { c = axes.includes('x') ? 0.5 : c; r = axes.includes('y') ? 0.5 : r; }
+    else used = false;
+    if (used) { e.preventDefault(); apply(); save(); }
+  });
+}
+
+/* ---------- maximise ---------- */
+export function maximise(name) {
+  if (!name || grid.dataset.max === name) { delete grid.dataset.max; grid.querySelectorAll('.panel').forEach((x) => x.removeAttribute('data-max-on')); return; }
+  grid.dataset.max = name;
+  grid.querySelectorAll('.panel').forEach((x) => x.toggleAttribute('data-max-on', x.dataset.panel === name));
+}
+export const isMaximised = () => !!grid.dataset.max;
+
+/* ---------- phone tabs ---------- */
+const tabs = document.getElementById('tabs');
+let tab = p.tab || 'day';
+export function showTab(name) {
+  tab = name;
+  savePrefs({ tab });
+  grid.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.dataset.panel === name));
+  tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+}
+export function focusPanel(name) {
+  const el = document.getElementById('p-' + name);
+  if (!el) return;
+  if (getComputedStyle(tabs).display !== 'none') showTab(name);
+  el.focus({ preventScroll: true });
+}
+
+export function initLayout() {
+  drag(document.getElementById('splitV'), 'x');
+  drag(document.getElementById('splitH'), 'y');
+  drag(document.getElementById('knob'), 'xy');
+  apply();
+  new ResizeObserver(apply).observe(grid);
+  tabs.setAttribute('role', 'tablist');
+  tabs.innerHTML = PANELS.map(([k, label, ic]) =>
+    `<button type="button" role="tab" data-tab="${k}" aria-controls="p-${k}"><span>${icon(ic, 16)}</span><span>${label}</span></button>`).join('');
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
+  showTab(tab);
+  // Double-click a panel title to maximise it; Esc (handled in app.js) returns.
+  grid.addEventListener('dblclick', (e) => { const h = e.target.closest('.phead h2'); if (h) maximise(h.closest('.panel').dataset.panel); });
+}

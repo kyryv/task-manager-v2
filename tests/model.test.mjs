@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7,
+  norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7, monthGrid, dayMarkers,
 } from '../docs/js/model.js';
 
 const TODAY = '2026-12-14'; // Monday — the date used in every Figma mockup
@@ -77,6 +77,23 @@ test('deadlines in the next 7 days: skip today, include next Monday (same as v1)
   const list = [t('today', TODAY), t('tue', '2026-12-15'), t('sun', '2026-12-20'), t('nextMon', '2026-12-21'),
     t('tooLate', '2026-12-22'), t('late', '2026-12-10'), t('doneMon', '2026-12-21', 'done')];
   assert.deepEqual(deadlinesNext7(list, TODAY).map((x) => x.id), ['tue', 'sun', 'nextMon']);
+});
+
+test('month grid starts on Monday and covers whole weeks', () => {
+  const g = monthGrid(2026, 11); // December 2026
+  assert.equal(g[0], '2026-11-30');
+  assert.equal(g.length, 35);
+  assert.equal(g.at(-1), '2027-01-03');
+  assert.equal(monthGrid(2027, 1).length, 28); // February 2027: Mon 1 Feb to Sun 28 Feb
+});
+
+test('calendar markers: past days show only what is still open', () => {
+  const list = [norm({ id: 'a', title: 'a', due: '2026-12-11' }), norm({ id: 'b', title: 'b', date: '2026-12-11', status: 'done' }),
+    norm({ id: 'c', title: 'c', date: TODAY }), norm({ id: 'd', title: 'd', due: '2026-12-15' }), norm({ id: 'e', title: 'e', due: '2026-12-17' })];
+  assert.deepEqual(dayMarkers(list, '2026-12-11', TODAY), { overdue: 1, tasks: 0, deadlines: 0, soon: false });
+  assert.deepEqual(dayMarkers(list, TODAY, TODAY), { overdue: 0, tasks: 1, deadlines: 0, soon: false });
+  assert.equal(dayMarkers(list, '2026-12-15', TODAY).soon, true);   // tomorrow
+  assert.equal(dayMarkers(list, '2026-12-17', TODAY).soon, false);  // Thu: not yellow
 });
 
 test('folders keep unknown fields, get default icons, and ignore broken parents', () => {

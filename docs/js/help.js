@@ -1,0 +1,85 @@
+// Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
+// instead of helper sentences inside the panels.
+import { icon } from './icons.js?v=0.2.0';
+import { loadPrefs, savePrefs } from './state.js?v=0.2.0';
+import { showTab } from './layout.js?v=0.2.0';
+
+const pop = document.getElementById('helpPop');
+const btn = document.getElementById('helpBtn');
+
+const ICONS = [['task', 'Task', ''], ['deadline', 'Deadline', ''], ['overdue', 'Overdue', 'overdue'], ['done', 'Done', 'ok'],
+  ['repeat', 'Repeating task', ''], ['habit', 'Habit', ''], ['quest', 'Part of a quest', ''], ['reminder', 'Reminder set', ''],
+  ['time', 'Has a time', ''], ['online', 'Online event', ''], ['offline', 'Offline event', ''], ['birthday', 'Birthday', '']];
+
+function renderHelp() {
+  pop.innerHTML = `<div class="hhead"><h2 id="helpTitle">Help</h2><span class="grow"></span>
+      <button type="button" class="btn" data-tour>Replay the tour</button>
+      <button type="button" class="btn icon" data-close aria-label="Close help">${icon('close', 16)}</button></div>
+    <h3>ICONS</h3><div class="icons">${ICONS.map(([k, l, c]) => `<div><span class="${c}">${icon(k, 16)}</span>${l}</div>`).join('')}</div>
+    <p class="muted" style="margin-top:8px">Each folder has its own icon in its own colour.</p>
+    <h3>COLOURS</h3><div class="cols">
+      <div><span class="sw" style="background:var(--overdue)"></span>Red — overdue, missed</div>
+      <div><span class="sw" style="background:var(--soon)"></span>Yellow — due today or tomorrow, behind, slipping</div>
+      <div><span class="sw" style="background:var(--ok)"></span>Green — done, on track</div>
+      <div><span class="sw" style="background:var(--accent-text)"></span>Blue — buttons, today, now, unread</div></div>
+    <h3>DATES</h3><p>today · tomorrow · Thu (this week) · 17 Dec</p>
+    <h3>LAYOUT</h3><p>Drag the borders between panels (or the dot where they meet). Double-click a border to reset it. Double-click a panel title to maximise it; Esc returns.</p>
+    <h3>KEYS</h3><p>Ctrl+K or / add or search · 1–4 panels · T today · ← → day · Ctrl+Z undo · ? help · Esc close</p>
+    <h3>ACCOUNT</h3><div class="cols"><div><span class="grow">${account.email || ''}</span>
+      ${account.signOut ? `<button type="button" class="btn" data-signout>${icon('signout', 16)}Sign out</button>` : ''}</div></div>
+    <p class="muted" style="margin-top:14px">Task Manager v.2 · Phase 1 (reads your data, does not change it yet)</p>`;
+}
+const account = { email: '', signOut: null };
+export function setAccount(email, signOut) { account.email = email; account.signOut = signOut; }
+export function toggleHelp(force) {
+  const open = force ?? pop.hidden;
+  if (open) renderHelp();
+  pop.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) pop.querySelector('[data-close]').focus();
+}
+pop.addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) { toggleHelp(false); btn.focus(); }
+  else if (e.target.closest('[data-tour]')) { toggleHelp(false); startTour(); }
+  else if (e.target.closest('[data-signout]') && account.signOut) account.signOut();
+});
+btn.addEventListener('click', () => toggleHelp());
+document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) toggleHelp(false); });
+
+/* ---------- first-run tour ---------- */
+const tour = document.getElementById('tour');
+const STEPS = [
+  ['#cmdBox', 'day', 'One bar for everything', 'Type to search your tasks. Adding tasks right here comes in the next phase. Open it any time with Ctrl+K.'],
+  ['#p-day', 'day', 'Your day', 'Shows the day you pick in the calendar. ‹ › move a day, Today jumps back. The counter on the right shows deadlines in the next 7 days.'],
+  ['#p-calendar', 'calendar', 'Calendar', 'Click a day to open it in Day. Icons show tasks, deadlines and overdue items; past days are darker.'],
+  ['#p-folders', 'folders', 'Folders', 'Each folder has its own icon and colour. Click one to show only its tasks everywhere.'],
+  ['#helpBtn', 'day', 'Help is always here', 'Every icon, colour and shortcut is explained under Help. Drag the borders between panels to resize them.'],
+];
+let step = -1, lit = null;
+function place() {
+  const [sel, tab, title, text] = STEPS[step];
+  if (getComputedStyle(document.getElementById('tabs')).display !== 'none') showTab(tab);
+  const target = document.querySelector(sel);
+  lit?.classList.remove('tour-hl');
+  lit = target; target.classList.add('tour-hl');
+  tour.innerHTML = `<h3>${title}</h3><p>${text}</p><div class="tnav"><span class="grow">${step + 1} of ${STEPS.length}</span>
+    <button type="button" class="btn" data-skip>Skip</button>${step ? '<button type="button" class="btn" data-back>Back</button>' : ''}
+    <button type="button" class="btn primary" data-next>${step === STEPS.length - 1 ? 'Done' : 'Next'}</button></div>`;
+  tour.hidden = false;
+  const r = target.getBoundingClientRect(), w = tour.offsetWidth, h = tour.offsetHeight;
+  let top = r.bottom + 10 + h < innerHeight ? r.bottom + 10 : Math.max(10, r.top - h - 10);
+  if (r.height > innerHeight * 0.4) top = Math.min(innerHeight - h - 10, r.top + 40);
+  const left = Math.min(innerWidth - w - 10, Math.max(10, r.left + (r.width > w * 1.5 ? 20 : 0)));
+  tour.style.top = top + 'px'; tour.style.left = left + 'px';
+  tour.querySelector('[data-next]').focus();
+}
+export function startTour() { step = 0; place(); }
+export function endTour() { tour.hidden = true; lit?.classList.remove('tour-hl'); lit = null; step = -1; savePrefs({ tourDone: true }); }
+export const tourOpen = () => step >= 0;
+tour.addEventListener('click', (e) => {
+  if (e.target.closest('[data-skip]')) endTour();
+  else if (e.target.closest('[data-back]')) { step--; place(); }
+  else if (e.target.closest('[data-next]')) { if (step === STEPS.length - 1) endTour(); else { step++; place(); } }
+});
+addEventListener('resize', () => { if (step >= 0) place(); });
+export function maybeStartTour() { if (!loadPrefs().tourDone) setTimeout(startTour, 400); }

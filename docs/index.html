@@ -8,12 +8,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/tokens.css?v=0.1.1">
-<link rel="stylesheet" href="css/app.css?v=0.1.1">
+<link rel="stylesheet" href="css/tokens.css?v=0.2.0">
+<link rel="stylesheet" href="css/app.css?v=0.2.0">
 </head>
 <body>
 
-<div id="gate" role="dialog" aria-labelledby="gateTitle">
+<div id="gate" role="dialog" aria-labelledby="gateTitle" hidden>
   <div class="gatecard">
     <div class="brand">
       <span class="logo" aria-hidden="true"></span>
@@ -29,38 +29,42 @@
   </div>
 </div>
 
-<div class="page" id="page" hidden>
-  <header class="top">
-    <div class="brand small">
-      <span class="logo" aria-hidden="true"></span>
-      <span class="title">Task Manager <span class="ver">v.2</span></span>
-      <span class="badge">Phase 0 preview</span>
+<div id="app" class="app" hidden>
+  <header class="cmdbar" id="cmdbar">
+    <div class="cmdfield" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="cmdList" id="cmdBox">
+      <span class="cmdicon" data-icon="search"></span>
+      <input id="cmd" type="text" autocomplete="off" spellcheck="false" aria-label="Add or search" aria-controls="cmdList"
+             placeholder="Add or search…   “Essay due Thu #uni”   “dentist”">
+      <span class="chips" id="cmdChips"></span>
+      <kbd class="kbd" title="Open with Ctrl+K">Ctrl K</kbd>
     </div>
-    <div class="who">
-      <span id="sync" class="sync" role="status" aria-live="polite"></span>
-      <span id="who" class="muted"></span>
-      <button type="button" class="btn" id="signOut"></button>
-    </div>
+    <div class="legend" id="legend" role="group" aria-label="Filter by folder"></div>
+    <button type="button" class="btn" id="helpBtn" aria-haspopup="dialog" aria-expanded="false"><span data-icon="help"></span><span>Help</span></button>
+    <div class="pop cmdpop" id="cmdPop" hidden><ul id="cmdList" role="listbox" aria-label="Results"></ul><p class="pophint">↑↓ choose · Enter open · Esc close</p></div>
   </header>
 
-  <p class="note">This preview only <b>reads</b> your tasks from the same account as v1, to check that both versions see the same data. Nothing is changed. The dashboard arrives in Phase 1.</p>
-
-  <main class="grid">
-    <section class="card" aria-labelledby="hToday">
-      <h2 id="hToday">Today · <span id="todayLabel"></span></h2>
-      <ul class="stats" id="todayStats"></ul>
-    </section>
-    <section class="card" aria-labelledby="hFolders">
-      <h2 id="hFolders">Folders</h2>
-      <ul class="folders" id="folders"></ul>
-    </section>
-    <section class="card" aria-labelledby="hData">
-      <h2 id="hData">Data check</h2>
-      <ul class="stats" id="dataStats"></ul>
-    </section>
+  <main class="grid" id="grid">
+    <section class="panel" id="p-day" data-panel="day" aria-labelledby="h-day" tabindex="-1"></section>
+    <section class="panel" id="p-folders" data-panel="folders" aria-labelledby="h-folders" tabindex="-1"></section>
+    <section class="panel" id="p-calendar" data-panel="calendar" aria-labelledby="h-calendar" tabindex="-1"></section>
+    <section class="panel" id="p-goals" data-panel="goals" aria-labelledby="h-goals" tabindex="-1"></section>
+    <div class="split split-v" id="splitV" role="separator" aria-orientation="vertical" aria-label="Resize columns" tabindex="0"><i></i><i></i></div>
+    <div class="split split-h" id="splitH" role="separator" aria-orientation="horizontal" aria-label="Resize rows" tabindex="0"><i></i><i></i></div>
+    <div class="knob" id="knob" role="separator" aria-label="Resize both" tabindex="0"></div>
   </main>
+
+  <nav class="tabs" id="tabs" aria-label="Panels"></nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span class="toastmsg" id="toastMsg"></span>
+    <button type="button" class="btn primary" id="toastUndo">Undo</button>
+    <span class="toastbar"><i id="toastBar"></i></span>
+  </div>
+
+  <div class="pop helppop" id="helpPop" role="dialog" aria-labelledby="helpTitle" hidden></div>
+  <div class="tour" id="tour" role="dialog" aria-live="polite" hidden></div>
 </div>
 
-<script type="module" src="js/app.js?v=0.1.1"></script>
+<script type="module" src="js/app.js?v=0.2.0"></script>
 </body>
 </html>

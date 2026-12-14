@@ -165,5 +165,32 @@ export function progressOf(t, tasks) {
   return { done: steps.filter((s) => s.status === 'done').length, all: steps.length };
 }
 
+/* ---------- calendar ---------- */
+export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// Day strings for a month view, weeks starting on Monday: 5 or 6 full weeks.
+export function monthGrid(year, month) {
+  const first = new Date(year, month, 1);
+  const start = new Date(year, month, 1 - ((first.getDay() + 6) % 7));
+  const last = new Date(year, month + 1, 0);
+  const lastCell = new Date(year, month + 1, 0 + (7 - ((last.getDay() + 6) % 7)) - 1);
+  const out = [];
+  for (let d = new Date(start); d <= lastCell; d.setDate(d.getDate() + 1)) out.push(ymd(d));
+  return out;
+}
+// Markers for one calendar day. Past days show only what is still open there (= overdue).
+export function dayMarkers(tasks, day, today = todayStr()) {
+  const open = tasks.filter(isActive);
+  if (day < today) {
+    return { overdue: open.filter((t) => t.date === day || t.due === day).length, tasks: 0, deadlines: 0, soon: false };
+  }
+  const deadlines = open.filter((t) => t.due === day).length;
+  return {
+    overdue: 0,
+    tasks: open.filter((t) => t.date === day && t.due !== day).length,
+    deadlines,
+    soon: deadlines > 0 && day <= addDays(today, 1),
+  };
+}
+
 // "Open tasks" in a folder = main tasks that are not done or deleted (steps count inside their task).
 export const openTasksIn = (catId, tasks) => tasks.filter((t) => isActive(t) && t.cat === catId && !t.parent).length;
