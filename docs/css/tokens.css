@@ -1,0 +1,54 @@
+/* Design tokens — dark theme only (Figma "v2 · Plan & UX", board 06).
+   Colour = status only: red overdue/missed · yellow due soon/behind · green done/on track · blue actions/now.
+   All text ≥ 11 px and ≥ 4.5:1 contrast. */
+:root {
+  /* surfaces (teal neutrals) */
+  --shell: #0A1A20;
+  --panel: #10262E;
+  --card: #1C3D4A;        /* the brief's deep teal, used for raised things */
+  --card-2: #24485A;      /* toasts, tooltips */
+  --line: #2A4F5D;
+  --past: #0B1C22;
+  --weekend: #20434F;
+
+  /* text */
+  --text: #EAF2F4;        /* 13.8:1 on panel */
+  --muted: #93AEB7;       /* 6.7:1 on panel, 4.9:1 on card */
+
+  /* status */
+  --overdue: #FF8560;     /* red text/icons (4.8:1 on card); fills use --overdue-fill */
+  --overdue-fill: #D33D0D;
+  --soon: #FFD700;        /* due today/tomorrow, behind, slipping */
+  --ok: #05BD0F;          /* done, on track */
+  --on-fill: #0A1A20;     /* text on yellow/green fills */
+
+  /* action / now */
+  --accent: #0057B7;      /* fills, white text 6.9:1 */
+  --accent-text: #5C9CE6; /* links, now-line, small blue on dark (5.5:1) */
+
+  /* type */
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 20px;
+  --fs-2xl: 22px;
+
+  --r-sm: 7px;
+  --r-md: 10px;
+  --r-lg: 16px;
+}
+
+/* Optional whole-app theme (Settings → Theme → TASK-OS), Phase 7. */
+:root[data-theme="taskos"] {
+  --shell: #000000;
+  --panel: #050806;
+  --card: #0B1510;
+  --card-2: #0B1510;
+  --line: #1F3A24;
+  --text: #8FD99A;
+  --muted: #5FA86A;
+  --accent-text: #8FD99A;
+  --font: 'IBM Plex Mono', ui-monospace, monospace;
+}

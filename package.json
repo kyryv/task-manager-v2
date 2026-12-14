@@ -1,0 +1,9 @@
+{
+  "name": "task-manager-v2",
+  "private": true,
+  "type": "module",
+  "description": "Task Manager v.2 — static web app in docs/ (GitHub Pages). No build step; package.json only runs the tests.",
+  "scripts": {
+    "test": "node --test tests/model.test.mjs"
+  }
+}

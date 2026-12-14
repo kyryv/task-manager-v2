@@ -1,0 +1,168 @@
+// Task Manager v2 — data model shared by every panel.
+// Pure functions only (no browser or Firebase code), so they can be tested with Node.
+// Task format and repeat rules are copied from v1 (docs/app.js in kyryv/task-manager) so both
+// versions read and write exactly the same documents. See FIREBASE-HANDOFF.md, section 4.
+
+/* ---------- ids ---------- */
+export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------- dates (local calendar days as 'YYYY-MM-DD') ---------- */
+const pad = (n) => String(n).padStart(2, '0');
+export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parseD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const today0 = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate());
+export const todayStr = (now = new Date()) => ymd(today0(now));
+export const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return ymd(d); };
+export const daysBetween = (a, b) => Math.round((parseD(b) - parseD(a)) / 864e5);
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// One date format everywhere (design rule, board 06):
+// today · tomorrow · yesterday · weekday for the next 6 days ("Thu") · otherwise "17 Dec".
+// The year is added only when the date is more than ~6 months away or in an earlier year.
+export function formatDay(s, today = todayStr()) {
+  if (!s) return '';
+  const n = daysBetween(today, s);
+  if (n === 0) return 'today';
+  if (n === 1) return 'tomorrow';
+  if (n === -1) return 'yesterday';
+  const d = parseD(s);
+  if (n > 1 && n < 7) return WEEKDAYS[d.getDay()];
+  const base = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const t = parseD(today);
+  return d.getFullYear() < t.getFullYear() || n > 183 ? `${base} ${d.getFullYear()}` : base;
+}
+// Headings: "Mon 14 Dec".
+export const formatHeading = (s) => { const d = parseD(s); return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+
+/* ---------- repeat rules (identical to v1) ----------
+   "1d" every day, "2w" every 2 weeks, "1m" monthly, "1y" yearly, "1w:1,4" weekly on Mon and Thu (0 = Sunday). */
+export function parseSpec(s) {
+  const m = /^(\d{1,3})([dwmy])(?::([0-6](?:,[0-6]){0,6}))?$/.exec(s || '');
+  if (!m || +m[1] < 1) return null;
+  return { n: +m[1], u: m[2], days: m[3] ? [...new Set(m[3].split(',').map(Number))] : null };
+}
+function addMonths(s, n) {
+  const d = parseD(s), day = d.getDate();
+  const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  t.setDate(Math.min(day, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
+  return ymd(t);
+}
+const weekStart = (s) => { const d = parseD(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
+// The first date after `from` that the rule lands on.
+export function nextOcc(spec, from) {
+  const p = parseSpec(spec); if (!p) return null;
+  if (p.u === 'd') return addDays(from, p.n);
+  if (p.u === 'm') return addMonths(from, p.n);
+  if (p.u === 'y') return addMonths(from, 12 * p.n);
+  if (!p.days) return addDays(from, 7 * p.n);
+  const w0 = weekStart(from);
+  for (let i = 1; i <= 7 * p.n + 7; i++) {
+    const c = addDays(from, i);
+    const wk = Math.round((weekStart(c) - w0) / (7 * 864e5));
+    if (p.days.includes(parseD(c).getDay()) && wk % p.n === 0) return c;
+  }
+  return addDays(from, 7 * p.n);
+}
+// Completing a repeating task moves it one step after its current date (v1 rule: each missed day comes back once).
+export function advance(t, today = todayStr()) {
+  const anchor = t.date || t.due || today;
+  const next = nextOcc(t.repeat, anchor);
+  const out = {};
+  if (t.kind === 'count') out.count = 0;
+  if (t.date) { out.date = next; if (t.due) out.due = addDays(t.due, daysBetween(t.date, next)); }
+  else if (t.due) out.due = next;
+  else out.date = next;
+  return out;
+}
+
+/* ---------- task format: exactly the 18 fields v1 writes ---------- */
+export const TASK_FIELDS = ['id', 'title', 'desc', 'q', 'cat', 'date', 'due', 'repeat', 'kind', 'goal', 'count',
+  'parent', 'subs', 'order', 'created', 'status', 'closedAt', 'updated'];
+
+export function norm(t, now = Date.now()) {
+  const okD = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
+  let date = okD(t.date);
+  let due = okD(t.due);
+  if (t.dateType === 'due' && date && !t.due) { due = date; date = ''; } // old format: one date with a type
+  const q = +t.q;
+  return {
+    id: String(t.id),
+    title: String(t.title || '').slice(0, 300),
+    desc: typeof t.desc === 'string' ? t.desc.slice(0, 5000) : '',
+    q: q >= 1 && q <= 4 ? q : 2,
+    cat: t.cat != null ? String(t.cat) : t.tag ? String(t.tag) : '',
+    date, due,
+    repeat: typeof t.repeat === 'string' && parseSpec(t.repeat) ? t.repeat : '',
+    kind: t.kind === 'count' ? 'count' : '',
+    goal: Math.max(0, Math.round(+t.goal) || 0),
+    count: Math.max(0, Math.round(+t.count) || 0),
+    parent: t.parent ? String(t.parent) : '',
+    subs: Array.isArray(t.subs)
+      ? t.subs.filter((s) => s && typeof s.title === 'string' && s.title.trim())
+        .map((s) => ({ id: s.id ? String(s.id) : newId(), title: s.title.slice(0, 300), done: !!s.done }))
+      : [],
+    order: Number.isFinite(+t.order) ? +t.order : +t.created || now,
+    created: +t.created || now,
+    status: t.status === 'done' || t.status === 'deleted' ? t.status : 'active',
+    closedAt: +t.closedAt || 0,
+    updated: +t.updated || now,
+  };
+}
+
+/* ---------- folders (= v1 categories) ----------
+   v1 stores { id, name, color }. v2 adds `parent` (sub-folders) and `icon`; v1 keeps unknown fields
+   on category items when it saves, so these survive edits made in v1. */
+export const DEFAULT_CATS = [
+  { id: 'personal', name: 'Personal', color: '#86cf7a' },
+  { id: 'work', name: 'Work', color: '#b58cf0' },
+  { id: 'uni', name: 'Uni', color: '#f28fb8' },
+];
+const DEFAULT_ICON = { work: 'briefcase', uni: 'cap', personal: 'user' };
+export function normCats(items) {
+  const list = Array.isArray(items) ? items : DEFAULT_CATS;
+  const ids = new Set(list.map((c) => String(c.id)));
+  return list.filter((c) => c && c.id != null).map((c) => ({
+    ...c, // keep fields we do not know about
+    id: String(c.id),
+    name: String(c.name || 'Folder').slice(0, 40),
+    color: typeof c.color === 'string' ? c.color : '#93AEB7',
+    parent: c.parent && ids.has(String(c.parent)) && String(c.parent) !== String(c.id) ? String(c.parent) : '',
+    icon: typeof c.icon === 'string' && c.icon ? c.icon : DEFAULT_ICON[c.id] || 'folder',
+  }));
+}
+
+/* ---------- statuses and counts: the one source every panel uses ---------- */
+export const isActive = (t) => t.status === 'active';
+export const isOverdue = (t, today = todayStr()) => isActive(t) && ((t.date && t.date < today) || (t.due && t.due < today));
+export const isDueToday = (t, today = todayStr()) => isActive(t) && t.due === today && !isOverdue(t, today);
+export const isToDoToday = (t, today = todayStr()) => isActive(t) && t.date === today && !isOverdue(t, today) && t.due !== today;
+export const isDoneToday = (t, today = todayStr()) => t.status === 'done' && t.closedAt && ymd(new Date(t.closedAt)) === today;
+// "Due today or tomorrow" — the only deadlines shown in yellow.
+export const isDueSoon = (t, today = todayStr()) => isActive(t) && t.due && t.due >= today && t.due <= addDays(today, 1);
+
+export function deadlinesNext7(tasks, today = todayStr()) {
+  const end = addDays(today, 6);
+  return tasks.filter((t) => isActive(t) && t.due && t.due >= today && t.due <= end);
+}
+
+export function dayCounts(tasks, today = todayStr()) {
+  return {
+    overdue: tasks.filter((t) => isOverdue(t, today)).length,
+    dueToday: tasks.filter((t) => isDueToday(t, today)).length,
+    toDo: tasks.filter((t) => isToDoToday(t, today)).length,
+    doneToday: tasks.filter((t) => isDoneToday(t, today)).length,
+    deadlines7: deadlinesNext7(tasks, today).length,
+  };
+}
+
+// A task's steps: tasks whose parent is that task (deleted ones do not count).
+export const stepsOf = (id, tasks) => tasks.filter((x) => x.parent === id && x.status !== 'deleted' && x.id !== id);
+export function progressOf(t, tasks) {
+  const steps = stepsOf(t.id, tasks);
+  return { done: steps.filter((s) => s.status === 'done').length, all: steps.length };
+}
+
+// "Open tasks" in a folder = main tasks that are not done or deleted (steps count inside their task).
+export const openTasksIn = (catId, tasks) => tasks.filter((t) => isActive(t) && t.cat === catId && !t.parent).length;

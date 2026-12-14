@@ -1,0 +1,86 @@
+// Run with: node --test tests/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf,
+} from '../docs/js/model.js';
+
+const TODAY = '2026-12-14'; // Monday — the date used in every Figma mockup
+
+test('norm writes exactly the 18 fields v1 expects', () => {
+  const t = norm({ id: 7, title: 'x', extra: 'dropped' }, 1000);
+  assert.deepEqual(Object.keys(t).sort(), [...TASK_FIELDS].sort());
+  assert.equal(t.id, '7');
+  assert.equal(t.q, 2);
+  assert.equal(t.status, 'active');
+  assert.equal(t.order, 1000);
+  assert.equal(t.created, 1000);
+});
+
+test('norm reads the old one-date format and drops bad values', () => {
+  const t = norm({ id: 'a', title: 'Essay', date: '2026-12-17', dateType: 'due', repeat: 'every day', status: 'weird' });
+  assert.equal(t.date, '');
+  assert.equal(t.due, '2026-12-17');
+  assert.equal(t.repeat, '');
+  assert.equal(t.status, 'active');
+});
+
+test('one date format: today · tomorrow · weekday · 17 Dec · year only when needed', () => {
+  assert.equal(formatDay('2026-12-14', TODAY), 'today');
+  assert.equal(formatDay('2026-12-15', TODAY), 'tomorrow');
+  assert.equal(formatDay('2026-12-13', TODAY), 'yesterday');
+  assert.equal(formatDay('2026-12-17', TODAY), 'Thu');
+  assert.equal(formatDay('2026-12-11', TODAY), '11 Dec');
+  assert.equal(formatDay('2026-12-21', TODAY), '21 Dec');
+  assert.equal(formatDay('2027-01-20', TODAY), '20 Jan');
+  assert.equal(formatDay('2027-07-01', TODAY), '1 Jul 2027');
+  assert.equal(formatDay('2025-12-01', TODAY), '1 Dec 2025');
+});
+
+test('repeat rules match v1', () => {
+  assert.equal(nextOcc('1d', TODAY), '2026-12-15');
+  assert.equal(nextOcc('1w:1,4', TODAY), '2026-12-17'); // Mon → Thu
+  assert.equal(nextOcc('1w:1,4', '2026-12-17'), '2026-12-21'); // Thu → next Mon
+  assert.equal(nextOcc('1m', '2027-01-31'), '2027-02-28'); // day clamped
+  assert.equal(nextOcc('2w', TODAY), '2026-12-28');
+});
+
+test('completing a repeating task moves it one step, even when still in the past', () => {
+  assert.deepEqual(advance({ date: '2026-12-12', due: '', repeat: '1d', kind: '' }, TODAY), { date: '2026-12-13' });
+  assert.deepEqual(advance({ date: '2026-12-14', due: '2026-12-16', repeat: '1d', kind: 'count' }, TODAY),
+    { count: 0, date: '2026-12-15', due: '2026-12-17' });
+});
+
+test('day counts on the mockup dataset (board 10)', () => {
+  const at = (h) => new Date(2026, 11, 14, h).getTime();
+  const tasks = [
+    { id: '1', title: 'Pay supplier', due: '2026-12-11' },
+    { id: '2', title: 'Pay electricity bill', due: '2026-12-13' },
+    { id: '3', title: 'Send invoice', due: TODAY },
+    { id: '4', title: 'Essay: market analysis', due: TODAY },
+    { id: '5', title: 'Write 2 Reddit comments', date: TODAY, repeat: '1d' },
+    { id: '6', title: 'Literature review ch.3', date: TODAY },
+    { id: '7', title: 'Gym — legs', date: TODAY },
+    { id: '8', title: 'Reply to Olena', date: TODAY, status: 'done', closedAt: at(9) },
+    { id: '9', title: 'Prepare Q1 plan' },
+    { id: '10', title: 'Draft slides', due: '2026-12-17', parent: '9' },
+    { id: '11', title: 'Review with Olena', date: '2026-12-18', parent: '9' },
+    { id: '12', title: 'Collect numbers', parent: '9', status: 'done', closedAt: at(8) - 864e5 },
+  ].map((t) => norm(t));
+  assert.deepEqual(dayCounts(tasks, TODAY), { overdue: 2, dueToday: 2, toDo: 3, doneToday: 1, deadlines7: 3 });
+  assert.deepEqual(progressOf(tasks[8], tasks), { done: 1, all: 3 });
+});
+
+test('folders keep unknown fields, get default icons, and ignore broken parents', () => {
+  const f = normCats([
+    { id: 'work', name: 'Work', color: '#8B7CF6', extra: 1 },
+    { id: 'c1', name: 'Clients', color: '#8B7CF6', parent: 'work', icon: 'users' },
+    { id: 'c2', name: 'Orphan', color: '#fff', parent: 'gone' },
+  ]);
+  assert.equal(f[0].extra, 1);
+  assert.equal(f[0].icon, 'briefcase');
+  assert.equal(f[1].parent, 'work');
+  assert.equal(f[1].icon, 'users');
+  assert.equal(f[2].parent, '');
+  assert.equal(normCats(null).length, 3); // v1 defaults when the document does not exist
+});
