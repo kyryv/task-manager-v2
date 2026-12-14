@@ -2,10 +2,10 @@
 //   onto the schedule   → give it a time on that day (15-minute steps)
 //   onto a calendar day → plan it for that day (hold Shift: make it the deadline)
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=0.4.0';
-import { setTime, setDay, moveEvent } from './actions.js?v=0.4.0';
-import { formatHeading } from './model.js?v=0.4.0';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=0.4.0';
+import { state } from './state.js?v=0.5.0';
+import { setTime, setDay, moveEvent } from './actions.js?v=0.5.0';
+import { formatHeading } from './model.js?v=0.5.0';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=0.5.0';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;

@@ -1,9 +1,9 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=0.4.0';
-import { apply, purge, beforeFirstChange } from './sync.js?v=0.4.0';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.4.0';
-import { showToast } from './toast.js?v=0.4.0';
+import { state } from './state.js?v=0.5.0';
+import { apply, purge, beforeFirstChange } from './sync.js?v=0.5.0';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.5.0';
+import { showToast } from './toast.js?v=0.5.0';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;

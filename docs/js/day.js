@@ -1,11 +1,12 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state } from './state.js?v=0.4.0';
+import { state } from './state.js?v=0.5.0';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn,
-} from './model.js?v=0.4.0';
-import { icon } from './icons.js?v=0.4.0';
+} from './model.js?v=0.5.0';
+import { icon } from './icons.js?v=0.5.0';
+import { folderDisplay } from './folders.js?v=0.5.0';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -23,7 +24,9 @@ function statusIcon(t) {
 }
 export function folderMark(t) {
   const f = folderOf(t.cat);
-  return f ? `<span class="fic" style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>` : '';
+  if (!f) return '';
+  if (folderDisplay() === 'colour') return `<span class="fbar" style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
+  return `<span class="fic" style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
 }
 function row(t, { dateLabel = '', dateCls = '' } = {}) {
   const [ic, cls, verb] = statusIcon(t);

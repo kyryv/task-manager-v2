@@ -294,3 +294,27 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .day .evmore { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); padding-left: 2px; }
 @container (max-width: 560px) { .day .evc span { display: none; } .day .evs { display: flex; flex-wrap: wrap; gap: 2px; } .day .evc { padding: 0 3px; } }
 a.btn { text-decoration: none; }
+
+/* ---------- Folders: windows, settings, folder dialog ---------- */
+.win { display: flex; flex-direction: column; gap: 8px; min-height: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.whead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.whead h3 { font-size: var(--fs-lg); font-weight: 600; }
+.wsum { font-size: var(--fs-sm); color: var(--muted); }
+.wrows { overflow: auto; }
+.wrow { background: var(--panel); }
+.wrow .wc { flex: none; min-width: 64px; font-size: var(--fs-sm); color: var(--text); }
+.wrow .wi { min-width: 90px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.chip.danger, .btn.danger { color: var(--overdue); }
+.sets { display: grid; gap: 12px; }
+.set { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.set > span:first-child { min-width: 120px; font-weight: 600; }
+.ipicks { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 6px; }
+.ipick { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 8px; background: var(--card); cursor: pointer; }
+.ipick[aria-pressed="true"] { border-color: var(--accent-text); }
+.cpicks { display: flex; gap: 10px; }
+.cpick { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.cpick[aria-pressed="true"] { border-color: #fff; }
+.fld input[type="text"]#fdName { width: 100%; }
+.modalcard .fld input#fdName { background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 8px 10px; font: var(--fs-md) var(--font); }
+.fbar { display: inline-block; width: 4px; height: 18px; border-radius: 2px; }
+@container (max-width: 560px) { .wrow .wi { display: none; } }

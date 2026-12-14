@@ -1,15 +1,16 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=0.4.0';
+import { state, set } from './state.js?v=0.5.0';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=0.4.0';
-import { icon } from './icons.js?v=0.4.0';
-import { renderDay } from './day.js?v=0.4.0';
-import { toggleDone } from './actions.js?v=0.4.0';
-import { openEditor } from './editor.js?v=0.4.0';
-import { wasDragging } from './dnd.js?v=0.4.0';
-import { openEventEditor } from './eventeditor.js?v=0.4.0';
+} from './model.js?v=0.5.0';
+import { icon } from './icons.js?v=0.5.0';
+import { renderDay } from './day.js?v=0.5.0';
+import { renderFolders } from './folders.js?v=0.5.0';
+import { toggleDone } from './actions.js?v=0.5.0';
+import { openEditor } from './editor.js?v=0.5.0';
+import { wasDragging } from './dnd.js?v=0.5.0';
+import { openEventEditor } from './eventeditor.js?v=0.5.0';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,35 +82,6 @@ function renderCalendar(s) {
     <div class="cal">
       <div class="wk" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div class="days" style="grid-template-rows:repeat(${days.length / 7},1fr)">${cells}</div>
-    </div>`;
-}
-
-/* ---------- Folders ---------- */
-function folderTile(f, s) {
-  const open = openTasksIn(f.id, s.tasks);
-  const pressed = s.folderFilter === f.id;
-  return `<button type="button" class="dicon" data-folder="${esc(f.id)}" aria-pressed="${pressed}" title="Show only ${esc(f.name)}">
-    <span style="color:${esc(f.color)}">${icon(f.icon, 32)}</span><span>${esc(f.name)}</span><span class="cnt">${open} open</span></button>`;
-}
-function renderFolders(s) {
-  const el = document.getElementById('p-folders');
-  const top = s.folders.filter((f) => !f.parent);
-  const inbox = s.tasks.filter((t) => isActive(t) && !t.parent && !s.folders.some((f) => f.id === t.cat)).length;
-  el.innerHTML = `<div class="phead">
-      <h2 id="h-folders">Folders</h2><span class="grow"></span>
-      <span class="sync">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span>
-      <button type="button" class="bell" aria-label="Reminders (Phase 6)" title="Reminders arrive in Phase 6">${icon('reminder', 20)}</button>
-    </div>
-    <div class="pbody">
-      <div class="desk">
-        ${top.map((f) => folderTile(f, s)).join('')}
-        <button type="button" class="dicon" disabled title="Inbox opens in Phase 4"><span>${icon('inbox', 32)}</span><span>Inbox</span><span class="cnt">${inbox} open</span></button>
-        <button type="button" class="dicon" disabled title="New folders in Phase 4"><span>${icon('plus', 32)}</span><span>New folder</span></button>
-        <button type="button" class="dicon" disabled title="Settings in Phase 4"><span>${icon('gear', 32)}</span><span>Settings</span></button>
-        <button type="button" class="dicon" disabled title="Done in Phase 4"><span>${icon('checkbox', 32)}</span><span>Done</span></button>
-        <button type="button" class="dicon" disabled title="Trash in Phase 4"><span>${icon('trash', 32)}</span><span>Trash</span></button>
-      </div>
-      <p class="empty">Click a folder to filter Day and Calendar. Folder windows, sub-folders and Settings arrive in <b>Phase 4</b>.</p>
     </div>`;
 }
 

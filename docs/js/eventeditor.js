@@ -1,10 +1,10 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=0.4.0';
-import { updateEvent, removeEvent, addMinutes } from './actions.js?v=0.4.0';
-import { formatHeading, repeatLabel, parseSpec } from './model.js?v=0.4.0';
-import { icon } from './icons.js?v=0.4.0';
-import { closeEditor, editorOpen } from './editor.js?v=0.4.0';
+import { state, subscribe } from './state.js?v=0.5.0';
+import { updateEvent, removeEvent, addMinutes } from './actions.js?v=0.5.0';
+import { formatHeading, repeatLabel, parseSpec } from './model.js?v=0.5.0';
+import { icon } from './icons.js?v=0.5.0';
+import { closeEditor, editorOpen } from './editor.js?v=0.5.0';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

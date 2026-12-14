@@ -1,17 +1,18 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=0.4.0';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.4.0';
-import { icon } from './icons.js?v=0.4.0';
-import { selectDay } from './panels.js?v=0.4.0';
-import { showToast } from './toast.js?v=0.4.0';
-import { parseQuick } from './parse.js?v=0.4.0';
-import { addTask, addEvent } from './actions.js?v=0.4.0';
-import { openEventEditor } from './eventeditor.js?v=0.4.0';
-import { occursOn, addDays } from './model.js?v=0.4.0';
+import { state, set } from './state.js?v=0.5.0';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.5.0';
+import { icon } from './icons.js?v=0.5.0';
+import { selectDay } from './panels.js?v=0.5.0';
+import { showToast } from './toast.js?v=0.5.0';
+import { parseQuick } from './parse.js?v=0.5.0';
+import { addTask, addEvent } from './actions.js?v=0.5.0';
+import { presetFolder } from './folders.js?v=0.5.0';
+import { openEventEditor } from './eventeditor.js?v=0.5.0';
+import { occursOn, addDays } from './model.js?v=0.5.0';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
-  const ev = p.event; const f = ev.type === 'birthday' ? null : folderOf(p.cat || state.folderFilter);
+  const ev = p.event; const f = ev.type === 'birthday' ? null : folderOf(p.cat || presetFolder() || state.folderFilter);
   const day = p.date || p.due || (noDate ? state.today : state.selected);
   const bits = [];
   if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
@@ -21,7 +22,7 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=0.4.0';
+import { openEditor } from './editor.js?v=0.5.0';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -45,7 +46,7 @@ function taskIcon(t) {
 }
 
 function createHtml(p) {
-  const f = folderOf(p.cat || state.folderFilter);
+  const f = folderOf(p.cat || presetFolder() || state.folderFilter);
   const day = p.due || p.date || (noDate ? '' : (p.repeat ? state.selected : state.selected));
   const bits = [];
   if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
@@ -110,8 +111,8 @@ function choose(i) {
   const o = options[i];
   if (!o || o.disabled) return;
   if (o.kind === 'create') {
-    if (o.ev) addEvent(o.parsed, { date: noDate ? state.today : state.selected, cat: state.folderFilter });
-    else addTask(o.parsed, { date: noDate ? '' : state.selected, cat: state.folderFilter });
+    if (o.ev) addEvent(o.parsed, { date: noDate ? state.today : state.selected, cat: presetFolder() || state.folderFilter });
+    else addTask(o.parsed, { date: noDate ? '' : state.selected, cat: presetFolder() || state.folderFilter });
     input.value = ''; options = []; active = -1; paint(); input.focus();
     return;
   }
