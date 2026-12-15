@@ -1,15 +1,18 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=1.0.1';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.1';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.1';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.1';
-import { icon, FOLDER_ICONS } from './icons.js?v=1.0.1';
-import { showToast } from './toast.js?v=1.0.1';
-import { startTour, account } from './help.js?v=1.0.1';
-import { ask } from './ui.js?v=1.0.1';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.1';
+import { state, set, loadPrefs } from './state.js?v=1.0.2';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.2';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.2';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.2';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.2';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.2';
+import { hasReminder } from './reminders.js?v=1.0.2';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.2';
+import { showToast } from './toast.js?v=1.0.2';
+import { startTour, account } from './help.js?v=1.0.2';
+import { ask } from './ui.js?v=1.0.2';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.2';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -33,39 +36,37 @@ export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 /* ---------- desktop ---------- */
 function tile(f) {
   const on = state.openFolder === f.id || (state.openFolder && isInside(state.openFolder, f.id));
-  return `<button type="button" class="dicon" data-openfolder="${esc(f.id)}" data-drag-folder="${esc(f.id)}" data-drop="folder" data-folder-id="${esc(f.id)}" aria-pressed="${!!on}">
-    <span style="color:${esc(f.color)}">${icon(f.icon, 32)}</span><span class="nm">${esc(f.name)}</span><span class="cnt">${openIn(f.id)} open</span></button>`;
+  return `<button type="button" class="dicon" data-openfolder="${esc(f.id)}" data-drag-folder="${esc(f.id)}" data-drop="folder" data-folder-id="${esc(f.id)}" aria-pressed="${!!on}" title="${esc(f.name)} · ${openIn(f.id)} open">
+    <span style="color:${esc(f.color)}">${deskIcon(f.icon)}</span><span class="nm">${esc(f.name)}</span></button>`;
 }
-// The Folders "PC screen" (Figma, desktop A): folders down the left (Inbox, the folders, New folder), Settings / Done /
-// Trash down the right, centred on the folder column, and the open window in between.
-const PITCH = 72; // height of one desktop icon + gap
+// The Folders "PC screen" (Figma, desktop A): folder icons down the left (Inbox, the folders, New folder), Settings /
+// Done / Trash down the right, level with the middle folders; the open window in between (Inbox when none is open).
+const PITCH = 68; // one desktop icon (62) + gap (6)
 function desktop(win) {
   const inbox = state.tasks.filter((t) => isActive(t) && !t.parent && !folderById(t.cat)).length;
-  const sysBtn = (id, ic, label, extra = '', cnt = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} aria-pressed="${state.openFolder === id}"><span>${icon(ic, 32)}</span><span class="nm">${label}</span>${cnt}</button>`;
+  const cur = state.openFolder || 'inbox';
+  const sysBtn = (id, ic, label, extra = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} aria-pressed="${cur === id}"><span>${icon(ic, 32)}</span><span class="nm">${label}</span></button>`;
   const left = [
-    `<button type="button" class="dicon" data-openfolder="inbox" data-drop="folder" data-folder-id="" aria-pressed="${state.openFolder === 'inbox'}"><span>${icon('inbox', 32)}</span><span class="nm">Inbox</span><span class="cnt">${inbox} open</span></button>`,
+    `<button type="button" class="dicon" data-openfolder="inbox" data-drop="folder" data-folder-id="" aria-pressed="${cur === 'inbox'}" title="Inbox · ${inbox} open"><span>${icon('inbox', 32)}</span><span class="nm">Inbox</span></button>`,
     ...childrenOf('').map(tile),
-    `<button type="button" class="dicon" data-newfolder=""><span>${icon('plus', 32)}</span><span class="nm">New folder</span></button>`,
+    `<button type="button" class="dicon" data-newfolder=""><span>${deskIcon('plus', { dashed: true })}</span><span class="nm">New folder</span></button>`,
   ];
   const shift = Math.max(0, ((left.length - 3) * PITCH) / 2);
   const t = trashCount();
-  return `<div class="desk${win ? ' has-win' : ''}" data-drop="root">
+  return `<div class="desk" data-drop="root">
     <div class="dcol dleft" aria-label="Folders">${left.join('')}</div>
-    <div class="dmid">${win || ''}</div>
-    <div class="dcol dsys" style="--shift:${shift}px" aria-label="System">${sysBtn('settings', 'gear', 'Settings')}${sysBtn('done', 'checkbox', 'Done', 'data-drop="done"')}${sysBtn('trash', 'trash', 'Trash', 'data-drop="trash"', t ? `<span class="cnt">${t}</span>` : '')}</div>
+    <div class="dmid">${win}</div>
+    <div class="dcol dsys" style="--shift:${shift}px" aria-label="System">${sysBtn('settings', 'gear', 'Settings')}${sysBtn('done', 'checkbox', 'Done', 'data-drop="done"')}${sysBtn('trash', 'trash', 'Trash', `data-drop="trash" title="Trash${t ? ' · ' + t : ''}"`)}</div>
   </div>`;
 }
 const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').length + state.events.filter((e) => e.status === 'deleted').length;
 
 /* ---------- windows ---------- */
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
-function head(title, ic, color, f) {
-  const crumbs = f ? pathOf(f.id).slice(0, -1).map((p) => `<span class="sep">›</span><button type="button" class="crumb" data-openfolder="${esc(p.id)}" data-drop="folder" data-folder-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') : '';
-  return `<div class="whead"><nav class="path" aria-label="Folder path"><button type="button" class="crumb" data-closefolder data-drop="root">Folders</button>${crumbs}<span class="sep">›</span>
-      <span class="here"${color ? ` style="color:${esc(color)}"` : ''}>${icon(ic, 16)}</span><h3>${esc(title)}</h3></nav><span class="grow"></span>
-    <span class="dock"><button type="button" class="btn icon" data-openfolder="done" data-drop="done" aria-label="Done" title="Done">${icon('checkbox', 16)}</button>
-    <button type="button" class="btn icon" data-openfolder="trash" data-drop="trash" aria-label="Trash" title="Trash">${icon('trash', 16)}</button>
-    <button type="button" class="btn icon" data-closefolder aria-label="Close" title="Close (Esc)">${icon('close', 16)}</button></span></div>`;
+// Window header (Figma): icon + name, then Up · + Folder · Show done (n) · Edit.
+function head(title, ic, color, { up = true, actions = '' } = {}) {
+  return `<div class="whead"><span class="here"${color ? ` style="color:${esc(color)}"` : ''}>${icon(ic, 16)}</span><h3>${esc(title)}</h3><span class="grow"></span>
+    ${up ? `<button type="button" class="pill" data-up aria-label="Up one level">${icon('up', 16)}Up</button>` : ''}${actions}</div>`;
 }
 function statusIc(t) {
   if (t.status === 'done') return ['done', 'ok'];
@@ -73,46 +74,77 @@ function statusIc(t) {
   if (t.due) return ['deadline', isDueSoon(t, state.today) ? 'soon' : ''];
   return ['task', 'muted'];
 }
+const gm = () => new Map(state.goals.map((g) => [g.id, g]));
+const PACE_CLS = { ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 'ok', nodate: '' };
+// One table row: icon · NAME · WHEN · INFO (Figma window). depth > 0 = a step, indented with a guide line.
 function taskRow(t, depth = 0, { when } = {}) {
-  const [ic, cls] = statusIc(t);
   const day = t.due || t.date;
-  const p = progressOf(t, state.tasks);
-  const info = [t.repeat && `${icon('repeat', 16)}${esc(repeatLabel(t.repeat))}`, p.all && `${p.done}/${p.all} steps`].filter(Boolean).join(' · ');
-  const whenText = when != null ? when : day ? (t.due ? 'due ' : '') + formatDay(day, state.today) : '';
-  const wcls = when != null ? '' : isOverdue(t, state.today) ? 'overdue' : t.due && isDueSoon(t, state.today) ? 'soon' : '';
-  return `<li class="row wrow${t.status === 'done' ? ' done' : ''}${depth ? ' step' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" style="--depth:${depth}" tabindex="0" data-kbclick>
+  const quest = !depth && isQuest(t, gm());
+  const [ic, cls] = quest && t.status !== 'done' ? ['quest', ''] : statusIc(t);
+  const over = isOverdue(t, state.today);
+  const time = state.times[t.id];
+  let whenText = when != null ? when : day ? formatDay(day, state.today) : '';
+  if (when == null && time && day === state.today) whenText = time.start;
+  const wcls = when != null ? '' : over ? 'overdue' : t.due && isDueSoon(t, state.today) ? 'soon' : '';
+  let info = '', icls = '';
+  if (quest && t.status === 'active') {
+    const pace = questPace(t, questGoal(t, gm()), state.tasks, state.today);
+    const p = progressOf(t, state.tasks);
+    info = `${t.kind === 'count' ? `${t.count}/${t.goal}` : `${p.done}/${p.all}`} · ${PACE_LABEL[pace.status].replace(/^./, (c) => c.toUpperCase())}`;
+    icls = PACE_CLS[pace.status];
+  } else if (over) { info = 'Overdue'; icls = 'overdue'; }
+  else {
+    const p = progressOf(t, state.tasks);
+    if (p.all) info = `${p.done}/${p.all} steps`;
+    else if (t.repeat) info = `${icon('repeat', 16)}${esc(repeatLabel(t.repeat))}`;
+  }
+  if (t.status === 'active' && hasReminder('task', t)) info += `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`;
+  const open = quest ? `data-editquest="${esc(t.id)}"` : `data-open="${esc(t.id)}"`;
+  return `<li class="trow${t.status === 'done' ? ' done' : ''}${quest || depth === 0 && progressOf(t, state.tasks).all ? '' : ''}${depth ? ' step' : ''}${quest ? ' strong' : ''}" data-drag-id="${esc(t.id)}" ${open} style="--depth:${depth}" tabindex="0" data-kbclick>
     <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>
-    <span class="title">${esc(t.title)}</span><span class="wc ${wcls}">${whenText}</span><span class="wc wi">${info}</span></li>`;
+    <span class="title">${esc(t.title)}</span><span class="wc ${wcls}">${whenText}</span><span class="wi ${icls}">${info}</span></li>`;
 }
 function withSteps(t, depth, showDone, out) {
   out.push(taskRow(t, depth));
   if (depth < 3) stepsOf(t.id, state.tasks).filter((s) => s.status !== 'deleted' && (showDone || s.status !== 'done')).sort((a, b) => a.order - b.order).forEach((s) => withSteps(s, depth + 1, showDone, out));
 }
+function habitRow(h) {
+  const r = state.reminders.find((x) => x.id === 'h_' + h.id && !x.off);
+  const have = h.per === 'week' ? weekTotal(h, state.logs, state.today) : amountOn(state.logs, h.id, state.today);
+  const info = h.per === 'week' ? `${have}/${h.target} this week` : plannedOn(h, state.today) ? `${have}/${h.target} today` : 'not today';
+  return `<li class="trow strong" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick><span class="check muted">${icon('habit', 16)}</span>
+    <span class="title">${esc(h.title)}</span><span class="wc">${r && r.time ? r.time : ''}</span><span class="wi ${have >= h.target ? 'ok' : ''}">${info}</span></li>`;
+}
+const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Name</span><span>When</span><span>Info</span></div>';
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
-  if (id !== 'inbox' && !f) return '';
+  if (id !== 'inbox' && !f) return folderWindow('inbox');
   const showDone = state.showFolderDone;
   const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && (!t.parent || !state.tasks.some((x) => x.id === t.parent && x.status !== 'deleted'));
-  const main = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted' && (showDone || t.status !== 'done'))
-    .sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.order - b.order);
-  const done = state.tasks.filter((t) => inThis(t) && t.status === 'done').length;
+  const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
+  const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
+  const main = all.filter((t) => showDone || t.status !== 'done')
+    .sort((a, b) => (a.status === 'done') - (b.status === 'done') || isQuest(b, gm()) - isQuest(a, gm()) || a.order - b.order);
+  const done = all.filter((t) => t.status === 'done').length;
   const subs = f ? childrenOf(f.id) : [];
+  const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && (!g.quest || state.tasks.some((t) => t.id === g.quest && t.status === 'active')));
   const rows = [];
   main.forEach((t) => withSteps(t, 0, showDone, rows));
-  const open = main.filter((t) => t.status === 'active').length;
-  const subRows = subs.map((s) => `<li class="row wrow sub" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
-      <span class="check" style="color:${esc(s.color)}">${icon(s.icon, 16)}</span><span class="title"><b>${esc(s.name)}</b></span><span class="wc"></span><span class="wc wi">${openIn(s.id)} open</span></li>`).join('');
-  return `<div class="win" data-drop="folder" data-folder-id="${f ? esc(f.id) : ''}">${head(f ? f.name : 'Inbox', f ? f.icon : 'inbox', f && f.color, f)}
-    <div class="wbar"><span class="wsum">${plural(open, 'open task')}${subs.length ? ` · ${plural(subs.length, 'folder')}` : ''}</span><span class="grow"></span>
-      ${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="chip" data-newfolder="${esc(f.id)}">${icon('plus', 12)}Folder</button>` : ''}
-      ${f ? `<button type="button" class="chip" data-editfolder="${esc(f.id)}">Edit</button>` : ''}
-      ${done ? `<button type="button" class="chip" data-folderdone aria-pressed="${showDone}">${showDone ? 'Hide done' : `Show done (${done})`}</button>` : ''}</div>
-    <ul class="rows wrows">${subRows}${rows.join('')}</ul>
-    ${!rows.length && !subs.length ? `<p class="empty">${f ? 'This folder is empty.' : 'Nothing without a folder.'}</p>` : ''}</div>`;
+  const open = all.filter((t) => t.status === 'active' && !isQuest(t, gm())).length;
+  const subRows = subs.map((s) => `<li class="trow strong" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
+      <span class="check" style="color:${esc(s.color)}">${icon('folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
+  const sum = [plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit')].filter(Boolean).join(' · ');
+  const actions = `${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="pill" data-newfolder="${esc(f.id)}">${icon('plus', 16)}Folder</button>` : ''}
+      ${done ? `<button type="button" class="pill quiet" data-folderdone aria-pressed="${showDone}">${showDone ? 'Hide done' : `Show done (${done})`}</button>` : ''}
+      ${f ? `<button type="button" class="pill quiet" data-editfolder="${esc(f.id)}">Edit</button>` : ''}`;
+  const body = subRows + rows.slice(0, 0).join('') + [...rows.filter((r) => r.includes('data-editquest')), ...habits.map(habitRow), ...rows.filter((r) => !r.includes('data-editquest'))].join('');
+  return `<div class="win" data-drop="folder" data-folder-id="${f ? esc(f.id) : ''}">${head(f ? f.name : 'Inbox', f ? f.icon : 'inbox', f && f.color, { up: !!f, actions })}
+    <p class="wsum">${sum}</p>
+    ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${f ? 'This folder is empty.' : 'Nothing without a folder.'}</p>`}</div>`;
 }
 function doneWindow() {
   const list = state.tasks.filter((t) => t.status === 'done').sort((a, b) => b.closedAt - a.closedAt).slice(0, 200);
-  return `<div class="win" data-drop="done">${head('Done', 'checkbox', '', null)}
+  return `<div class="win" data-drop="done">${head('Done', 'checkbox', '')}
     <div class="wbar"><span class="wsum">${list.length ? `${plural(list.length, 'task')}, newest first` : 'Nothing done yet.'}</span></div>
     <ul class="rows wrows">${list.map((t) => taskRow(t, 0, { when: t.closedAt ? 'done ' + formatDay(ymd(new Date(t.closedAt)), state.today) : 'done' })).join('')}</ul></div>`;
 }
@@ -121,7 +153,7 @@ function trashWindow() {
     ...state.tasks.filter((t) => t.status === 'deleted').map((t) => ({ kind: 'task', id: t.id, title: t.title, at: t.closedAt || t.updated, ic: t.due ? 'deadline' : 'task' })),
     ...state.events.filter((e) => e.status === 'deleted').map((e) => ({ kind: 'event', id: e.id, title: e.title, at: e.updated, ic: e.type })),
   ].sort((a, b) => b.at - a.at);
-  return `<div class="win" data-drop="trash">${head('Trash', 'trash', '', null)}
+  return `<div class="win" data-drop="trash">${head('Trash', 'trash', '')}
     <div class="wbar"><span class="wsum">${items.length ? `${plural(items.length, 'deleted item')}` : 'Trash is empty.'}</span><span class="grow"></span>
       ${items.length ? '<button type="button" class="chip danger" data-emptytrash>Empty trash</button>' : ''}</div>
     <ul class="rows wrows">${items.map((x) => `<li class="row wrow"><span class="check muted">${icon(x.ic, 16)}</span><span class="title">${esc(x.title)}</span>
@@ -135,7 +167,7 @@ function settingsWindow() {
   const seg = (name, val, opts) => `<div class="seg" role="radiogroup" aria-label="${name}">${opts.map(([v, l]) =>
     `<button type="button" role="radio" data-pref="${name}" data-val="${v}" aria-checked="${val === v}" aria-selected="${val === v}">${l}</button>`).join('')}</div>`;
   const old = oldColours();
-  return `<div class="win">${head('Settings', 'gear', '', null)}
+  return `<div class="win">${head('Settings', 'gear', '')}
     <div class="sets">
       <section><h4>Look</h4>
         <div class="set"><span>Theme</span>${seg('theme', p.theme || 'teal', [['teal', 'Teal'], ['taskos', 'TASK-OS']])}</div>
@@ -168,7 +200,7 @@ export function renderFolders(s) {
   if (el.querySelector('#importFile:focus')) return; // the file picker is open
   const keep = el.querySelector('.wrows, .sets')?.scrollTop || 0;
   const o = s.openFolder;
-  const win = !o ? '' : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : folderWindow(o);
+  const win = !o ? folderWindow('inbox') : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : folderWindow(o);
   const body = desktop(win);
   el.innerHTML = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
       <span class="sync">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span></div><div class="pbody">${body}</div>`;
@@ -311,7 +343,9 @@ export function initFolders() {
   setFolderDrop((id, target) => { if (target.kind === 'nest') nestFolder(id, target.into); else if (target.kind === 'trash') deleteFolder(id); });
   const panel = document.getElementById('p-folders');
   panel.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify]');
+    const row = e.target.closest('[data-editquest], [data-edithabit]');
+    if (row && !e.target.closest('button') && !wasDragging()) { e.stopPropagation(); if (row.dataset.editquest) openQuestEditor(row.dataset.editquest); else openHabitEditor(row.dataset.edithabit); return; }
+    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-up], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify]');
     if (!b) return;
     e.stopPropagation();
     if (wasDragging()) return;
@@ -319,6 +353,9 @@ export function initFolders() {
     else if (b.dataset.newfolder != null) openFolderDialog({ parent: b.dataset.newfolder });
     else if (b.dataset.editfolder) openFolderDialog({ id: b.dataset.editfolder });
     else if (b.hasAttribute('data-closefolder')) set({ openFolder: '' });
+    else if (b.hasAttribute('data-up')) { const f = folderById(state.openFolder); set({ openFolder: f && f.parent ? f.parent : '', showFolderDone: false }); }
+    else if (b.dataset.editquest) openQuestEditor(b.dataset.editquest);
+    else if (b.dataset.edithabit) openHabitEditor(b.dataset.edithabit);
     else if (b.hasAttribute('data-folderdone')) set({ showFolderDone: !state.showFolderDone });
     else if (b.dataset.restore) (b.dataset.kind === 'event' ? restoreEvent : restore)(b.dataset.restore);
     else if (b.dataset.forever) {

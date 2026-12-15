@@ -28,6 +28,7 @@ export const TYPE_ICONS = {
   close: '<path d="m4 4 8 8M12 4l-8 8"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
   minus: '<path d="M3 8h10"/>',
+  up: '<path d="M8 13.5V2.75M3.75 7 8 2.75 12.25 7"/>',
   gear: '<path d="M8.15 1.35h-.3a1.3 1.3 0 0 0-1.3 1.3v.1a1.3 1.3 0 0 1-.65 1.15l-.3.15a1.3 1.3 0 0 1-1.3 0l-.1-.05a1.3 1.3 0 0 0-1.8.5l-.15.25a1.3 1.3 0 0 0 .5 1.8l.1.05a1.3 1.3 0 0 1 .65 1.15v.35a1.3 1.3 0 0 1-.65 1.15l-.1.05a1.3 1.3 0 0 0-.5 1.8l.15.25a1.3 1.3 0 0 0 1.8.5l.1-.05a1.3 1.3 0 0 1 1.3 0l.3.15a1.3 1.3 0 0 1 .65 1.15v.1a1.3 1.3 0 0 0 1.3 1.3h.3a1.3 1.3 0 0 0 1.3-1.3v-.1a1.3 1.3 0 0 1 .65-1.15l.3-.15a1.3 1.3 0 0 1 1.3 0l.1.05a1.3 1.3 0 0 0 1.8-.5l.15-.25a1.3 1.3 0 0 0-.5-1.8l-.1-.05a1.3 1.3 0 0 1-.65-1.15v-.35a1.3 1.3 0 0 1 .65-1.15l.1-.05a1.3 1.3 0 0 0 .5-1.8l-.15-.25a1.3 1.3 0 0 0-1.8-.5l-.1.05a1.3 1.3 0 0 1-1.3 0l-.3-.15a1.3 1.3 0 0 1-.65-1.15v-.1a1.3 1.3 0 0 0-1.3-1.3z"/><circle cx="8" cy="8" r="2"/>',
   checkbox: '<rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2"/><path d="m5.25 8.1 1.9 1.9 3.6-3.8"/>',
   trash: '<path d="M2.25 4h11.5M6 4V3a.75.75 0 0 1 .75-.75h2.5A.75.75 0 0 1 10 3v1M3.6 4l.75 8.8a1 1 0 0 0 1 .95h5.3a1 1 0 0 0 1-.95L12.4 4M6.3 6.7v4.6M8 6.7v4.6M9.7 6.7v4.6"/>',
@@ -72,4 +73,12 @@ export function icon(name, size = 16, label = '') {
   const sw = (1.5 * 16 / size).toFixed(3);
   const a11y = label ? `role="img" aria-label="${label.replace(/"/g, '&quot;')}"` : 'aria-hidden="true"';
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${body}</svg>`;
+}
+
+// Folders desktop icon (Figma, desktop A): a folder outline at 32 px with the folder's own symbol inside.
+const FOLDER_OUTLINE = 'M4 8.67A2 2 0 0 1 6 6.67h6L14.67 10H26a2 2 0 0 1 2 2v12.67a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z';
+export function deskIcon(name, { dashed = false } = {}) {
+  const inner = name === 'plus' ? '<path d="M8 4.5v7M4.5 8h7"/>' : name && name !== 'folder' ? ((FOLDER_ICONS[name] && FOLDER_ICONS[name][1]) || TYPE_ICONS[name] || '') : '';
+  return `<svg class="ic" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`
+    + `<path d="${FOLDER_OUTLINE}"${dashed ? ' stroke-dasharray="2.6 2.4"' : ''}/>${inner ? `<g transform="translate(11.2 13.6) scale(0.6)" stroke-width="2.5">${inner}</g>` : ''}</svg>`;
 }

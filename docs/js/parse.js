@@ -1,7 +1,7 @@
 // Quick add, ported from v1 so typing works the same in both versions:
 //   "Essay due fri #uni", "Gym tomorrow 17:00", "Standup every weekday 09:30-09:45", "Read 20.11".
 // v2 adds times of day ("15:00", "15:00–16:00"). Pure: pass `today` and the folders in.
-import { ymd, parseD, addDays, makeSpec, repeatLabel } from './model.js?v=1.0.1';
+import { ymd, parseD, addDays, makeSpec, repeatLabel } from './model.js?v=1.0.2';
 
 const WDS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
