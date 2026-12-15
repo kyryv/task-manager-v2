@@ -10,7 +10,8 @@ import {
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { norm, normCats, normEvent } from './model.js?v=0.6.0';
+import { normGoal } from './goals-model.js?v=0.7.0';
+import { norm, normCats, normEvent } from './model.js?v=0.7.0';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.
@@ -96,11 +97,13 @@ const tasksCol = () => collection(db, 'users', current.uid, 'tasks');
 const catsDoc = () => doc(db, 'users', current.uid, 'meta', 'categories');
 const timesCol = () => collection(db, 'users', current.uid, 'tasktimes'); // v2 only: a task's time of day
 const eventsCol = () => collection(db, 'users', current.uid, 'events');   // v2 only
+const goalsCol = () => collection(db, 'users', current.uid, 'goals');     // v2 only: quests' details, habits
+const logsCol = () => collection(db, 'users', current.uid, 'goallog');    // v2 only: daily amounts
 const settingsDoc = () => doc(db, 'users', current.uid, 'meta', 'v2prefs'); // v2 only: settings that follow the account
 
 // Live sync. onTasks(list, info) gets the whole normalised list on every change; onCats(items) the folders;
 // onTimes(map) the times of day { taskId: { start, minutes } }. Returns a function that stops listening.
-export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}) {
+export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}) {
   // includeMetadataChanges: also report when the server confirms the cached copy
   // (otherwise an unchanged list never says "from the server" — a v1 bug fixed the same way).
   const u1 = onSnapshot(tasksCol(), { includeMetadataChanges: true }, (snap) => {
@@ -114,12 +117,18 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
   }, () => onTimes({}));
   const u4 = onSnapshot(eventsCol(), (snap) => onEvents(snap.docs.map((d) => normEvent({ ...d.data(), id: d.id }))), () => onEvents([]));
   const u5 = onSnapshot(settingsDoc(), (snap) => onSettings(snap.exists() ? snap.data() : null), () => {});
-  return () => { u1(); u2(); u3(); u4(); u5(); };
+  const u6 = onSnapshot(goalsCol(), (snap) => onGoals(snap.docs.map((d) => normGoal({ ...d.data(), id: d.id }))), () => onGoals([]));
+  const u7 = onSnapshot(logsCol(), (snap) => {
+    const map = {};
+    snap.docs.forEach((d) => { const v = d.data(); if (+v.amount) map[d.id] = +v.amount; });
+    onLogs(map);
+  }, () => onLogs({}));
+  return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
 }
 
 // Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,
 // saves times of day and folders. Resolves when the server has the change (the local cache updates at once).
-export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null }) {
+export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], logs = [] }) {
   const ops = [];
   tasks.forEach((t) => { const n = norm(t); ops.push((b) => b.set(doc(tasksCol(), n.id), n)); });
   removed.forEach((id) => ops.push((b) => b.delete(doc(tasksCol(), String(id)))));
@@ -127,6 +136,11 @@ export async function write({ tasks = [], removed = [], times = [], removedTimes
   removedTimes.forEach((id) => ops.push((b) => b.delete(doc(timesCol(), String(id)))));
   events.forEach((e) => { const n = normEvent(e); ops.push((b) => b.set(doc(eventsCol(), n.id), n)); });
   removedEvents.forEach((id) => ops.push((b) => b.delete(doc(eventsCol(), String(id)))));
+  goals.forEach((g) => { const n = normGoal(g); ops.push((b) => b.set(doc(goalsCol(), n.id), n)); });
+  logs.forEach(([key, amount]) => {
+    const i = key.lastIndexOf('_');
+    ops.push((b) => (amount ? b.set(doc(logsCol(), key), { goal: key.slice(0, i), date: key.slice(i + 1), amount, updated: Date.now() }) : b.delete(doc(logsCol(), key))));
+  });
   if (categories) ops.push((b) => b.set(catsDoc(), { items: categories }));
   if (settings) ops.push((b) => b.set(settingsDoc(), { ...settings, updated: Date.now() }, { merge: true }));
   const commits = [];
@@ -146,5 +160,8 @@ export async function readAll() {
   try { const c = await getDoc(catsDoc()); categories = c.exists() ? (c.data().items || []) : null; } catch {}
   let events = [];
   try { events = (await getDocs(eventsCol())).docs.map((d) => d.data()); } catch {}
-  return { tasks: snap.docs.map((d) => d.data()), categories, events };
+  let goals = [], goallog = [];
+  try { goals = (await getDocs(goalsCol())).docs.map((d) => d.data()); } catch {}
+  try { goallog = (await getDocs(logsCol())).docs.map((d) => ({ id: d.id, ...d.data() })); } catch {}
+  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog };
 }

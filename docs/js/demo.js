@@ -1,6 +1,7 @@
 // Demo data (open the app with ?demo): the example dataset from the Figma plan (board 10),
 // placed around the real today so it always looks current. No sign-in, nothing is saved.
-import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=0.6.0';
+import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=0.7.0';
+import { normGoal, logKey, weekday } from './goals-model.js?v=0.7.0';
 
 export function demoData() {
   const T = todayStr();
@@ -24,6 +25,14 @@ export function demoData() {
     { id: 'q2', title: 'Submit thesis draft', cat: 'thesis', due: d(37) },
     { id: 'd14', title: 'Call accountant', cat: 'clients', date: d(1) },
     { id: 'd15', title: 'Renew domain', cat: 'admin', due: d(7) },
+    { id: 'q2a', title: 'Outline', cat: 'thesis', parent: 'q2', status: 'done', closedAt: now - 9 * 864e5, order: 1 },
+    { id: 'q2b', title: 'Methods chapter', cat: 'thesis', parent: 'q2', due: d(12), order: 3 },
+    { id: 'q2c', title: 'Results chapter', cat: 'thesis', parent: 'q2', order: 4 },
+    { id: 'q3', title: 'Learn Spanish to A2', cat: 'personal', due: d(70) },
+    { id: 'q3a', title: 'Finish A1 course', cat: 'personal', parent: 'q3', order: 1 },
+    { id: 'q3b', title: 'Book a tutor', cat: 'personal', parent: 'q3', order: 2 },
+    { id: 'q4', title: 'Launch portfolio site', cat: 'work', due: d(-18), status: 'done', closedAt: now - 20 * 864e5 },
+    { id: 'q5', title: 'Run a half marathon', cat: 'personal', due: d(120), kind: 'count', goal: 21, count: 8 },
   ].map((t) => norm({ created: now, ...t }));
   const folders = normCats([
     { id: 'personal', name: 'Personal', color: '#D8B98A', icon: 'user' },
@@ -42,5 +51,28 @@ export function demoData() {
     { id: 'e6', title: 'Concert', type: 'offline', date: d(5), start: '20:00', end: '22:30', cat: 'personal' },
     { id: 'e7', title: 'NYE party', type: 'offline', date: d(17), start: '21:00', end: '23:59', cat: 'personal' },
   ].map((e) => normEvent({ created: now, ...e }));
-  return { tasks, folders, events };
+  const goals = [
+    { id: 'q1', type: 'quest', measure: 'count', unit: 'clients', focus: true, start: d(-25), doneWhen: 'Signed contract with the 20th client', why: 'Enough income to go full-time' },
+    { id: 'q2', type: 'quest', measure: 'steps', focus: true, start: d(-40) },
+    { id: 'q3', type: 'quest', measure: 'steps', focus: false, start: d(-50) },
+    { id: 'q4', type: 'quest', measure: 'steps', start: d(-60) },
+    { id: 'q5', type: 'quest', measure: 'count', unit: 'km', state: 'paused', start: d(-30) },
+    { id: 'h1', type: 'habit', title: 'Read', target: 20, unit: 'minutes', per: 'day', cat: 'personal', start: d(-80) },
+    { id: 'h2', type: 'habit', title: 'Gym', target: 3, unit: 'times', per: 'week', cat: 'personal', start: d(-40) },
+    { id: 'h3', type: 'habit', title: 'Call leads', target: 2, unit: 'times', per: 'week', cat: 'work', quest: 'q1', start: d(-30) },
+    { id: 'h4', type: 'habit', title: 'Water', target: 8, unit: 'glasses', per: 'day', days: [1, 2, 3, 4, 5], start: d(-20) },
+  ].map((g) => normGoal(g));
+  // Daily amounts for the last 5 weeks — a fixed pattern, so the demo always looks the same.
+  const logs = {};
+  const put = (id, date, a) => { if (a > 0) logs[logKey(id, date)] = a; };
+  for (let i = 1; i <= 35; i++) {
+    const date = d(-i), wd = weekday(date);
+    put('h1', date, [25, 20, 30, 0, 22, 12, 40, 20, 35, 20, 0, 18, 26][i % 13]);
+    if (wd === 2 || wd === 4 || (wd === 6 && i % 3)) put('h2', date, 1);
+    if ((wd === 1 || wd === 3) && i % 4) put('h3', date, 1);
+    if (wd <= 5 && i <= 20) put('h4', date, [8, 9, 6, 8, 0, 8, 7][i % 7]);
+  }
+  put('h1', T, 5);
+  put('h4', T, 3);
+  return { tasks, folders, events, goals, logs };
 }

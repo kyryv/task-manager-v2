@@ -1,16 +1,17 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=0.6.0';
+import { state, set } from './state.js?v=0.7.0';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=0.6.0';
-import { icon } from './icons.js?v=0.6.0';
-import { renderDay } from './day.js?v=0.6.0';
-import { renderFolders } from './folders.js?v=0.6.0';
-import { toggleDone } from './actions.js?v=0.6.0';
-import { openEditor } from './editor.js?v=0.6.0';
-import { wasDragging } from './dnd.js?v=0.6.0';
-import { openEventEditor } from './eventeditor.js?v=0.6.0';
+} from './model.js?v=0.7.0';
+import { icon } from './icons.js?v=0.7.0';
+import { renderDay } from './day.js?v=0.7.0';
+import { renderFolders } from './folders.js?v=0.7.0';
+import { renderGoals } from './goals.js?v=0.7.0';
+import { toggleDone } from './actions.js?v=0.7.0';
+import { openEditor } from './editor.js?v=0.7.0';
+import { wasDragging } from './dnd.js?v=0.7.0';
+import { openEventEditor } from './eventeditor.js?v=0.7.0';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -83,23 +84,6 @@ function renderCalendar(s) {
       <div class="wk" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div class="days" style="grid-template-rows:repeat(${days.length / 7},1fr)">${cells}</div>
     </div>`;
-}
-
-/* ---------- Goals ---------- */
-function renderGoals(s) {
-  const el = document.getElementById('p-goals');
-  const counts = s.tasks.filter((t) => isActive(t) && t.kind === 'count').length;
-  const tab = s.goalsTab;
-  el.innerHTML = `<div class="phead">
-      <h2 id="h-goals">Goals</h2>
-      <div class="seg" role="tablist" aria-label="Goals">
-        <button type="button" role="tab" data-goals="quests" aria-selected="${tab === 'quests'}">${icon('quest', 16)}Quests</button>
-        <button type="button" role="tab" data-goals="habits" aria-selected="${tab === 'habits'}">${icon('habit', 16)}Habits</button>
-      </div>
-    </div>
-    <div class="pbody"><p class="empty">${tab === 'quests'
-      ? `Quests arrive in <b>Phase 5</b>. Your v1 data has ${plural(counts, 'count goal', 'count goals')}; they will show up here as quests.`
-      : 'Habits — counted in minutes, times, km… with a chart per habit — arrive in <b>Phase 5</b>.'}</p></div>`;
 }
 
 export function renderPanels(s) { renderDay(s, visibleTasks(s), visibleEvents(s)); renderCalendar(s); renderFolders(s); renderGoals(s); }

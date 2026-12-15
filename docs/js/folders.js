@@ -1,15 +1,15 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=0.6.0';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=0.6.0';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=0.6.0';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=0.6.0';
-import { icon, FOLDER_ICONS } from './icons.js?v=0.6.0';
-import { showToast } from './toast.js?v=0.6.0';
-import { startTour, account } from './help.js?v=0.6.0';
-import { ask } from './ui.js?v=0.6.0';
-import { wasDragging, setFolderDrop } from './dnd.js?v=0.6.0';
+import { state, set, loadPrefs } from './state.js?v=0.7.0';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=0.7.0';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=0.7.0';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=0.7.0';
+import { icon, FOLDER_ICONS } from './icons.js?v=0.7.0';
+import { showToast } from './toast.js?v=0.7.0';
+import { startTour, account } from './help.js?v=0.7.0';
+import { ask } from './ui.js?v=0.7.0';
+import { wasDragging, setFolderDrop } from './dnd.js?v=0.7.0';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -284,6 +284,7 @@ async function importFile(file) {
   const lines = [`${plural(rep.inFile, 'task')} in the file: ${rep.added} added, ${rep.skipped} already in your list, ${rep.rejected.length} rejected.`];
   if (rep.events) lines.push(`${plural(rep.events, 'event')} added.`);
   if (rep.folders) lines.push(`${plural(rep.folders, 'new folder')} created.`);
+  if (rep.goals) lines.push(`${plural(rep.goals, 'goal')} added (quests' details and habits).`);
   if (rep.rejected.length) lines.push('Rejected: ' + rep.rejected.slice(0, 6).join('; ') + (rep.rejected.length > 6 ? ` …and ${rep.rejected.length - 6} more` : ''));
   await ask({ title: `Import report · ${file.name}`, text: lines.join('\n'), buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null });
 }

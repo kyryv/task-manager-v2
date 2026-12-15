@@ -1,9 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=0.6.0';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=0.6.0';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.6.0';
-import { showToast } from './toast.js?v=0.6.0';
+import { state } from './state.js?v=0.7.0';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=0.7.0';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.7.0';
+import { showToast } from './toast.js?v=0.7.0';
+import { celebrate } from './ui.js?v=0.7.0';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=0.7.0';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -16,19 +18,22 @@ async function change(make, msg, extra) {
   if (!(await beforeFirstChange())) return null;
   const res = make();
   if (!res) return null;
-  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null } = res;
+  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], logs = {} } = res;
+  const goalsBefore = goals.map((g) => state.goals.find((x) => x.id === g.id) || { ...g, state: 'deleted' }).map((g) => ({ ...g }));
+  const logsBefore = Object.fromEntries(Object.keys(logs).map((k) => [k, state.logs[k] || 0]));
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean).map((t) => ({ ...t }));
   const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
   const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => findEvent(e.id) || { ...e, status: 'deleted' }).map((e) => ({ ...e }));
   const foldersBefore = folders ? state.folders.map((f) => ({ ...f })) : null;
   if (folders) setFolders(folders);
-  apply({ tasks, times, events });
+  apply({ tasks, times, events, goals, logs });
   if (msg) {
     showToast(msg, () => {
       if (added.length) purge(added);
       if (addedEvents.length) purgeEvents(addedEvents);
       if (foldersBefore) setFolders(foldersBefore);
-      apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore, events: eventsBefore.map((e) => ({ ...e, updated: Date.now() })) });
+      apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore, events: eventsBefore.map((e) => ({ ...e, updated: Date.now() })),
+        goals: goalsBefore.map((g) => ({ ...g, updated: Date.now() })), logs: logsBefore });
     }, extra);
   }
   return res;
@@ -68,6 +73,7 @@ export async function toggleDone(id, { withSteps } = {}) {
   if (withSteps) open.forEach((s) => changes.push({ ...s, status: 'done', closedAt: now, updated: now }));
   let msg = `Completed “${short(t.title)}”`;
   if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)})`; }
+  else if (isQuest(t, goalMap())) { msg = `Quest achieved: “${short(t.title)}” · on the trophy shelf`; celebrate(); }
   // Last open step of a main task: offer to complete the main task too.
   let extra = null;
   const parent = t.parent ? find(t.parent) : null;
@@ -224,10 +230,96 @@ export function importData(data, palette) {
   });
   const events = (Array.isArray(data.events) ? data.events : []).filter((e) => e && e.id != null && typeof e.title === 'string' && !String(e.id).includes('/') && !haveEv.has(String(e.id)))
     .map((e) => normEvent({ ...e, id: String(e.id) }));
+  const haveGoal = new Set(state.goals.map((g) => g.id));
+  const goals = (Array.isArray(data.goals) ? data.goals : []).filter((g) => g && g.id != null && !String(g.id).includes('/') && !haveGoal.has(String(g.id))).map((g) => normGoal({ ...g, id: String(g.id) }));
+  const logs = {};
+  (Array.isArray(data.goallog) ? data.goallog : []).forEach((l) => { const k = l && (l.id || (l.goal && l.date && logKey(l.goal, l.date))); if (k && !String(k).includes('/') && !state.logs[k] && +l.amount > 0) logs[k] = +l.amount; });
   const newFolders = folders.length - state.folders.length;
-  const report = { inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders };
-  if (!tasks.length && !events.length && !newFolders) return report;
-  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null }),
+  const report = { inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
+  if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(logs).length) return report;
+  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs }),
     `Imported ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${events.length ? ` · ${events.length} events` : ''}${newFolders ? ` · ${newFolders} folders` : ''}`);
   return report;
 }
+
+/* ---------- goals (Phase 5) ---------- */
+const goalMap = () => new Map(state.goals.map((g) => [g.id, g]));
+const findGoal = (id) => state.goals.find((g) => g.id === id) || null;
+export const FOCUS_MAX = 3;
+const inFocus = () => state.goals.filter((g) => g.type === 'quest' && g.focus && g.state === 'active' && (find(g.id) || {}).status === 'active');
+
+// A quest is a v1 main task + a v2 goal document with the same id.
+export async function addQuest({ title, cat = '', due = '', measure = 'steps', goal = 10, unit = '', focus } = {}) {
+  if (!title || !title.trim()) return null;
+  const now = Date.now(), id = newId();
+  const t = norm({ id, title: title.trim().slice(0, 300), cat, due, kind: measure === 'count' ? 'count' : '', goal: measure === 'count' ? goal : 0,
+    order: topOrder(), created: now, updated: now });
+  const g = normGoal({ id, type: 'quest', measure, unit, focus: focus === undefined ? inFocus().length < FOCUS_MAX : focus, start: state.today });
+  await change(() => ({ tasks: [t], added: [id], goals: [g] }), `New quest “${short(t.title)}”${g.focus ? ' · in Focus' : ''}`);
+  return id;
+}
+// Quiet edits from the quest editor. taskPatch → the v1 task, goalPatch → the v2 goal document.
+export async function updateQuest(id, taskPatch = {}, goalPatch = {}) {
+  const t = find(id); if (!t) return;
+  if (!(await beforeFirstChange())) return;
+  const g = findGoal(id) || normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) });
+  const tp = { ...taskPatch };
+  if (goalPatch.measure) { tp.kind = goalPatch.measure === 'count' ? 'count' : ''; if (goalPatch.measure === 'count' && !t.goal && !tp.goal) tp.goal = 10; }
+  apply({ tasks: Object.keys(tp).length ? [{ ...t, ...tp, updated: Date.now() }] : [], goals: [{ ...g, ...goalPatch, updated: Date.now() }] });
+}
+const ymd0 = (ms) => { const d = new Date(ms || Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export function setFocus(id, on) {
+  const t = find(id); if (!t) return;
+  if (on && inFocus().length >= FOCUS_MAX) { showToast(`Focus holds ${FOCUS_MAX} quests. Take one out first.`); return; }
+  const g = findGoal(id) || normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) });
+  return change(() => ({ goals: [{ ...g, focus: on, updated: Date.now() }] }), on ? `“${short(t.title)}” is in Focus` : `“${short(t.title)}” left Focus`);
+}
+export function pauseGoal(id, paused) {
+  const g = findGoal(id); const t = find(id);
+  const base = g || (t && normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) }));
+  if (!base) return;
+  const name = base.type === 'habit' ? base.title : t ? t.title : '';
+  return change(() => ({ goals: [{ ...base, state: paused ? 'paused' : 'active', focus: paused ? false : base.focus, updated: Date.now() }] }),
+    `${paused ? 'Paused' : 'Resumed'} “${short(name)}”`);
+}
+// +1 / −1 on a count quest (v1's count field). Reaching the target offers to complete it, like v1.
+export function bumpQuest(id, delta) {
+  const t = find(id); if (!t || t.kind !== 'count') return;
+  const count = Math.max(0, t.count + delta);
+  if (count === t.count) return;
+  const key = logKey(id, state.today);
+  const reached = t.goal && t.count < t.goal && count >= t.goal;
+  const extra = reached ? { label: 'Complete the quest', fn: () => toggleDone(id) } : null;
+  if (reached) celebrate();
+  return change(() => ({ tasks: [{ ...t, count, updated: Date.now() }], logs: { [key]: Math.max(0, (state.logs[key] || 0) + (count - t.count)) } }),
+    reached ? `Target reached: ${count} / ${t.goal}! Complete “${short(t.title)}”?` : `${short(t.title)}: ${count} / ${t.goal}`, extra);
+}
+export function addHabit({ title, target = 1, unit = 'times', per = 'day', days, cat = '', quest = '' } = {}) {
+  if (!title || !title.trim()) return null;
+  const g = normGoal({ id: newId(), type: 'habit', title: title.trim(), target, unit, per, days, cat, quest, start: state.today });
+  change(() => ({ goals: [g] }), `New habit “${short(g.title)}”`);
+  return g.id;
+}
+export async function updateHabit(id, patch) {
+  const g = findGoal(id); if (!g) return;
+  if (!(await beforeFirstChange())) return;
+  apply({ goals: [{ ...g, ...patch, updated: Date.now() }] });
+}
+export function removeGoal(id) {
+  const g = findGoal(id); if (!g) return;
+  return change(() => ({ goals: [{ ...g, state: 'deleted', updated: Date.now() }] }), `Deleted habit “${short(g.title)}”`);
+}
+// Set the amount for a habit on a day (default: today). Message with Undo.
+export function logHabit(id, amount, date = state.today) {
+  const g = findGoal(id); if (!g) return;
+  const a = Math.max(0, Math.min(100000, Math.round(amount)));
+  const key = logKey(id, date);
+  if ((state.logs[key] || 0) === a) return;
+  const was = state.logs[key] || 0;
+  const met = g.per === 'day' && was < g.target && a >= g.target;
+  if (met) celebrate(0.6);
+  const when = date === state.today ? 'today' : formatDay(date, state.today);
+  return change(() => ({ logs: { [key]: a } }), `${short(g.title)}: ${a}${g.per === 'day' ? ' / ' + g.target : ''} ${g.unit} ${when}${met ? ' · done' : ''}`);
+}
+export const habitAmount = (id, date = state.today) => amountOn(state.logs, id, date);
+export const thisWeek = () => weekStart(state.today);

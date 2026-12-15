@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/tokens.css?v=0.6.0">
-<link rel="stylesheet" href="css/app.css?v=0.6.0">
+<link rel="stylesheet" href="css/tokens.css?v=0.7.0">
+<link rel="stylesheet" href="css/app.css?v=0.7.0">
 </head>
 <body>
 
@@ -89,6 +89,15 @@
     </div>
   </div>
 
+  <div class="modal" id="checkinDlg" role="dialog" aria-modal="true" aria-labelledby="ckTitle" hidden>
+    <div class="modalcard wide">
+      <h2 id="ckTitle">Weekly check-in</h2>
+      <p class="muted">Two minutes: how did the week go, and what is the next small step?</p>
+      <div class="ckbody"></div>
+      <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-ckcancel>Later</button><button type="button" class="btn primary" data-ckdone>Finish check-in</button></div>
+    </div>
+  </div>
+
   <div class="modal" id="stepsDlg" role="dialog" aria-modal="true" aria-labelledby="stTitle" hidden>
     <div class="modalcard">
       <h2 id="stTitle">Complete the open steps too?</h2>
@@ -98,6 +107,6 @@
   </div>
 </div>
 
-<script type="module" src="js/app.js?v=0.6.0"></script>
+<script type="module" src="js/app.js?v=0.7.0"></script>
 </body>
 </html>

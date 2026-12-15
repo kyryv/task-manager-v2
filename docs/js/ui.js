@@ -29,3 +29,25 @@ export function ask({ title, text = '', buttons, cancel = 'Cancel' }) {
   });
 }
 export const isAsking = () => !!box && !box.hidden;
+
+// A short burst of confetti in the status colours (respects "reduce motion").
+export function celebrate(size = 1) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  box.setAttribute('aria-hidden', 'true');
+  const colours = ['#05BD0F', '#FFD700', '#0057B7', '#5C9CE6', '#FF8560'];
+  const n = Math.round(60 * size);
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    p.style.left = 50 + (Math.random() - 0.5) * 30 + '%';
+    p.style.background = colours[i % colours.length];
+    p.style.setProperty('--dx', (Math.random() - 0.5) * 900 + 'px');
+    p.style.setProperty('--dy', -(250 + Math.random() * 450) + 'px');
+    p.style.setProperty('--r', Math.random() * 720 + 'deg');
+    p.style.animationDelay = Math.random() * 120 + 'ms';
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 1600);
+}

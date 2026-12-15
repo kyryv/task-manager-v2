@@ -1,0 +1,319 @@
+// Quest and habit editors.
+//   New quest: a short guided dialog with the 3 questions that matter (what · how you'll know it's done · by when),
+//   then the side sheet for the rest (steps, "Make it stick": why, obstacle, if–then plan, weekly action).
+//   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
+// Both save as you go, like the task and event editors.
+import { state, subscribe } from './state.js?v=0.7.0';
+import {
+  addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, FOCUS_MAX,
+} from './actions.js?v=0.7.0';
+import { formatHeading, formatDay, addDays, stepsOf } from './model.js?v=0.7.0';
+import { normGoal, UNITS, amountOn, weekday } from './goals-model.js?v=0.7.0';
+import { icon } from './icons.js?v=0.7.0';
+import { closeEditor, editorOpen, openEditor } from './editor.js?v=0.7.0';
+import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=0.7.0';
+
+const sheet = document.getElementById('editor');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
+let open = null; // { kind: 'quest' | 'habit', id }
+let lastFocus = null, timer = 0, lastSig = '';
+
+const task = (id) => state.tasks.find((t) => t.id === id);
+const goal = (id) => state.goals.find((g) => g.id === id);
+const questGoalOf = (t) => goal(t.id) || normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps' });
+function folderOptions(sel) {
+  const out = [`<option value=""${!sel ? ' selected' : ''}>No folder</option>`];
+  const add = (parent, depth) => state.folders.filter((f) => (f.parent || '') === parent).forEach((f) => {
+    out.push(`<option value="${esc(f.id)}"${f.id === sel ? ' selected' : ''}>${'— '.repeat(depth)}${esc(f.name)}</option>`);
+    add(f.id, depth + 1);
+  });
+  add('', 0);
+  return out.join('');
+}
+const unitList = `<datalist id="unitList">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>`;
+
+/* ---------- side sheet ---------- */
+function takeSheet(kind, id) {
+  if (editorOpen()) closeEditor();
+  if (eventEditorOpen()) closeEventEditor();
+  sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'goal' }));
+  if (!open) lastFocus = document.activeElement;
+  open = { kind, id };
+  lastSig = '';
+  render();
+  sheet.hidden = false;
+  sheet.querySelector('.edtitle')?.focus();
+}
+export const openQuestEditor = (id) => { if (task(id)) takeSheet('quest', id); };
+export const openHabitEditor = (id) => { if (goal(id)) takeSheet('habit', id); };
+export const goalEditorOpen = () => !!open;
+export function closeGoalEditor() {
+  if (!open) return;
+  flushText();
+  open = null;
+  sheet.hidden = true;
+  sheet.innerHTML = '';
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
+
+function render() {
+  if (!open) return;
+  if (open.kind === 'quest') renderQuest(); else renderHabit();
+}
+function renderQuest() {
+  const t = task(open.id);
+  if (!t || t.status === 'deleted') { closeGoalEditor(); return; }
+  const g = questGoalOf(t);
+  const count = g.measure === 'count';
+  const steps = stepsOf(t.id, state.tasks).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.order - b.order);
+  const action = state.goals.find((h) => h.type === 'habit' && h.state !== 'deleted' && h.quest === t.id);
+  const won = t.status === 'done';
+  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} Quest</span><span class="muted small">saves automatically</span><span class="grow"></span>
+      <button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+    <div class="sbody">
+      <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" maxlength="300">${esc(t.title)}</textarea></label>
+      <div class="fld"><span>2 · How will you know it is done?</span>
+        <div class="seg" role="radiogroup" aria-label="Measure">
+          <button type="button" role="radio" data-measure="steps" aria-checked="${!count}" aria-selected="${!count}">${icon('task', 16)}Steps</button>
+          <button type="button" role="radio" data-measure="count" aria-checked="${count}" aria-selected="${count}">${icon('plus', 16)}A number</button></div>
+        ${count ? `<div class="frow3"><label class="fld"><span>Now</span><input type="number" id="qCount" min="0" value="${t.count}"></label>
+            <label class="fld"><span>Target</span><input type="number" id="qGoal" min="1" value="${t.goal || 10}"></label>
+            <label class="fld"><span>Unit</span><input type="text" id="qUnit" value="${esc(g.unit)}" placeholder="clients, km, books…" maxlength="30"></label></div>`
+          : `<ul class="rows qsteps">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-open="${esc(s.id)}">
+              <button type="button" class="check ${s.status === 'done' ? 'ok' : 'muted'}" data-steptoggle="${esc(s.id)}" aria-label="${s.status === 'done' ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(s.status === 'done' ? 'done' : 'task', 16)}</button>
+              <span class="title">${esc(s.title)}</span><span class="meta">${s.due || s.date ? `<span class="m">${formatDay(s.due || s.date, state.today)}</span>` : ''}</span></li>`).join('')}</ul>
+            <div class="frow"><input type="text" id="qNewStep" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" data-addstep>${icon('plus', 16)}Add</button></div>`}
+        <input type="text" id="qDoneWhen" value="${esc(g.doneWhen)}" placeholder="Done when… (optional, e.g. “signed contract with the 20th client”)" maxlength="300" aria-label="Done when"></div>
+      <label class="fld"><span>3 · By when?</span><span class="frow"><input type="date" id="qDue" value="${t.due || ''}"><span class="muted">${t.due ? formatHeading(t.due) : 'no deadline — no pace'}</span></span></label>
+      <div class="frow2"><label class="fld"><span>Folder</span><select id="qFolder">${folderOptions(t.cat)}</select></label>
+        <label class="fld"><span>Started</span><input type="date" id="qStart" value="${g.start || ''}" title="The pace runs from this day to the deadline"></label></div>
+      ${!won ? `<label class="ckopt"><input type="checkbox" id="qFocus" ${g.focus ? 'checked' : ''}> In Focus (${FOCUS_MAX} at most)</label>` : ''}
+      <details class="stick"${g.why || g.obstacle || g.plan || action ? ' open' : ''}><summary>Make it stick (optional)</summary>
+        <label class="fld"><span>Why does it matter to you?</span><textarea id="qWhy" rows="2" maxlength="1000">${esc(g.why)}</textarea></label>
+        <label class="fld"><span>What is most likely to get in the way?</span><textarea id="qObstacle" rows="2" maxlength="1000">${esc(g.obstacle)}</textarea></label>
+        <label class="fld"><span>If–then plan</span><textarea id="qPlan" rows="2" maxlength="1000" placeholder="If ${esc(g.obstacle || 'it gets in the way')}, then I will …">${esc(g.plan)}</textarea></label>
+        <div class="fld"><span>Weekly action</span>${action
+          ? `<div class="frow"><span>${icon('habit', 16)} ${esc(action.title)} · ${action.target} ${esc(action.unit)} a ${action.per}</span><button type="button" class="chip" data-openhabit="${esc(action.id)}">Edit</button></div>`
+          : `<div class="frow"><input type="text" id="qAction" placeholder="e.g. “Call 3 leads”" maxlength="200" aria-label="Weekly action"><input type="number" id="qActionN" min="1" max="7" value="2" aria-label="Times a week" class="num"><span class="muted">× a week</span>
+              <button type="button" class="btn" data-addaction>${icon('plus', 16)}Add</button></div>`}</div>
+      </details>
+    </div>
+    <div class="sfoot"><button type="button" class="btn danger" data-qdelete>${icon('trash', 16)}Delete</button>
+      ${won ? '' : `<button type="button" class="btn" data-qpause>${g.state === 'paused' ? 'Resume' : 'Pause'}</button>`}<span class="grow"></span>
+      <button type="button" class="btn${won ? '' : ' primary'}" data-qdone>${won ? 'Reopen' : `${icon('trophy', 16)}Achieved`}</button>
+      <button type="button" class="btn" data-close>Done</button></div>`;
+}
+function renderHabit() {
+  const h = goal(open.id);
+  if (!h || h.state === 'deleted') { closeGoalEditor(); return; }
+  const quests = state.tasks.filter((t) => t.status === 'active' && !t.parent && (t.kind === 'count' || state.goals.some((g) => g.id === t.id && g.type === 'quest')));
+  const past = Array.from({ length: 7 }, (_, i) => addDays(state.today, -i));
+  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('habit', 16)} Habit</span><span class="muted small">saves automatically</span><span class="grow"></span>
+      <button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+    <div class="sbody">
+      <label class="fld"><span>Habit</span><textarea id="hTitle" class="edtitle" rows="2" maxlength="300">${esc(h.title)}</textarea></label>
+      <div class="frow3"><label class="fld"><span>Amount</span><input type="number" id="hTarget" min="1" value="${h.target}"></label>
+        <label class="fld"><span>Unit</span><input type="text" id="hUnit" list="unitList" value="${esc(h.unit)}" maxlength="30">${unitList}</label>
+        <div class="fld"><span>Per</span><div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${h.per === 'day'}" aria-selected="${h.per === 'day'}">day</button>
+          <button type="button" role="radio" data-per="week" aria-checked="${h.per === 'week'}" aria-selected="${h.per === 'week'}">week</button></div></div></div>
+      ${h.per === 'day' ? `<div class="fld"><span>On these days</span><div class="days">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-hday="${n}" aria-pressed="${h.days.includes(n)}">${l}</button>`).join('')}</div></div>` : ''}
+      <div class="frow2"><label class="fld"><span>Folder</span><select id="hFolder">${folderOptions(h.cat)}</select></label>
+        <label class="fld"><span>For a quest</span><select id="hQuest"><option value="">—</option>${quests.map((t) => `<option value="${esc(t.id)}"${t.id === h.quest ? ' selected' : ''}>${esc(t.title)}</option>`).join('')}</select></label></div>
+      <div class="fld"><span>The last 7 days (${esc(h.unit)})</span><div class="pastlog">${past.map((d) => `<label><span class="${weekday(d) >= 6 ? 'we' : ''}">${formatDay(d, state.today)}</span><input type="number" min="0" data-past="${d}" value="${amountOn(state.logs, h.id, d) || ''}" placeholder="0"></label>`).join('')}</div></div>
+    </div>
+    <div class="sfoot"><button type="button" class="btn danger" data-hdelete>${icon('trash', 16)}Delete</button>
+      <button type="button" class="btn" data-hpause>${h.state === 'paused' ? 'Resume' : 'Pause'}</button><span class="grow"></span>
+      <button type="button" class="btn" data-close>Done</button></div>`;
+}
+function flushText() {
+  clearTimeout(timer);
+  if (!open) return;
+  const v = (id) => sheet.querySelector('#' + id)?.value;
+  if (open.kind === 'quest') {
+    const t = task(open.id); if (!t) return;
+    const g = questGoalOf(t);
+    const tp = {}, gp = {};
+    if (v('qTitle') != null && v('qTitle').trim() && v('qTitle').trim() !== t.title) tp.title = v('qTitle').trim().slice(0, 300);
+    for (const [id, key] of [['qDoneWhen', 'doneWhen'], ['qWhy', 'why'], ['qObstacle', 'obstacle'], ['qPlan', 'plan'], ['qUnit', 'unit']]) if (v(id) != null && v(id) !== g[key]) gp[key] = v(id);
+    if (Object.keys(tp).length || Object.keys(gp).length) updateQuest(open.id, tp, gp);
+  } else {
+    const h = goal(open.id); if (!h) return;
+    const p = {};
+    if (v('hTitle') != null && v('hTitle').trim() && v('hTitle').trim() !== h.title) p.title = v('hTitle').trim().slice(0, 300);
+    if (v('hUnit') != null && v('hUnit').trim() && v('hUnit').trim() !== h.unit) p.unit = v('hUnit').trim().slice(0, 30);
+    if (Object.keys(p).length) updateHabit(open.id, p);
+  }
+}
+
+/* ---------- guided "new" dialogs ---------- */
+function dialog(html) {
+  let d = document.getElementById('goalDlg');
+  if (!d) {
+    d = document.createElement('div');
+    d.className = 'modal'; d.id = 'goalDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'gdTitle');
+    document.getElementById('app').appendChild(d);
+  }
+  d.innerHTML = `<div class="modalcard">${html}</div>`;
+  d.hidden = false;
+  return d;
+}
+export function newQuest(title = '') {
+  const d = dialog(`<h2 id="gdTitle">${icon('quest', 20)} New quest</h2>
+    <label class="fld"><span>1 · What do you want to achieve?</span><input type="text" id="nqTitle" value="${esc(title)}" placeholder="e.g. Get 20 clients" maxlength="300" autocomplete="off"></label>
+    <div class="fld"><span>2 · How will you know it is done?</span><div class="seg" role="radiogroup" aria-label="Measure">
+      <button type="button" role="radio" data-m="steps" aria-checked="true" aria-selected="true">${icon('task', 16)}Steps</button>
+      <button type="button" role="radio" data-m="count" aria-checked="false" aria-selected="false">${icon('plus', 16)}A number</button></div>
+      <div class="frow" id="nqCount" hidden><input type="number" id="nqGoal" min="1" value="10" aria-label="Target" class="num"><input type="text" id="nqUnit" placeholder="unit, e.g. clients" maxlength="30" aria-label="Unit"></div>
+      <p class="muted small" id="nqHint">You add the steps next. Progress = steps done.</p></div>
+    <label class="fld"><span>3 · By when?</span><input type="date" id="nqDue" value="${addDays(state.today, 30)}"></label>
+    <label class="fld"><span>Folder</span><select id="nqFolder">${folderOptions(state.folderFilter)}</select></label>
+    <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create quest</button></div>`);
+  let measure = 'steps';
+  d.querySelector('#nqTitle').focus();
+  const go = async () => {
+    const t = d.querySelector('#nqTitle');
+    if (!t.value.trim()) { t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
+    d.hidden = true;
+    const id = await addQuest({ title: t.value, measure, goal: +d.querySelector('#nqGoal').value || 10, unit: d.querySelector('#nqUnit').value.trim(),
+      due: d.querySelector('#nqDue').value, cat: d.querySelector('#nqFolder').value });
+    if (id) { const { set } = await import('./state.js?v=0.7.0'); set({ goalsTab: 'quests' }); openQuestEditor(id); }
+  };
+  d.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (e.target === d || (b && b.hasAttribute('data-x'))) { d.hidden = true; return; }
+    if (!b) return;
+    if (b.dataset.m) {
+      measure = b.dataset.m;
+      d.querySelectorAll('[data-m]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
+      d.querySelector('#nqCount').hidden = measure !== 'count';
+      d.querySelector('#nqHint').textContent = measure === 'count' ? 'Count up with +1 on the card. v1 shows it as a count goal.' : 'You add the steps next. Progress = steps done.';
+    } else if (b.hasAttribute('data-ok')) go();
+  };
+  d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.hidden = true; } if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
+}
+export function newHabit(title = '', quest = '') {
+  const d = dialog(`<h2 id="gdTitle">${icon('habit', 20)} New habit</h2>
+    <label class="fld"><span>What will you keep doing?</span><input type="text" id="nhTitle" value="${esc(title)}" placeholder="e.g. Read" maxlength="300" autocomplete="off"></label>
+    <div class="fld"><span>How much?</span><div class="frow"><input type="number" id="nhTarget" min="1" value="20" class="num" aria-label="Amount">
+      <input type="text" id="nhUnit" list="unitList2" value="minutes" maxlength="30" aria-label="Unit"><datalist id="unitList2">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
+      <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="true" aria-selected="true">a day</button><button type="button" role="radio" data-per="week" aria-checked="false" aria-selected="false">a week</button></div></div></div>
+    <div class="fld" id="nhDaysF"><span>On these days</span><div class="days">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-d="${n}" aria-pressed="true">${l}</button>`).join('')}</div></div>
+    <label class="fld"><span>Folder</span><select id="nhFolder">${folderOptions(state.folderFilter)}</select></label>
+    <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create habit</button></div>`);
+  let per = 'day';
+  d.querySelector('#nhTitle').focus();
+  const go = async () => {
+    const t = d.querySelector('#nhTitle');
+    if (!t.value.trim()) { t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
+    const days = [...d.querySelectorAll('[data-d][aria-pressed="true"]')].map((b) => +b.dataset.d);
+    d.hidden = true;
+    addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: d.querySelector('#nhFolder').value, quest });
+    const { set } = await import('./state.js?v=0.7.0'); set({ goalsTab: 'habits' });
+  };
+  d.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (e.target === d || (b && b.hasAttribute('data-x'))) { d.hidden = true; return; }
+    if (!b) return;
+    if (b.dataset.per) {
+      per = b.dataset.per;
+      d.querySelectorAll('[data-per]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
+      d.querySelector('#nhDaysF').hidden = per === 'week';
+      if (per === 'week' && d.querySelector('#nhTarget').value === '20') { d.querySelector('#nhTarget').value = 3; d.querySelector('#nhUnit').value = 'times'; }
+    } else if (b.dataset.d) {
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      if (!on && d.querySelectorAll('[data-d][aria-pressed="true"]').length === 1) return; // at least one day
+      b.setAttribute('aria-pressed', on);
+    } else if (b.hasAttribute('data-ok')) go();
+  };
+  d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.hidden = true; } if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
+}
+
+export function initGoalEditor() {
+  sheet.addEventListener('sheet-open', (ev) => { if (ev.detail !== 'goal') { clearTimeout(timer); open = null; } });
+  sheet.addEventListener('input', (ev) => {
+    if (!open) return;
+    if (['qTitle', 'qDoneWhen', 'qWhy', 'qObstacle', 'qPlan', 'qUnit', 'hTitle', 'hUnit'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }
+  });
+  sheet.addEventListener('change', (ev) => {
+    if (!open) return;
+    const id = ev.target.id, val = ev.target.value;
+    if (open.kind === 'quest') {
+      const t = task(open.id); if (!t) return;
+      if (id === 'qDue') updateQuest(open.id, { due: val, date: val ? '' : t.date });
+      else if (id === 'qStart') updateQuest(open.id, {}, { start: val });
+      else if (id === 'qFolder') updateQuest(open.id, { cat: val });
+      else if (id === 'qGoal') updateQuest(open.id, { goal: Math.max(1, Math.round(+val) || 1) });
+      else if (id === 'qCount') updateQuest(open.id, { count: Math.max(0, Math.round(+val) || 0) });
+      else if (id === 'qFocus') setFocus(open.id, ev.target.checked);
+    } else {
+      const h = goal(open.id); if (!h) return;
+      if (id === 'hTarget') updateHabit(open.id, { target: Math.max(1, Math.round(+val) || 1) });
+      else if (id === 'hFolder') updateHabit(open.id, { cat: val });
+      else if (id === 'hQuest') updateHabit(open.id, { quest: val });
+      else if (ev.target.dataset.past) logHabit(open.id, Math.max(0, +val || 0), ev.target.dataset.past);
+    }
+  });
+  sheet.addEventListener('keydown', (ev) => {
+    if (!open || ev.key !== 'Enter') return;
+    if (ev.target.id === 'qNewStep') { ev.preventDefault(); sheet.querySelector('[data-addstep]').click(); }
+    if (ev.target.id === 'qAction') { ev.preventDefault(); sheet.querySelector('[data-addaction]').click(); }
+  });
+  sheet.addEventListener('click', async (ev) => {
+    if (!open) return;
+    const b = ev.target.closest('button');
+    if (!b) {
+      const row = ev.target.closest('[data-open]');
+      if (row) { const id = row.dataset.open; closeGoalEditor(); openEditor(id); }
+      return;
+    }
+    const id = open.id;
+    if (b.hasAttribute('data-close')) closeGoalEditor();
+    else if (open.kind === 'quest') {
+      if (b.dataset.measure) { flushText(); updateQuest(id, {}, { measure: b.dataset.measure }); }
+      else if (b.dataset.steptoggle) toggleDone(b.dataset.steptoggle);
+      else if (b.hasAttribute('data-addstep')) {
+        const inp = sheet.querySelector('#qNewStep');
+        if (!inp.value.trim()) { inp.focus(); return; }
+        const { parseQuick } = await import('./parse.js?v=0.7.0');
+        const p = parseQuick(inp.value, { today: state.today, folders: state.folders });
+        inp.value = '';
+        await addTask(p, { parent: id, date: '' });
+        sheet.querySelector('#qNewStep')?.focus();
+      } else if (b.hasAttribute('data-addaction')) {
+        const t = task(id), name = sheet.querySelector('#qAction').value.trim();
+        if (!name) { sheet.querySelector('#qAction').focus(); return; }
+        addHabit({ title: name, target: Math.max(1, Math.min(7, +sheet.querySelector('#qActionN').value || 1)), unit: 'times', per: 'week', cat: t.cat, quest: id });
+      } else if (b.dataset.openhabit) openHabitEditor(b.dataset.openhabit);
+      else if (b.hasAttribute('data-qpause')) { const g = questGoalOf(task(id)); pauseGoal(id, g.state !== 'paused'); }
+      else if (b.hasAttribute('data-qdone')) toggleDone(id);
+      else if (b.hasAttribute('data-qdelete')) { remove(id); closeGoalEditor(); }
+    } else {
+      const h = goal(id);
+      if (b.dataset.per) updateHabit(id, { per: b.dataset.per });
+      else if (b.dataset.hday) {
+        const n = +b.dataset.hday;
+        const days = h.days.includes(n) ? h.days.filter((x) => x !== n) : [...h.days, n];
+        if (days.length) updateHabit(id, { days });
+      } else if (b.hasAttribute('data-hpause')) pauseGoal(id, h.state !== 'paused');
+      else if (b.hasAttribute('data-hdelete')) { removeGoal(id); closeGoalEditor(); }
+    }
+  });
+  subscribe(() => {
+    if (!open) return;
+    const x = open.kind === 'quest' ? task(open.id) : goal(open.id);
+    const g = open.kind === 'quest' && x ? questGoalOf(x) : x;
+    const sig = x ? JSON.stringify([x, g, open.kind === 'quest' ? stepsOf(x.id, state.tasks) : Object.keys(state.logs).filter((k) => k.startsWith(x.id + '_')).map((k) => k + state.logs[k]), state.folders.length,
+      state.goals.filter((h) => h.quest === open.id).map((h) => h.id + h.state)]) : '';
+    if (sig === lastSig) return;
+    lastSig = sig;
+    // Redraw, keeping what is being typed: unsaved text is saved first, and the focused field keeps its text and caret.
+    const ae = document.activeElement;
+    const focus = ae && sheet.contains(ae) && ae.id ? ae.id : '';
+    const typing = focus && typeof ae.value === 'string' && ae.type !== 'number' && ae.type !== 'date' ? { v: ae.value, a: ae.selectionStart, b: ae.selectionEnd } : null;
+    if (timer) flushText();
+    render();
+    const n = focus && sheet.querySelector('#' + focus);
+    if (n) { n.focus(); if (typing) { n.value = typing.v; try { n.setSelectionRange(typing.a, typing.b); } catch {} } }
+  });
+}
