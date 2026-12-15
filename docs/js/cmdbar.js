@@ -1,14 +1,14 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=0.5.0';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.5.0';
-import { icon } from './icons.js?v=0.5.0';
-import { selectDay } from './panels.js?v=0.5.0';
-import { showToast } from './toast.js?v=0.5.0';
-import { parseQuick } from './parse.js?v=0.5.0';
-import { addTask, addEvent } from './actions.js?v=0.5.0';
-import { presetFolder } from './folders.js?v=0.5.0';
-import { openEventEditor } from './eventeditor.js?v=0.5.0';
-import { occursOn, addDays } from './model.js?v=0.5.0';
+import { state, set } from './state.js?v=0.6.0';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=0.6.0';
+import { icon } from './icons.js?v=0.6.0';
+import { selectDay } from './panels.js?v=0.6.0';
+import { showToast } from './toast.js?v=0.6.0';
+import { parseQuick } from './parse.js?v=0.6.0';
+import { addTask, addEvent } from './actions.js?v=0.6.0';
+import { presetFolder } from './folders.js?v=0.6.0';
+import { openEventEditor } from './eventeditor.js?v=0.6.0';
+import { occursOn, addDays } from './model.js?v=0.6.0';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
@@ -22,7 +22,7 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=0.5.0';
+import { openEditor } from './editor.js?v=0.6.0';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -133,7 +133,7 @@ export function renderBar(s) {
     (f ? `<button type="button" class="chip" data-clear title="Show all folders">in ${esc(f.name)} ${icon('close', 12)}</button>` : '<span class="chip">in All folders</span>');
   const top = s.folders.filter((x) => !x.parent);
   legend.innerHTML = `<span class="lbl">Folders:</span>` + top.map((x) =>
-    `<button type="button" class="chip" data-folder="${esc(x.id)}" aria-pressed="${s.folderFilter === x.id}"><span style="color:${esc(x.color)}">${icon(x.icon, 16)}</span>${esc(x.name)}</button>`).join('');
+    `<button type="button" class="chip" data-folder="${esc(x.id)}" data-drop="folder" data-folder-id="${esc(x.id)}" aria-pressed="${s.folderFilter === x.id}"><span style="color:${esc(x.color)}">${icon(x.icon, 16)}</span>${esc(x.name)}</button>`).join('');
 }
 
 export function initBar() {

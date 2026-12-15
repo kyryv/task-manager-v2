@@ -1,28 +1,33 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=0.5.0';
-import { apply, purge, beforeFirstChange } from './sync.js?v=0.5.0';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.5.0';
-import { showToast } from './toast.js?v=0.5.0';
+import { state } from './state.js?v=0.6.0';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=0.6.0';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.6.0';
+import { showToast } from './toast.js?v=0.6.0';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
 const short = (s) => (s.length > 40 ? s.slice(0, 38) + '…' : s);
 const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.now()) - 1;
 
-// Run `make()` → { tasks: [new versions], times: {id: value|null}, added: [ids] } and show `msg` with Undo.
+// Run `make()` → { tasks: [new versions], times: {id: value|null}, added: [task ids], events, addedEvents: [ids],
+// folders: [whole new folder list] } and show `msg` with Undo.
 async function change(make, msg, extra) {
   if (!(await beforeFirstChange())) return null;
   const res = make();
   if (!res) return null;
-  const { tasks = [], times = {}, added = [], events = [] } = res;
+  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null } = res;
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean).map((t) => ({ ...t }));
   const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
-  const eventsBefore = events.map((e) => findEvent(e.id) || { ...e, status: 'deleted' }).map((e) => ({ ...e }));
+  const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => findEvent(e.id) || { ...e, status: 'deleted' }).map((e) => ({ ...e }));
+  const foldersBefore = folders ? state.folders.map((f) => ({ ...f })) : null;
+  if (folders) setFolders(folders);
   apply({ tasks, times, events });
   if (msg) {
     showToast(msg, () => {
       if (added.length) purge(added);
+      if (addedEvents.length) purgeEvents(addedEvents);
+      if (foldersBefore) setFolders(foldersBefore);
       apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore, events: eventsBefore.map((e) => ({ ...e, updated: Date.now() })) });
     }, extra);
   }
@@ -161,4 +166,68 @@ export function moveEvent(id, day, start) {
 export function removeEvent(id) {
   const e = findEvent(id); if (!e) return;
   return change(() => ({ events: [{ ...e, status: 'deleted', updated: Date.now() }] }), `Deleted “${short(e.title)}”`);
+}
+
+/* ---------- folders (Phase 4) ---------- */
+const folderName = (id) => (id ? (state.folders.find((f) => f.id === id) || {}).name || 'folder' : 'Inbox');
+// Replace the folder list (and optionally tasks / events in the same step), with Undo.
+export function changeFolders(list, msg, { tasks = [], events = [] } = {}) {
+  return change(() => ({ folders: list, tasks, events }), msg);
+}
+// Move a task (with its steps) into a folder. A step moved on its own becomes a task of its own.
+export function moveToFolder(id, cat) {
+  const t = find(id); if (!t) return;
+  if (t.cat === cat && !t.parent) { showToast(`“${short(t.title)}” is already in ${folderName(cat)}`); return; }
+  const now = Date.now();
+  const out = [{ ...t, cat, parent: '', updated: now }];
+  const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat, updated: now }); walk(k.id); });
+  walk(id);
+  return change(() => ({ tasks: out }), `Moved “${short(t.title)}” to ${folderName(cat)}${t.parent ? ' · no longer a step' : ''}`);
+}
+export function moveEventToFolder(id, cat) {
+  const e = findEvent(id); if (!e || e.type === 'birthday') return;
+  return change(() => ({ events: [{ ...e, cat, updated: Date.now() }] }), `Moved “${short(e.title)}” to ${folderName(cat)}`);
+}
+export function restore(id) {
+  const t = find(id); if (!t) return;
+  return change(() => ({ tasks: [{ ...t, status: 'active', closedAt: 0, updated: Date.now() }] }), `Restored “${short(t.title)}”`);
+}
+export function restoreEvent(id) {
+  const e = findEvent(id); if (!e) return;
+  return change(() => ({ events: [{ ...e, status: 'active', updated: Date.now() }] }), `Restored “${short(e.title)}”`);
+}
+// Import a backup (v1 or v2 export). Same rules as v1: the same id is the same item, so it is skipped
+// (importing twice never duplicates); unknown folders are created. Returns a report, or null.
+export function importData(data, palette) {
+  const list = Array.isArray(data) ? data : data && data.tasks;
+  if (!Array.isArray(list)) return null;
+  const have = new Set(state.tasks.map((t) => t.id));
+  const haveEv = new Set(state.events.map((e) => e.id));
+  const folders = state.folders.map((f) => ({ ...f }));
+  const known = new Set(folders.map((f) => f.id));
+  const addFolder = (f) => { folders.push(f); known.add(f.id); };
+  (Array.isArray(data.categories) ? data.categories : []).forEach((c) => {
+    if (!c || c.id == null || !c.name || known.has(String(c.id))) return;
+    addFolder({ ...c, id: String(c.id), name: String(c.name).slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : palette[folders.length % palette.length] });
+  });
+  const tasks = [], rejected = []; let skipped = 0;
+  list.forEach((raw, i) => {
+    const id = raw && typeof raw === 'object' && raw.id != null ? String(raw.id) : '';
+    const why = !raw || typeof raw !== 'object' ? 'not a task' : !id ? 'no id'
+      : typeof raw.title !== 'string' || !raw.title.trim() ? 'no title'
+      : id.includes('/') || id.length > 200 || id === '.' || id === '..' ? 'id cannot be stored' : '';
+    if (why) { rejected.push(`#${i + 1}: ${why}`); return; }
+    if (have.has(id)) { skipped++; return; }
+    const t = norm({ ...raw, id });
+    if (t.cat && !known.has(t.cat)) addFolder({ id: t.cat, name: t.cat.charAt(0).toUpperCase() + t.cat.slice(1), color: palette[folders.length % palette.length] });
+    tasks.push(t); have.add(id);
+  });
+  const events = (Array.isArray(data.events) ? data.events : []).filter((e) => e && e.id != null && typeof e.title === 'string' && !String(e.id).includes('/') && !haveEv.has(String(e.id)))
+    .map((e) => normEvent({ ...e, id: String(e.id) }));
+  const newFolders = folders.length - state.folders.length;
+  const report = { inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders };
+  if (!tasks.length && !events.length && !newFolders) return report;
+  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null }),
+    `Imported ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${events.length ? ` · ${events.length} events` : ''}${newFolders ? ` · ${newFolders} folders` : ''}`);
+  return report;
 }

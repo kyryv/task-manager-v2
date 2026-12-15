@@ -6,7 +6,7 @@ dark theme. It runs on the **same Firebase project and data as v1**
 
 - **Web address:** https://kyryv.github.io/task-manager-v2/
 - **Design and plan:** Figma file “Task Manager”, page **v2 · Plan & UX** (mockups A–L, boards 01–11)
-- **Status:** Phase 4: Folders (windows, sub-folders, icons and colours, Inbox, Done, Trash, Settings) on top of events and tasks. **v2 writes** (same data as v1).
+- **Status:** Phase 4 complete: Folders — windows with a path, sub-folders (3 levels), new/edit/reorder/delete folders, drag and drop to folders / Done / Trash, Trash with restore, Settings (theme, show folder as, v2 colours, export, import) synced to the account. **v2 writes** (same data as v1).
 - **Try it without signing in:** https://kyryv.github.io/task-manager-v2/?demo (example data from the plan, nothing saved)
 
 ## How it fits with v1
@@ -16,7 +16,7 @@ dark theme. It runs on the **same Firebase project and data as v1**
 | Firebase project | `task-manager-vkyry`, Google sign-in, the same `allowed` list and Firestore rules |
 | Tasks | `users/{uid}/tasks/{id}`: exactly v1’s 18 fields, always written whole (`docs/js/model.js` → `norm`) |
 | Folders | `users/{uid}/meta/categories`; v2 adds `parent` (sub-folders) and `icon`, which v1 keeps when it saves |
-| New, v2 only | `tasktimes` (a task’s time of day), `events` { title, type online/offline/birthday, date, start, end, place, link, cat, repeat }; later `goals`, `goallog`, `reminders`, `meta/v2prefs`. v1 ignores them. |
+| New, v2 only | `tasktimes` (a task’s time of day), `events` { title, type online/offline/birthday, date, start, end, place, link, cat, repeat }, `meta/v2prefs` { theme, folderDisplay }; later `goals`, `goallog`, `reminders`. v1 ignores them. |
 | SDK | Firebase JS 10.14.1, like v1: both apps share one offline cache on kyryv.github.io |
 | Hosting | GitHub Pages from `docs/`. `kyryv.github.io` is already an authorised domain and allowed by the API key, so no Google Cloud change is needed. |
 
@@ -42,7 +42,8 @@ docs/
   js/day.js           Day list and schedule
   js/editor.js        task editor (side sheet) with steps
   js/eventeditor.js   event editor (online link, offline place, birthdays)
-  js/folders.js       Folders panel: windows, new/edit folder, Done, Trash, Settings
+  js/folders.js       Folders panel: windows, new/edit folder, Done, Trash, Settings, import
+  js/ui.js            styled question dialog (instead of the browser's confirm)
   js/actions.js       add, complete (v1 repeat rules), dates, times, delete — all with Undo
   js/sync.js          batched saving, "your unsaved edits win", backup prompt, export
   js/dnd.js           drag to the schedule or a calendar day
@@ -66,7 +67,7 @@ Without it, test on the GitHub Pages address.
 1. Shell: command bar (Ctrl+K), Help (?), first-run tour, 2×2 grid with splitters, Undo toast, mobile tabs ✓
 2. Day + Calendar: statuses, collapsed done, schedule with timed tasks, drag to timeline / calendar, task editor ✓
 3. Events: online / offline / birthday, repeat rules, schedule + calendar chips, event editor ✓
-4. Folders: sub-folders, folder icons, windows, Settings / Done / Trash ← **now**
-5. Goals: quests and habits (amount + unit, charts)
+4. Folders: sub-folders, folder icons, windows, Settings / Done / Trash ✓
+5. Goals: quests and habits (amount + unit, charts) ← **next**
 6. Reminders: unread / upcoming / read
 7. Polish: TASK-OS theme, accessibility check, offline / install, test side by side with v1

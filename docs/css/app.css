@@ -318,3 +318,31 @@ a.btn { text-decoration: none; }
 .modalcard .fld input#fdName { background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 8px 10px; font: var(--fs-md) var(--font); }
 .fbar { display: inline-block; width: 4px; height: 18px; border-radius: 2px; }
 @container (max-width: 560px) { .wrow .wi { display: none; } }
+
+/* ---------- Phase 4 complete: path, dock, settings sections, dialog rows, drop targets ---------- */
+.whead .path { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.whead .path h3 { margin-left: -2px; }
+.crumb { border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; padding: 3px 6px; border-radius: 6px; }
+.crumb:hover { color: var(--text); background: var(--panel); }
+.path .sep { color: var(--muted); }
+.path .here { display: inline-flex; }
+.dock { display: inline-flex; gap: 2px; }
+.wbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wrow { padding-left: calc(4px + var(--depth, 0) * 22px); }
+.wrow.sub { cursor: pointer; }
+.wrow .chip { flex: none; }
+.desk { display: flex; align-items: center; gap: 12px; }
+.dfold { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, 84px); gap: 6px; align-content: start; }
+.dsys { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding-left: 12px; border-left: 1px solid var(--line); }
+.sets section { display: grid; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.sets section:last-child { border-bottom: 0; }
+.sets h4 { font-size: var(--fs-xs); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sets .note { font-size: var(--fs-sm); color: var(--muted); }
+.frow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+.frow select { background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 8px 10px; font: var(--fs-md) var(--font); width: 100%; }
+.posctl { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.posctl #fdPos { min-width: 52px; text-align: center; }
+#fdName[aria-invalid="true"] { border-color: var(--overdue); }
+.dicon.drop-on, .crumb.drop-on, .chip.drop-on, .wrow.drop-on, .btn.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); background: rgba(0,87,183,.25); color: var(--text); }
+.win.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); }
+.dicon.dragging-src, .wrow.dragging-src { opacity: .45; }

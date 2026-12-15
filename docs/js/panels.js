@@ -1,16 +1,16 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=0.5.0';
+import { state, set } from './state.js?v=0.6.0';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=0.5.0';
-import { icon } from './icons.js?v=0.5.0';
-import { renderDay } from './day.js?v=0.5.0';
-import { renderFolders } from './folders.js?v=0.5.0';
-import { toggleDone } from './actions.js?v=0.5.0';
-import { openEditor } from './editor.js?v=0.5.0';
-import { wasDragging } from './dnd.js?v=0.5.0';
-import { openEventEditor } from './eventeditor.js?v=0.5.0';
+} from './model.js?v=0.6.0';
+import { icon } from './icons.js?v=0.6.0';
+import { renderDay } from './day.js?v=0.6.0';
+import { renderFolders } from './folders.js?v=0.6.0';
+import { toggleDone } from './actions.js?v=0.6.0';
+import { openEditor } from './editor.js?v=0.6.0';
+import { wasDragging } from './dnd.js?v=0.6.0';
+import { openEventEditor } from './eventeditor.js?v=0.6.0';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -1,18 +1,18 @@
 // Task Manager v2 — app start. Phase 3: events (online, offline, birthdays) on top of Phase 2 (tasks).
 // Open with ?demo to try it on the example data from the Figma plan without signing in.
-import { state, set, subscribe } from './state.js?v=0.5.0';
-import { todayStr, addDays } from './model.js?v=0.5.0';
-import { icon } from './icons.js?v=0.5.0';
-import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=0.5.0';
-import { initPanels, renderPanels, selectDay } from './panels.js?v=0.5.0';
-import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=0.5.0';
-import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=0.5.0';
-import { undoLast } from './toast.js?v=0.5.0';
-import { initDnd } from './dnd.js?v=0.5.0';
-import { initEditor, closeEditor, editorOpen } from './editor.js?v=0.5.0';
-import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders } from './sync.js?v=0.5.0';
-import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=0.5.0';
-import { initFolders } from './folders.js?v=0.5.0';
+import { state, set, subscribe } from './state.js?v=0.6.0';
+import { todayStr, addDays } from './model.js?v=0.6.0';
+import { icon } from './icons.js?v=0.6.0';
+import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=0.6.0';
+import { initPanels, renderPanels, selectDay } from './panels.js?v=0.6.0';
+import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=0.6.0';
+import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=0.6.0';
+import { undoLast } from './toast.js?v=0.6.0';
+import { initDnd } from './dnd.js?v=0.6.0';
+import { initEditor, closeEditor, editorOpen } from './editor.js?v=0.6.0';
+import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, applyTheme } from './sync.js?v=0.6.0';
+import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=0.6.0';
+import { initFolders } from './folders.js?v=0.6.0';
 
 document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
 
@@ -22,6 +22,7 @@ initBar();
 initDnd();
 initEditor();
 initEventEditor();
+applyTheme();
 initFolders();
 subscribe((s) => { renderPanels(s); renderBar(s); });
 
@@ -59,13 +60,13 @@ setInterval(() => { const t = todayStr(); set(t !== state.today ? { today: t } :
 function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
 
 if (new URLSearchParams(location.search).has('demo')) {
-  const { demoData } = await import('./demo.js?v=0.5.0');
+  const { demoData } = await import('./demo.js?v=0.6.0');
   const { tasks, folders, events } = demoData();
   setAccount('Demo — example data, nothing is saved', null);
   set({ demo: true, tasks, folders, events, sync: 'Demo data', times: { d7: { start: '17:00', minutes: 60 }, d14: { start: '10:00', minutes: 30 } } });
   show();
 } else {
-  const store = await import('./store.js?v=0.5.0');
+  const store = await import('./store.js?v=0.6.0');
   const user = await store.ready; // the sign-in screen stays up until then
   setAccount(user.email, () => store.logOut());
   useBackend({ write: store.write, readAll: store.readAll });
@@ -75,5 +76,5 @@ if (new URLSearchParams(location.search).has('demo')) {
     if (!list) { set({ sync: 'Not connected' }); return; }
     receiveTasks(list);
     if (!/Saving|Not saved/.test(state.sync)) set({ sync: info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline') : 'Synced' });
-  }, receiveFolders, receiveTimes, receiveEvents);
+  }, receiveFolders, receiveTimes, receiveEvents, receiveSettings);
 }

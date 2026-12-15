@@ -1,9 +1,9 @@
 // Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
 // instead of helper sentences inside the panels.
-import { icon } from './icons.js?v=0.5.0';
-import { loadPrefs, savePrefs } from './state.js?v=0.5.0';
-import { showTab } from './layout.js?v=0.5.0';
-import { exportBackup } from './sync.js?v=0.5.0';
+import { icon } from './icons.js?v=0.6.0';
+import { loadPrefs, savePrefs } from './state.js?v=0.6.0';
+import { showTab } from './layout.js?v=0.6.0';
+import { exportBackup } from './sync.js?v=0.6.0';
 
 const pop = document.getElementById('helpPop');
 const btn = document.getElementById('helpBtn');
@@ -26,7 +26,7 @@ function renderHelp() {
     <h3>DATES</h3><p>today · tomorrow · Thu (this week) · 17 Dec</p>
     <h3>LAYOUT</h3><p>Drag the borders between panels (or the dot where they meet). Double-click a border to reset it. Double-click a panel title to maximise it; Esc returns.</p>
     <h3>ADDING</h3><p>Type in the bar: “Essay due fri #uni”, “Gym tomorrow 17:00”. A time range, “online”, “offline”, a link or “bday” makes an event (“Team call 10:00-11:00 online”); press ↓ to add it as a task instead.</p>
-    <h3>DRAG AND DROP</h3><p>Drag a task onto the schedule to give it a time, or onto a calendar day to plan it (hold Shift: deadline). On phones, open the task and set the date or time there.</p>
+    <h3>DRAG AND DROP</h3><p>Drag a task onto the schedule to give it a time, or onto a calendar day to plan it (hold Shift: deadline). Drag it onto a folder (on the Folders desktop, in a folder window, or a folder chip in the bar) to move it, onto Done to complete it, onto Trash to delete it. Drag a folder onto another folder to put it inside (3 levels at most), onto “Folders” in the path to bring it back to the top. On phones, hold a moment before dragging, or use the editor.</p>
     <h3>KEYS</h3><p>Ctrl+K, / or N add or search · 1–4 panels · T today · ← → day · Ctrl+Z undo · ? help · Esc close</p>
     <h3>ACCOUNT</h3><div class="cols"><div><span class="grow">${account.email || ''}</span>
       <button type="button" class="btn" data-export>Export (.json)</button>${account.signOut ? `<button type="button" class="btn" data-signout>${icon('signout', 16)}Sign out</button>` : ''}</div></div>

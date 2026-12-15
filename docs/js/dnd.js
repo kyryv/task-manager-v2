@@ -1,11 +1,14 @@
-// Drag a task or an event (a Day row, a schedule block or an all-day chip):
+// Drag a task or an event (a Day row, a folder-window row, a schedule block or an all-day chip):
 //   onto the schedule   → give it a time on that day (15-minute steps)
 //   onto a calendar day → plan it for that day (hold Shift: make it the deadline)
+//   onto a folder       → move it there (desktop icon, sub-folder row, path, or a folder chip in the bar)
+//   onto Done / Trash   → complete it / delete it
+// Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=0.5.0';
-import { setTime, setDay, moveEvent } from './actions.js?v=0.5.0';
-import { formatHeading } from './model.js?v=0.5.0';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=0.5.0';
+import { state } from './state.js?v=0.6.0';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent } from './actions.js?v=0.6.0';
+import { formatHeading } from './model.js?v=0.6.0';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=0.6.0';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -26,7 +29,45 @@ function targetAt(x, y) {
   return el ? el.closest('[data-drop]') : null;
 }
 
+// Folders: where a folder may go (up to 3 levels, never into itself).
+const folderById = (id) => state.folders.find((f) => f.id === id);
+const depthOf = (id) => { let d = 0, f = folderById(id); while (f && f.parent) { f = folderById(f.parent); d++; } return d; };
+const heightOf = (id) => 1 + Math.max(0, ...state.folders.filter((f) => f.parent === id).map((f) => heightOf(f.id)));
+const isInside = (id, anc) => { let f = folderById(id); while (f) { if (f.id === anc) return true; f = folderById(f.parent); } return false; };
+const canNest = (id, into) => !into || (!isInside(into, id) && depthOf(into) + heightOf(id) <= 2);
+let onFolderDrop = null; // set by folders.js: (folderId, target) → move / delete the folder
+export function setFolderDrop(fn) { onFolderDrop = fn; }
+
+function startFolder(e, item) {
+  const f = folderById(item.dataset.dragFolder); if (!f) return;
+  const ghost = document.createElement('div');
+  ghost.className = 'ghost';
+  ghost.textContent = f.name;
+  const hint = document.createElement('div');
+  hint.className = 'drophint';
+  document.body.append(ghost, hint);
+  item.classList.add('dragging-src');
+  drag = { id: f.id, t: f, item, ghost, hint, isFolder: true, target: null };
+  document.body.classList.add('is-dragging');
+  move(e);
+}
+function moveFolder(tg) {
+  const f = drag.t;
+  if (!tg) return '';
+  if (tg.dataset.drop === 'folder' && tg.dataset.folderId && tg.dataset.folderId !== f.id && tg.dataset.folderId !== f.parent) {
+    const into = tg.dataset.folderId;
+    tg.classList.add('drop-on');
+    if (!canNest(f.id, into)) return `Can’t go inside ${folderById(into).name} (3 levels at most)`;
+    drag.target = { kind: 'nest', into };
+    return `Put inside ${folderById(into).name}`;
+  }
+  if (tg.dataset.drop === 'root' && f.parent) { tg.classList.add('drop-on'); drag.target = { kind: 'nest', into: '' }; return 'Move to the top level'; }
+  if (tg.dataset.drop === 'trash') { tg.classList.add('drop-on'); drag.target = { kind: 'trash' }; return `Delete folder “${f.name}”…`; }
+  return '';
+}
+
 function start(e, item) {
+  if (item.dataset.dragFolder) { startFolder(e, item); return; }
   const evId = item.dataset.dragEvent;
   const id = evId || item.dataset.dragId;
   const t = evId ? state.events.find((x) => x.id === id) : state.tasks.find((x) => x.id === id);
@@ -53,7 +94,22 @@ function move(e) {
   const tg = targetAt(e.clientX, e.clientY);
   drag.target = null;
   let text = '';
-  if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
+  if (drag.isFolder) text = moveFolder(tg);
+  else if (tg && tg.dataset.drop === 'folder') {
+    const cat = tg.dataset.folderId || '';
+    const name = cat ? (folderById(cat) || {}).name : 'Inbox';
+    tg.classList.add('drop-on');
+    if (drag.isEvent && drag.t.type === 'birthday') text = 'Birthdays have no folder';
+    else if ((drag.t.cat || '') === cat && !drag.t.parent) { tg.classList.remove('drop-on'); text = ''; } // already there
+    else { drag.target = { kind: 'folder', cat }; text = `Move to ${name}`; }
+  } else if (tg && tg.dataset.drop === 'done' && !drag.isEvent) {
+    tg.classList.add('drop-on');
+    if (drag.t.status === 'done') text = 'Already done';
+    else { drag.target = { kind: 'done' }; text = 'Complete'; }
+  } else if (tg && tg.dataset.drop === 'trash') {
+    tg.classList.add('drop-on');
+    drag.target = { kind: 'trash' }; text = 'Delete (you can undo)';
+  } else if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
     const m = slotAt(tg, e.clientY, drag.minutes);
     const ind = tg.querySelector('.tl-drop');
     ind.hidden = false;
@@ -85,6 +141,10 @@ function end(drop) {
   clearMarks();
   justDragged = Date.now();
   if (!drop || !d.target) return;
+  if (d.isFolder) { if (onFolderDrop) onFolderDrop(d.id, d.target); return; }
+  if (d.target.kind === 'folder') { if (d.isEvent) moveEventToFolder(d.id, d.target.cat); else moveToFolder(d.id, d.target.cat); return; }
+  if (d.target.kind === 'done') { toggleDone(d.id); return; }
+  if (d.target.kind === 'trash') { if (d.isEvent) removeEvent(d.id); else remove(d.id); return; }
   if (d.isEvent) moveEvent(d.id, d.target.day, d.target.kind === 'time' ? d.target.start : '');
   else if (d.target.kind === 'time') setTime(d.id, d.target.day, d.target.start, d.minutes);
   else if (d.target.kind === 'day') setDay(d.id, d.target.field, d.target.day);
@@ -94,8 +154,9 @@ export function initDnd() {
   let pending = null;
   document.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || drag) return;
-    const item = e.target.closest('[data-drag-id], [data-drag-event]');
-    if (!item || e.target.closest('button, input, select, textarea, a')) return;
+    const item = e.target.closest('[data-drag-id], [data-drag-event], [data-drag-folder]');
+    const control = e.target.closest('button, input, select, textarea, a');
+    if (!item || (control && control !== item)) return;
     pending = { x: e.clientX, y: e.clientY, item, touch: e.pointerType !== 'mouse', t0: Date.now(), ev: e };
     if (pending.touch) {
       pending.timer = setTimeout(() => { if (pending) { start(pending.ev, pending.item); pending = null; } }, 350);

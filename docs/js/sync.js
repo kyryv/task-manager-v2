@@ -1,8 +1,8 @@
 // Saving. Changes apply to the in-memory store at once and are written to Firestore 250 ms later in one batch
 // (like v1). Incoming snapshots never overwrite a change that has not been saved yet ("your own edits win").
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=0.5.0';
-import { norm, normEvent, normCats, ymd } from './model.js?v=0.5.0';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=0.6.0';
+import { norm, normEvent, normCats, ymd } from './model.js?v=0.6.0';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 const dirty = new Set();         // task ids changed locally, not yet saved
@@ -10,6 +10,8 @@ const removed = new Set();       // task ids to delete for good (not used for no
 const dirtyTimes = new Set();    // task ids whose time of day changed
 const dirtyEvents = new Set();   // event ids changed locally
 let dirtyCats = false;           // folders changed locally
+const removedEvents = new Set(); // event ids to delete for good (Trash → Delete forever)
+let dirtySettings = false;       // synced settings changed locally
 let timer = 0, saving = false;
 
 export function useBackend(b) { backend = b; }
@@ -23,12 +25,29 @@ export function receiveTasks(list) {
   set({ tasks: out });
 }
 export function receiveFolders(list) { if (!dirtyCats) set({ folders: list }); }
+
+/* ---------- settings that follow the account (meta/v2prefs); the rest stay on the device ---------- */
+export const SYNCED = ['theme', 'folderDisplay'];
+export const applyTheme = () => { document.documentElement.dataset.theme = loadPrefs().theme === 'taskos' ? 'taskos' : ''; };
+export function setSetting(key, value) {
+  savePrefs({ [key]: value });
+  applyTheme();
+  dirtySettings = true;
+  set({});
+  queue();
+}
+export function receiveSettings(obj) {
+  if (dirtySettings || !obj) return;
+  const p = {};
+  SYNCED.forEach((k) => { if (typeof obj[k] === 'string') p[k] = obj[k]; });
+  savePrefs(p); applyTheme(); set({});
+}
 // Replace the folder list (v1's categories document; v2 adds parent + icon, which v1 keeps).
 export function setFolders(list) { dirtyCats = true; set({ folders: normCats(list) }); queue(); }
 export function receiveEvents(list) {
-  if (!dirtyEvents.size) { set({ events: list }); return; }
+  if (!dirtyEvents.size && !removedEvents.size) { set({ events: list }); return; }
   const local = new Map(state.events.map((e) => [e.id, e]));
-  const out = list.map((e) => (dirtyEvents.has(e.id) && local.has(e.id) ? local.get(e.id) : e));
+  const out = list.filter((e) => !removedEvents.has(e.id)).map((e) => (dirtyEvents.has(e.id) && local.has(e.id) ? local.get(e.id) : e));
   dirtyEvents.forEach((id) => { if (!out.some((e) => e.id === id) && local.has(id)) out.push(local.get(id)); });
   set({ events: out });
 }
@@ -60,10 +79,16 @@ export function apply({ tasks = [], times = {}, events = [] } = {}) {
   set({ tasks: state.tasks, times: state.times, events: state.events });
   queue();
 }
-// Remove tasks completely (only used to undo adding a task).
+// Remove tasks completely (undo of adding, Trash → Delete forever).
 export function purge(ids) {
   ids.forEach((id) => { dirty.delete(id); removed.add(id); });
   set({ tasks: state.tasks.filter((t) => !ids.includes(t.id)) });
+  queue();
+}
+
+export function purgeEvents(ids) {
+  ids.forEach((id) => { dirtyEvents.delete(id); removedEvents.add(id); });
+  set({ events: state.events.filter((e) => !ids.includes(e.id)) });
   queue();
 }
 
@@ -75,10 +100,12 @@ function queue() {
 }
 async function flush() {
   if (saving) { queue(); return; }
-  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents];
+  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents], erem = [...removedEvents];
   const cats = dirtyCats ? state.folders.map((f) => ({ ...f })) : null;
-  if (!ids.length && !rem.length && !tids.length && !eids.length && !cats) return;
-  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); dirtyCats = false;
+  const prefs = loadPrefs();
+  const settings = dirtySettings ? Object.fromEntries(SYNCED.filter((k) => prefs[k]).map((k) => [k, prefs[k]])) : null;
+  if (!ids.length && !rem.length && !tids.length && !eids.length && !erem.length && !cats && !settings) return;
+  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); removedEvents.clear(); dirtyCats = false; dirtySettings = false;
   const events = eids.map((id) => state.events.find((e) => e.id === id)).filter(Boolean);
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const tasks = ids.map((id) => byId.get(id)).filter(Boolean);
@@ -86,18 +113,18 @@ async function flush() {
   const removedTimes = tids.filter((id) => !state.times[id]);
   saving = true;
   // Firestore applies the write to the offline cache at once; the promise waits for the server.
-  const done = backend.write({ tasks, removed: rem, times, removedTimes, events, categories: cats });
+  const done = backend.write({ tasks, removed: rem, times, removedTimes, events, removedEvents: erem, categories: cats, settings });
   saving = false;
   setSync(navigator.onLine ? 'Saving…' : 'Offline — saved on this device');
   try { await done; setSync('Saved'); }
   catch (e) {
-    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); if (cats) dirtyCats = true;
+    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
     setSync('Not saved yet — retrying');
     setTimeout(queue, 5000);
   }
 }
 const setSync = (s) => set({ sync: s });
-export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size > 0 || dirtyCats || saving;
+export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size + removedEvents.size > 0 || dirtyCats || dirtySettings || saving;
 addEventListener('beforeunload', (e) => { if (backend && pendingSave()) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- backups (v1's export format, which v1 can import) ---------- */
