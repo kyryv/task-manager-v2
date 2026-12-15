@@ -1,14 +1,14 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.4';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.4';
-import { icon } from './icons.js?v=1.0.4';
-import { selectDay } from './panels.js?v=1.0.4';
-import { showToast } from './toast.js?v=1.0.4';
-import { parseQuick } from './parse.js?v=1.0.4';
-import { addTask, addEvent } from './actions.js?v=1.0.4';
-import { presetFolder } from './folders.js?v=1.0.4';
-import { openEventEditor } from './eventeditor.js?v=1.0.4';
-import { occursOn, addDays } from './model.js?v=1.0.4';
+import { state, set } from './state.js?v=1.0.5';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.5';
+import { icon } from './icons.js?v=1.0.5';
+import { selectDay } from './panels.js?v=1.0.5';
+import { showToast } from './toast.js?v=1.0.5';
+import { parseQuick } from './parse.js?v=1.0.5';
+import { addTask, addEvent } from './actions.js?v=1.0.5';
+import { presetFolder } from './folders.js?v=1.0.5';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.5';
+import { occursOn, addDays } from './model.js?v=1.0.5';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
@@ -22,9 +22,9 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.4';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.4';
-import { isQuest } from './goals-model.js?v=1.0.4';
+import { openEditor } from './editor.js?v=1.0.5';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.5';
+import { isQuest } from './goals-model.js?v=1.0.5';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -69,6 +69,7 @@ function build(q) {
   const p = parseQuick(text, { today: state.today, folders: state.folders });
   if (p.title && p.event) options.push({ kind: 'create', ev: true, parsed: p, html: eventHtml(p) });
   if (p.title) options.push({ kind: 'create', parsed: p, html: createHtml(p) });
+  if (p.title && !p.event) options.push({ kind: 'newevent', parsed: p, html: `<span class="muted">${icon('offline', 16)}</span><span class="t">New event “${esc(p.title)}”…</span><span class="m"><span>${formatDay(p.date || p.due || state.selected, state.today)}${p.time ? ' ' + p.time.start : ''}</span></span>` });
   if (p.title) {
     options.push({ kind: 'newquest', title: text, html: `<span class="muted">${icon('quest', 16)}</span><span class="t">New quest “${esc(text)}”</span><span class="m"><span>achieve once</span></span>` });
     options.push({ kind: 'newhabit', title: text, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">New habit “${esc(text)}”</span><span class="m"><span>keep doing</span></span>` });
@@ -99,7 +100,7 @@ function paint() {
   if (!options.length) { pop.hidden = true; box.setAttribute('aria-expanded', 'false'); return; }
   let html = '', sec = '';
   options.forEach((o, i) => {
-    const s = ['create', 'newquest', 'newhabit'].includes(o.kind) ? 'Create' : ['task', 'event', 'habit'].includes(o.kind) ? 'Matches' : 'Go to';
+    const s = ['create', 'newevent', 'newquest', 'newhabit'].includes(o.kind) ? 'Create' : ['task', 'event', 'habit'].includes(o.kind) ? 'Matches' : 'Go to';
     if (s !== sec) { sec = s; html += `<li class="sec" role="presentation">${s}</li>`; }
     html += `<li class="opt" role="option" id="opt${i}" data-i="${i}" aria-selected="${i === active}" ${o.disabled ? 'aria-disabled="true"' : ''}>${o.html}</li>`;
   });
@@ -127,6 +128,7 @@ function choose(i) {
   }
   close();
   if (o.kind === 'newquest') { newQuest(o.title); return; }
+  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, date: p.date || p.due || state.selected, start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '' }); return; }
   if (o.kind === 'newhabit') { newHabit(o.title); return; }
   if (o.kind === 'habit') { set({ goalsTab: 'habits' }); openHabitEditor(o.goal.id); return; }
   if (o.kind === 'task' && isQuest(o.task, new Map(state.goals.map((g) => [g.id, g])))) { set({ goalsTab: 'quests' }); openQuestEditor(o.task.id); return; }

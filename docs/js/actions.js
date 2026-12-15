@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=1.0.4';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.4';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.4';
-import { showToast } from './toast.js?v=1.0.4';
-import { celebrate } from './ui.js?v=1.0.4';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.4';
+import { state } from './state.js?v=1.0.5';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.5';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.5';
+import { showToast } from './toast.js?v=1.0.5';
+import { celebrate } from './ui.js?v=1.0.5';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.5';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -152,8 +152,8 @@ export function addEvent(p, ctx = {}) {
   const e = normEvent({
     id: newId(), title: p.title.trim(), type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
     date: p.date || p.due || ctx.date || state.today,
-    start: p.time ? p.time.start : '', end: p.time ? addMinutes(p.time.start, p.time.minutes) : '',
-    cat: p.cat || ctx.cat || '', repeat: p.repeat || '',
+    start: p.time ? p.time.start : '', end: p.time ? (p.time.end || addMinutes(p.time.start, p.time.minutes)) : '',
+    cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: p.desc || '',
   });
   return change(() => ({ events: [e] }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}`);
 }

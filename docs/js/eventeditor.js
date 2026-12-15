@@ -1,11 +1,11 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.4';
-import { updateEvent, removeEvent, addMinutes } from './actions.js?v=1.0.4';
-import { formatHeading, repeatLabel, parseSpec } from './model.js?v=1.0.4';
-import { icon } from './icons.js?v=1.0.4';
-import { reminderField } from './reminders.js?v=1.0.4';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.4';
+import { state, subscribe } from './state.js?v=1.0.5';
+import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.5';
+import { formatHeading, repeatLabel, parseSpec } from './model.js?v=1.0.5';
+import { icon } from './icons.js?v=1.0.5';
+import { reminderField } from './reminders.js?v=1.0.5';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.5';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -119,4 +119,68 @@ export function initEventEditor() {
     render();
     if (focus) sheet.querySelector('#' + focus)?.focus();
   });
+}
+
+/* ---------- New event (Calendar "+ Event", a click on the schedule, the command bar) ---------- */
+export function newEvent({ title = '', date = state.selected, start = '', end = '', type = 'offline' } = {}) {
+  let d = document.getElementById('eventDlg');
+  if (!d) {
+    d = document.createElement('div');
+    d.className = 'modal'; d.id = 'eventDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'neTitle');
+    document.getElementById('app').appendChild(d);
+  }
+  const st = { type, allDay: !start };
+  if (start && !end) end = addMinutes(start, 60);
+  const draw = () => {
+    const bday = st.type === 'birthday';
+    d.innerHTML = `<div class="modalcard">
+      <h2 id="neTitle">${icon(st.type, 20)} New ${bday ? 'birthday' : 'event'}</h2>
+      <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
+      <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
+        `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
+      <label class="fld"><span>${bday ? 'Date (every year)' : 'Date'}</span><input type="date" id="neDate" value="${date}"></label>
+      ${bday ? '' : `<div class="fld"><span>Time</span><div class="frow"><input type="time" id="neStart" step="900" value="${start}" aria-label="Starts" ${st.allDay ? 'disabled' : ''}><span class="muted">to</span>
+        <input type="time" id="neEnd" step="900" value="${end}" aria-label="Ends" ${st.allDay ? 'disabled' : ''}>
+        <label class="ckopt"><input type="checkbox" id="neAllDay" ${st.allDay ? 'checked' : ''}> All day</label></div></div>
+      ${st.type === 'online' ? '<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off"></label>' : '<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off"></label>'}
+      <div class="frow2"><label class="fld"><span>Repeat</span><select id="neRepeat">${REPEATS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
+        <label class="fld"><span>Folder</span><select id="neFolder">${folderOptions(state.folderFilter)}</select></label></div>`}
+      <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
+    d.querySelector('#neName').value = title;
+  };
+  const keep = () => { // keep what was typed when the kind changes
+    title = d.querySelector('#neName')?.value || title;
+    date = d.querySelector('#neDate')?.value || date;
+    start = d.querySelector('#neStart')?.value ?? start; end = d.querySelector('#neEnd')?.value ?? end;
+  };
+  draw();
+  d.hidden = false;
+  d.querySelector('#neName').focus();
+  const go = () => {
+    const name = d.querySelector('#neName');
+    if (!name.value.trim()) { name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
+    const v = (id) => d.querySelector('#' + id)?.value || '';
+    const s0 = !st.allDay && st.type !== 'birthday' ? v('neStart') : '';
+    let e0 = s0 ? v('neEnd') : '';
+    if (s0 && (!e0 || e0 <= s0)) e0 = addMinutes(s0, 60);
+    addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: s0 ? { start: s0, end: e0 } : null,
+      place: v('nePlace').trim(), repeat: v('neRepeat'), cat: v('neFolder') }, {});
+    d.hidden = true;
+  };
+  d.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (e.target === d || (b && b.hasAttribute('data-x'))) { d.hidden = true; return; }
+    if (b && b.dataset.netype && b.dataset.netype !== st.type) { keep(); st.type = b.dataset.netype; draw(); d.querySelector('[data-netype="' + st.type + '"]').focus(); }
+    else if (b && b.hasAttribute('data-ok')) go();
+  };
+  d.onchange = (e) => {
+    if (e.target.id === 'neAllDay') {
+      keep(); st.allDay = e.target.checked;
+      if (!st.allDay && !start) { start = '09:00'; end = '10:00'; }
+      draw(); d.querySelector('#neAllDay').focus();
+    } else if (e.target.id === 'neStart' && e.target.value) {
+      const endI = d.querySelector('#neEnd'); if (!endI.value || endI.value <= e.target.value) endI.value = addMinutes(e.target.value, 60);
+    }
+  };
+  d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.hidden = true; } if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); go(); } };
 }

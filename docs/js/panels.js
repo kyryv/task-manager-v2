@@ -1,17 +1,18 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=1.0.4';
+import { state, set } from './state.js?v=1.0.5';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=1.0.4';
-import { icon } from './icons.js?v=1.0.4';
-import { renderDay } from './day.js?v=1.0.4';
-import { renderFolders } from './folders.js?v=1.0.4';
-import { renderGoals } from './goals.js?v=1.0.4';
-import { toggleDone } from './actions.js?v=1.0.4';
-import { openEditor } from './editor.js?v=1.0.4';
-import { wasDragging } from './dnd.js?v=1.0.4';
-import { openEventEditor } from './eventeditor.js?v=1.0.4';
+} from './model.js?v=1.0.5';
+import { icon } from './icons.js?v=1.0.5';
+import { renderDay } from './day.js?v=1.0.5';
+import { renderFolders } from './folders.js?v=1.0.5';
+import { renderGoals } from './goals.js?v=1.0.5';
+import { toggleDone } from './actions.js?v=1.0.5';
+import { openEditor } from './editor.js?v=1.0.5';
+import { wasDragging } from './dnd.js?v=1.0.5';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.5';
+import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.5';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,7 +79,8 @@ function renderCalendar(s) {
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
   }).join('');
   el.innerHTML = `<div class="phead">
-      <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}
+      <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}<span class="grow"></span>
+      <button type="button" class="btn" data-act="new-event" title="Add an event on ${formatHeading(s.selected)}">${icon('plus', 16)}Event</button>
     </div>
     <div class="cal">
       <div class="wk" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
@@ -91,6 +93,13 @@ export function renderPanels(s) { renderDay(s, visibleTasks(s), visibleEvents(s)
 export function initPanels() {
   document.getElementById('grid').addEventListener('click', (e) => {
     if (wasDragging()) return;
+    // a click on an empty time in the schedule starts a new event there (half-hour steps)
+    const tlg = e.target.closest('.tl-grid');
+    if (tlg && !e.target.closest('.blk, [data-open], [data-open-event], button, .now')) {
+      const m = FIRST_HOUR * 60 + Math.floor(((e.clientY - tlg.getBoundingClientRect().top) / HOUR_PX) * 2) * 30;
+      newEvent({ date: tlg.dataset.day, start: fromMin(Math.max(FIRST_HOUR * 60, Math.min(22 * 60 + 30, m))) });
+      return;
+    }
     const tg = e.target.closest('[data-toggle]');
     if (tg) { toggleDone(tg.dataset.toggle); return; }
     if (e.target.closest('[data-showdone]')) { set({ showDone: !state.showDone }); return; }
@@ -101,7 +110,8 @@ export function initPanels() {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const act = b.dataset.act;
-    if (act === 'day-today' || act === 'cal-today') selectDay(state.today);
+    if (act === 'new-event') newEvent({ date: state.selected });
+    else if (act === 'day-today' || act === 'cal-today') selectDay(state.today);
     else if (act === 'day-prev') selectDay(addDays(state.selected, -1));
     else if (act === 'day-next') selectDay(addDays(state.selected, 1));
     else if (act === 'cal-prev' || act === 'cal-next') {
