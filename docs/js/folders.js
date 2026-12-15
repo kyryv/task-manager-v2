@@ -1,19 +1,19 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=1.0.9';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.9';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.9';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.9';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.9';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.9';
-import { hasReminder } from './reminders.js?v=1.0.9';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.9';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.9';
-import { showToast } from './toast.js?v=1.0.9';
-import { startTour, account } from './help.js?v=1.0.9';
-import { ask } from './ui.js?v=1.0.9';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.9';
+import { state, set, loadPrefs } from './state.js?v=1.0.10';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.10';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.10';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.10';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.10';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.10';
+import { hasReminder } from './reminders.js?v=1.0.10';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.10';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.10';
+import { showToast } from './toast.js?v=1.0.10';
+import { startTour, account } from './help.js?v=1.0.10';
+import { ask } from './ui.js?v=1.0.10';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.10';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -102,7 +102,7 @@ function taskRow(t, depth = 0, { when } = {}) {
   if (t.status === 'active' && hasReminder('task', t)) info += `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`;
   const open = (quest ? `data-editquest="${esc(t.id)}"` : `data-open="${esc(t.id)}"`)
     + (quest && t.kind !== 'count' && t.status === 'active' ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '');
-  const stepDrop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"` : '';
+  const stepDrop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"` : !quest && t.status === 'active' ? ` data-drop="toprow" data-row-id="${esc(t.id)}"` : '';
   return `<li${stepDrop} class="trow${t.status === 'done' ? ' done' : ''}${quest || depth === 0 && progressOf(t, state.tasks).all ? '' : ''}${depth ? ' step' : ''}${quest ? ' strong' : ''}" data-drag-id="${esc(t.id)}" ${open} style="--depth:${depth}" tabindex="0" data-kbclick>
     <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>
     <span class="title">${esc(t.title)}</span><span class="wc ${wcls}">${whenText}</span><span class="wi ${icls}">${info}</span></li>`;
@@ -126,8 +126,12 @@ function folderWindow(id) {
   const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && (!t.parent || !state.tasks.some((x) => x.id === t.parent && x.status !== 'deleted'));
   const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
+  // Order (user rule): quests → tasks with a date / time, earliest first → tasks without a date in their own order;
+  // done ones last. Within the same date the user's drag order decides.
+  const when = (t) => (t.due || t.date ? (t.due || t.date) + ' ' + ((state.times[t.id] && state.times[t.id].start) || '99:99') : '');
   const main = all.filter((t) => showDone || t.status !== 'done')
-    .sort((a, b) => (a.status === 'done') - (b.status === 'done') || isQuest(b, gm()) - isQuest(a, gm()) || a.order - b.order);
+    .sort((a, b) => (a.status === 'done') - (b.status === 'done') || isQuest(b, gm()) - isQuest(a, gm())
+      || (!when(a)) - (!when(b)) || when(a).localeCompare(when(b)) || a.order - b.order);
   const done = all.filter((t) => t.status === 'done').length;
   const subs = f ? childrenOf(f.id) : [];
   const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && (!g.quest || state.tasks.some((t) => t.id === g.quest && t.status === 'active')));

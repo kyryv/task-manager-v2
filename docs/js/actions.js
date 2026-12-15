@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=1.0.9';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.9';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.9';
-import { showToast } from './toast.js?v=1.0.9';
-import { celebrate } from './ui.js?v=1.0.9';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.9';
+import { state } from './state.js?v=1.0.10';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.10';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.10';
+import { showToast } from './toast.js?v=1.0.10';
+import { celebrate } from './ui.js?v=1.0.10';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.10';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -392,4 +392,26 @@ export function resizeEvent(id, start, end) {
   const e = findEvent(id); if (!e) return;
   if (e.start === start && e.end === end) return;
   return change(() => ({ events: [{ ...e, start, end, updated: Date.now() }] }), `“${short(e.title)}” · ${start}–${end}`);
+}
+
+// Reorder top-level tasks in a folder (drag above / below). Tasks with a date stay in date order, so the drag order
+// only decides among tasks with the same date and time (or among tasks without one). From another folder or list,
+// the task moves into this folder there. With Undo.
+export const whenKey = (t) => (t.due || t.date ? (t.due || t.date) + ' ' + ((state.times[t.id] && state.times[t.id].start) || '') : '');
+export function placeTask(id, targetId, below) {
+  const t = find(id), r = find(targetId); if (!t || !r || t.id === r.id || r.parent) return;
+  if (whenKey(t) !== whenKey(r)) {
+    if (t.cat !== r.cat || t.parent) return moveToFolder(id, r.cat);
+    showToast('Tasks with a date are listed by date. Drop it on a calendar day to change the date.');
+    return;
+  }
+  const now = Date.now();
+  const group = state.tasks.filter((x) => x.status === 'active' && !x.parent && x.cat === r.cat && x.id !== id && whenKey(x) === whenKey(r)).sort((x, y) => x.order - y.order);
+  const at = group.findIndex((x) => x.id === r.id) + (below ? 1 : 0);
+  const moved = { ...t, cat: r.cat, parent: '', updated: now };
+  group.splice(at, 0, moved);
+  const base = Math.min(...group.map((x) => x.order).filter(Number.isFinite));
+  const out = group.map((x, i) => (x.order === base + i && x.id !== id ? null : { ...x, order: base + i, updated: now })).filter(Boolean);
+  if (t.cat !== r.cat) { const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: r.cat, updated: now }); walk(k.id); }); walk(id); }
+  return change(() => ({ tasks: out }), `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”`);
 }
