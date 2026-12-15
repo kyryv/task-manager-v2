@@ -202,7 +202,7 @@ button.chip:hover { background: var(--card); }
 
 /* ---------- Day: list + schedule ---------- */
 .daybody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(170px, 1fr); gap: 14px; }
-.daylist { min-height: 0; overflow: auto; padding-right: 4px; display: grid; align-content: start; gap: 10px; }
+.daylist { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 4px; display: grid; align-content: start; gap: 10px; }
 .sec h3 { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; margin: 0 0 6px; }
 .sec h3 .chip { margin-left: 4px; letter-spacing: 0; font-weight: 600; color: var(--muted); }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -300,7 +300,7 @@ a.btn { text-decoration: none; }
 .whead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .whead h3 { font-size: var(--fs-lg); font-weight: 600; }
 .wsum { font-size: var(--fs-sm); color: var(--muted); }
-.wrows { overflow: auto; }
+.wrows { overflow-y: auto; overflow-x: hidden; }
 .wrow { background: var(--panel); }
 .wrow .wc { flex: none; min-width: 64px; font-size: var(--fs-sm); color: var(--text); }
 .wrow .wi { min-width: 90px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
@@ -386,11 +386,11 @@ a.btn { text-decoration: none; }
 .wdots .dots { display: inline-flex; gap: 4px; margin-left: auto; }
 .dot { display: grid; justify-items: center; gap: 1px; width: 18px; }
 .dot b { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.dot.now b { color: var(--accent-text); }
+.dot.isnow b { color: var(--text); font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
 .dot.met { color: var(--ok); } .dot.missed { color: var(--overdue); } .dot.partial { color: var(--soon); }
 .dot .ring { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); margin: 1px; }
 .dot.coming .ring { border-style: dotted; }
-.dot.now .ring { border-color: var(--accent-text); }
+.dot.isnow .ring { border-color: var(--accent-text); }
 .dot .dash { width: 8px; height: 1.5px; background: var(--line); margin: 6px 0; }
 .hrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .hstats { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--muted); }
@@ -400,7 +400,7 @@ a.btn { text-decoration: none; }
 .hchart text { font-family: var(--font); fill: var(--muted); }
 .hchart .dl { font-size: 11px; text-anchor: middle; }
 .hchart .dl.off { opacity: .55; }
-.hchart .dl.now { fill: var(--accent-text); font-weight: 700; }
+.hchart .dl.isnow { fill: var(--accent-text); font-weight: 700; }
 .hchart .wk { font-size: 11px; }
 .hchart .yl { font-size: 11px; text-anchor: end; }
 .hchart .axis { stroke: var(--line); stroke-width: 1; }

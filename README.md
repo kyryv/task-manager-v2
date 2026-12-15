@@ -6,7 +6,7 @@ dark theme. It runs on the **same Firebase project and data as v1**
 
 - **Web address:** https://kyryv.github.io/task-manager-v2/
 - **Design and plan:** Figma file “Task Manager”, page **v2 · Plan & UX** (mockups A–L, boards 01–11)
-- **Status:** Phase 6: Reminders on tasks, deadlines, quests, events and habits — bell with Unread · Upcoming · Read (synced), snooze, alerts while open (and system notifications if allowed), missed ones on return, default deadline reminder. Goals (Phase 5), Folders, Events, Day/Calendar before. **v2 writes** (same data as v1).
+- **Status:** **version 1.0** — all 7 phases done: Day and Calendar, events, folders, goals (quests and habits), reminders, install and offline. **v2 writes** (same data as v1).
 - **Try it without signing in:** https://kyryv.github.io/task-manager-v2/?demo (example data from the plan, nothing saved)
 
 ## How it fits with v1
@@ -22,11 +22,30 @@ dark theme. It runs on the **same Firebase project and data as v1**
 
 Before v2 changes anything on an account for the first time, it offers to download a backup in v1’s export format (v1 can import it). Help → Export (.json) makes one any time.
 
+## Install and offline
+
+- **Install:** in Chrome or Edge, the install icon in the address bar (or menu → “Install app”); on a phone, “Add to Home screen”. It opens in its own window with its own icon.
+- **Offline:** after one visit the app opens without a connection. Your data comes from Firestore’s offline copy; changes made offline are saved on the device and sent when you are back online (the Folders panel shows “Offline — saved on this device”).
+- **Updates:** a new version takes over on the next reload; an open window says “A new version of v2 is ready · Reload”.
+- **v1 and v2 on one site:** both live on kyryv.github.io and share its cache storage. When v1 updates, its service worker deletes every cache that is not its own — including v2’s. v2 refills its cache on the next online visit, so this only matters if v1 updates and you then open v2 offline before opening it online once.
+
+## Checking v2 next to v1
+
+Automated: `tests/v1compat.test.mjs` (tasks keep exactly v1’s 18 fields and values, folders keep v1’s fields, repeating tasks complete the v1 way, backups use v1’s format). By hand, signed in to both in two tabs:
+
+1. Add a task in v2 → it appears in v1 within seconds (and the other way round).
+2. Complete a repeating task in v2 → v1 shows the done copy and the next date.
+3. Change a deadline in v1 → v2’s reminder for it moves (Upcoming in the bell).
+4. Create a count quest in v2 → v1 shows it as a count goal with + / −; +1 in v1 shows in v2.
+5. Create a sub-folder in v2, then edit that folder’s name in v1 → the sub-folder and icon survive.
+6. Export in v2, import into v1 (or the other way) → nothing is duplicated.
+
 ## Files
 
 ```
 docs/
   index.html          sign-in screen + app shell
+  sw.js               offline cache (service worker), manifest.webmanifest, icon.svg, icons/ (app icons; tools/icons.mjs draws them)
   firebase-config.js  public Firebase web config (same as v1)
   css/tokens.css      colours, type, the optional TASK-OS theme
   css/app.css
@@ -75,4 +94,4 @@ Without it, test on the GitHub Pages address.
 4. Folders: sub-folders, folder icons, windows, Settings / Done / Trash ✓
 5. Goals: quests and habits (amount + unit, charts) ✓
 6. Reminders: unread / upcoming / read ✓
-7. Polish ← **next**: TASK-OS theme, accessibility check, offline / install, test side by side with v1
+7. Polish ✓: install + offline, accessibility pass (names, contrast ≥ 4.5:1, keyboard), TASK-OS theme check, v1 compatibility tests (hand check: above)

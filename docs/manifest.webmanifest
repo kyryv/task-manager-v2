@@ -1,0 +1,20 @@
+{
+  "name": "Task Manager v.2",
+  "short_name": "Tasks v2",
+  "description": "Tasks, deadlines, events, quests and habits — same data as Task Manager v1",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0A1A20",
+  "theme_color": "#0A1A20",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Demo with example data", "url": "./?demo" }
+  ]
+}

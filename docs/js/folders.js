@@ -1,15 +1,15 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=0.8.0';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=0.8.0';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=0.8.0';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=0.8.0';
-import { icon, FOLDER_ICONS } from './icons.js?v=0.8.0';
-import { showToast } from './toast.js?v=0.8.0';
-import { startTour, account } from './help.js?v=0.8.0';
-import { ask } from './ui.js?v=0.8.0';
-import { wasDragging, setFolderDrop } from './dnd.js?v=0.8.0';
+import { state, set, loadPrefs } from './state.js?v=1.0.0';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.0';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.0';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.0';
+import { icon, FOLDER_ICONS } from './icons.js?v=1.0.0';
+import { showToast } from './toast.js?v=1.0.0';
+import { startTour, account } from './help.js?v=1.0.0';
+import { ask } from './ui.js?v=1.0.0';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.0';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -71,7 +71,7 @@ function taskRow(t, depth = 0, { when } = {}) {
   const info = [t.repeat && `${icon('repeat', 16)}${esc(repeatLabel(t.repeat))}`, p.all && `${p.done}/${p.all} steps`].filter(Boolean).join(' · ');
   const whenText = when != null ? when : day ? (t.due ? 'due ' : '') + formatDay(day, state.today) : '';
   const wcls = when != null ? '' : isOverdue(t, state.today) ? 'overdue' : t.due && isDueSoon(t, state.today) ? 'soon' : '';
-  return `<li class="row wrow${t.status === 'done' ? ' done' : ''}${depth ? ' step' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" style="--depth:${depth}">
+  return `<li class="row wrow${t.status === 'done' ? ' done' : ''}${depth ? ' step' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" style="--depth:${depth}" tabindex="0" data-kbclick>
     <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>
     <span class="title">${esc(t.title)}</span><span class="wc ${wcls}">${whenText}</span><span class="wc wi">${info}</span></li>`;
 }
@@ -91,7 +91,7 @@ function folderWindow(id) {
   const rows = [];
   main.forEach((t) => withSteps(t, 0, showDone, rows));
   const open = main.filter((t) => t.status === 'active').length;
-  const subRows = subs.map((s) => `<li class="row wrow sub" data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
+  const subRows = subs.map((s) => `<li class="row wrow sub" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
       <span class="check" style="color:${esc(s.color)}">${icon(s.icon, 16)}</span><span class="title"><b>${esc(s.name)}</b></span><span class="wc"></span><span class="wc wi">${openIn(s.id)} open</span></li>`).join('');
   return `<div class="win" data-drop="folder" data-folder-id="${f ? esc(f.id) : ''}">${head(f ? f.name : 'Inbox', f ? f.icon : 'inbox', f && f.color, f)}
     <div class="wbar"><span class="wsum">${plural(open, 'open task')}${subs.length ? ` · ${plural(subs.length, 'folder')}` : ''}</span><span class="grow"></span>

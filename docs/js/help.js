@@ -1,9 +1,9 @@
 // Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
 // instead of helper sentences inside the panels.
-import { icon } from './icons.js?v=0.8.0';
-import { loadPrefs, savePrefs } from './state.js?v=0.8.0';
-import { showTab } from './layout.js?v=0.8.0';
-import { exportBackup } from './sync.js?v=0.8.0';
+import { icon } from './icons.js?v=1.0.0';
+import { loadPrefs, savePrefs } from './state.js?v=1.0.0';
+import { showTab } from './layout.js?v=1.0.0';
+import { exportBackup } from './sync.js?v=1.0.0';
 
 const pop = document.getElementById('helpPop');
 const btn = document.getElementById('helpBtn');
@@ -32,7 +32,7 @@ function renderHelp() {
     <h3>KEYS</h3><p>Ctrl+K, / or N add or search · 1–4 panels · T today · ← → day · Ctrl+Z undo · ? help · Esc close</p>
     <h3>ACCOUNT</h3><div class="cols"><div><span class="grow">${account.email || ''}</span>
       <button type="button" class="btn" data-export>Export (.json)</button>${account.signOut ? `<button type="button" class="btn" data-signout>${icon('signout', 16)}Sign out</button>` : ''}</div></div>
-    <p class="muted" style="margin-top:14px">Task Manager v.2 · Phase 4 · same data as v1</p>`;
+    <p class="muted" style="margin-top:14px">Task Manager v.2 · version 1.0 · same data as v1 · works offline; install it from the browser menu (“Install app”)</p>`;
 }
 export const account = { email: '', signOut: null };
 export function setAccount(email, signOut) { account.email = email; account.signOut = signOut; }
@@ -55,10 +55,12 @@ document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.t
 /* ---------- first-run tour ---------- */
 const tour = document.getElementById('tour');
 const STEPS = [
-  ['#cmdBox', 'day', 'One bar for everything', 'Type to search your tasks. Adding tasks right here comes in the next phase. Open it any time with Ctrl+K.'],
+  ['#cmdBox', 'day', 'One bar for everything', 'Type to add a task, deadline or event (“Essay due fri #uni”, “Call 15:00-15:30 online”), start a quest or a habit, or search. Ctrl+K opens it from anywhere.'],
   ['#p-day', 'day', 'Your day', 'Shows the day you pick in the calendar. ‹ › move a day, Today jumps back. The counter on the right shows deadlines in the next 7 days.'],
   ['#p-calendar', 'calendar', 'Calendar', 'Click a day to open it in Day. Icons show tasks, deadlines and overdue items; past days are darker.'],
-  ['#p-folders', 'folders', 'Folders', 'Each folder has its own icon and colour. Click one to show only its tasks everywhere.'],
+  ['#p-folders', 'folders', 'Folders', 'Open a folder to see its tasks and sub-folders. Drag tasks onto a folder, onto Done or onto Trash. Settings live here too.'],
+  ['#p-goals', 'goals', 'Goals', 'Quests are achieved once (steps or a number, with a pace mark). Habits are kept up, with a chart per habit.'],
+  ['#bellBtn', 'day', 'Reminders', 'The bell lists unread, upcoming and read reminders. Set one in any editor; deadlines get one by default.'],
   ['#helpBtn', 'day', 'Help is always here', 'Every icon, colour and shortcut is explained under Help. Drag the borders between panels to resize them.'],
 ];
 let step = -1, lit = null;

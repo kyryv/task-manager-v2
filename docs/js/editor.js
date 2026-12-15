@@ -1,10 +1,10 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=0.8.0';
-import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=0.8.0';
-import { parseQuick } from './parse.js?v=0.8.0';
-import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=0.8.0';
-import { icon } from './icons.js?v=0.8.0';
-import { reminderField } from './reminders.js?v=0.8.0';
+import { state, set, subscribe } from './state.js?v=1.0.0';
+import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=1.0.0';
+import { parseQuick } from './parse.js?v=1.0.0';
+import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=1.0.0';
+import { icon } from './icons.js?v=1.0.0';
+import { reminderField } from './reminders.js?v=1.0.0';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -96,7 +96,7 @@ function renderSteps() {
   const steps = stepsOf(openId, state.tasks).sort((a, b) => a.order - b.order);
   const p = progressOf(find(openId), state.tasks);
   box.innerHTML = (p.all ? `<div class="prog"><span>${p.done} / ${p.all} done</span><span class="bar"><i style="width:${(p.done / p.all) * 100}%"></i></span></div>` : '')
-    + `<ul class="rows">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-goto="${esc(s.id)}">
+    + `<ul class="rows">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-goto="${esc(s.id)}" tabindex="0" data-kbclick>
       <button type="button" class="check ${s.status === 'done' ? 'ok' : isOverdue(s, state.today) ? 'overdue' : 'muted'}" data-stepdone="${esc(s.id)}" aria-label="${s.status === 'done' ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(s.status === 'done' ? 'done' : 'task', 16)}</button>
       <span class="title">${esc(s.title)}</span><span class="meta">${s.due ? `<span class="m">due ${formatDay(s.due, state.today)}</span>` : s.date ? `<span class="m">${formatDay(s.date, state.today)}</span>` : ''}</span></li>`).join('')}</ul>`;
 }

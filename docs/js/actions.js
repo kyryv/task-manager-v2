@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=0.8.0';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=0.8.0';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.8.0';
-import { showToast } from './toast.js?v=0.8.0';
-import { celebrate } from './ui.js?v=0.8.0';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=0.8.0';
+import { state } from './state.js?v=1.0.0';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.0';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.0';
+import { showToast } from './toast.js?v=1.0.0';
+import { celebrate } from './ui.js?v=1.0.0';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.0';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -145,7 +145,7 @@ export function remove(id) {
 // Days between two 'YYYY-MM-DD' strings, for the deadline rule in the editor.
 export const later = (a, b) => parseD(a) > parseD(b);
 
-/* ---------- events (Phase 3) ---------- */
+/* ---------- events ---------- */
 const TYPE_WORD = { online: 'online event', offline: 'event', birthday: 'birthday' };
 export function addEvent(p, ctx = {}) {
   if (!p.title.trim()) return null;
@@ -176,7 +176,7 @@ export function removeEvent(id) {
   return change(() => ({ events: [{ ...e, status: 'deleted', updated: Date.now() }] }), `Deleted “${short(e.title)}”`);
 }
 
-/* ---------- folders (Phase 4) ---------- */
+/* ---------- folders ---------- */
 const folderName = (id) => (id ? (state.folders.find((f) => f.id === id) || {}).name || 'folder' : 'Inbox');
 // Replace the folder list (and optionally tasks / events in the same step), with Undo.
 export function changeFolders(list, msg, { tasks = [], events = [] } = {}) {
@@ -244,7 +244,7 @@ export function importData(data, palette) {
   return report;
 }
 
-/* ---------- goals (Phase 5) ---------- */
+/* ---------- goals ---------- */
 const goalMap = () => new Map(state.goals.map((g) => [g.id, g]));
 const findGoal = (id) => state.goals.find((g) => g.id === id) || null;
 export const FOCUS_MAX = 3;
@@ -326,7 +326,7 @@ export function logHabit(id, amount, date = state.today) {
 export const habitAmount = (id, date = state.today) => amountOn(state.logs, id, date);
 export const thisWeek = () => weekStart(state.today);
 
-/* ---------- reminders (Phase 6) ---------- */
+/* ---------- reminders ---------- */
 const BEFORE_WORDS = { 0: 'at the time', 15: '15 minutes before', 60: '1 hour before', 180: '3 hours before', 1440: '1 day before', 2880: '2 days before', 10080: '1 week before' };
 // Set (or switch off) the reminder of an item. kind: 'task' | 'event' | 'habit'. With Undo.
 export function setReminder(kind, target, patch) {
