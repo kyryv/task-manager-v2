@@ -5,12 +5,12 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.8';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep } from './actions.js?v=1.0.8';
-import { newHabit } from './goaleditor.js?v=1.0.8';
-import { isQuest } from './goals-model.js?v=1.0.8';
-import { formatHeading } from './model.js?v=1.0.8';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.8';
+import { state } from './state.js?v=1.0.9';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent } from './actions.js?v=1.0.9';
+import { newHabit } from './goaleditor.js?v=1.0.9';
+import { isQuest } from './goals-model.js?v=1.0.9';
+import { formatHeading } from './model.js?v=1.0.9';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.9';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -178,9 +178,38 @@ function end(drop) {
   else if (d.target.kind === 'day') setDay(d.id, d.target.field, d.target.day);
 }
 
+// Resize a schedule block by its top or bottom edge: 15-minute steps, at least 15 minutes, live preview.
+let rz = null;
+function rzStart(e, handle) {
+  const blk = handle.closest('.blk'), grid = blk.closest('.tl-grid');
+  const isEvent = !!blk.dataset.dragEvent;
+  rz = { blk, grid, edge: handle.dataset.rz, isEvent, id: isEvent ? blk.dataset.dragEvent : blk.dataset.dragId, s: +blk.dataset.s, e: +blk.dataset.e, label: blk.querySelector('.bm') };
+  rz.s0 = rz.s; rz.e0 = rz.e;
+  document.body.classList.add('is-resizing');
+  e.preventDefault();
+}
+function rzMove(e) {
+  const r = rz.grid.getBoundingClientRect();
+  const m = Math.round((FIRST_HOUR * 60 + ((e.clientY - r.top) / HOUR_PX) * 60) / SNAP) * SNAP;
+  if (rz.edge === 'top') rz.s = Math.max(FIRST_HOUR * 60, Math.min(rz.e - SNAP, m));
+  else rz.e = Math.min(LAST_HOUR * 60, Math.max(rz.s + SNAP, m));
+  rz.blk.style.top = ((rz.s - FIRST_HOUR * 60) / 60) * HOUR_PX + 'px';
+  rz.blk.style.height = Math.max(14, ((rz.e - rz.s) / 60) * HOUR_PX - 2) + 'px';
+  if (rz.label) rz.label.textContent = `${fromMin(rz.s)}–${fromMin(rz.e)}`;
+}
+function rzEnd(ok) {
+  const d = rz; rz = null;
+  document.body.classList.remove('is-resizing');
+  justDragged = Date.now();
+  if (!ok || (d.s === d.s0 && d.e === d.e0)) { if (!ok) { d.blk.style.top = ''; d.blk.style.height = ''; } return; }
+  if (d.isEvent) resizeEvent(d.id, fromMin(d.s), fromMin(d.e));
+  else setTime(d.id, d.grid.dataset.day, fromMin(d.s), d.e - d.s);
+}
+
 export function initDnd() {
   let pending = null;
   document.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && !drag && !rz) { const h = e.target.closest('.rz'); if (h) { rzStart(e, h); return; } }
     if (e.button !== 0 || drag) return;
     const item = e.target.closest('[data-drag-id], [data-drag-event], [data-drag-folder]');
     const control = e.target.closest('button, input, select, textarea, a');
@@ -191,6 +220,7 @@ export function initDnd() {
     }
   });
   document.addEventListener('pointermove', (e) => {
+    if (rz) { e.preventDefault(); rzMove(e); return; }
     if (drag) { e.preventDefault(); move(e); return; }
     if (!pending) return;
     pending.ev = e;
@@ -198,9 +228,9 @@ export function initDnd() {
     if (pending.touch) { if (dist > 10) { clearTimeout(pending.timer); pending = null; } return; } // a scroll, not a drag
     if (dist > 6) { start(e, pending.item); pending = null; }
   }, { passive: false });
-  document.addEventListener('pointerup', () => { if (pending) { clearTimeout(pending.timer); pending = null; } end(true); });
+  document.addEventListener('pointerup', () => { if (rz) { rzEnd(true); return; } if (pending) { clearTimeout(pending.timer); pending = null; } end(true); });
   document.addEventListener('pointercancel', () => { pending = null; end(false); });
-  document.addEventListener('keydown', (e) => { if (drag && e.key === 'Escape') { e.stopPropagation(); end(false); } }, true);
+  document.addEventListener('keydown', (e) => { if (rz && e.key === 'Escape') { e.stopPropagation(); rzEnd(false); return; } if (drag && e.key === 'Escape') { e.stopPropagation(); end(false); } }, true);
   document.addEventListener('keydown', (e) => { if (drag && e.key === 'Shift') { drag.shift = true; } });
   // Touch: stop the page from scrolling while a drag is running.
   document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });

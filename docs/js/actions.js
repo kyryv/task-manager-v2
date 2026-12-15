@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=1.0.8';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.8';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.8';
-import { showToast } from './toast.js?v=1.0.8';
-import { celebrate } from './ui.js?v=1.0.8';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.8';
+import { state } from './state.js?v=1.0.9';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.9';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.9';
+import { showToast } from './toast.js?v=1.0.9';
+import { celebrate } from './ui.js?v=1.0.9';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.9';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -118,7 +118,7 @@ export function setTime(id, day, start, minutes) {
   if (t.due !== day) next.date = day;
   const old = state.times[id];
   const keep = minutes || (old && old.minutes) || 60;
-  return change(() => ({ tasks: [next], times: { [id]: { start, minutes: keep } } }), `${short(t.title)} · ${formatDay(day, state.today)} ${start}`);
+  return change(() => ({ tasks: [next], times: { [id]: { start, minutes: keep } } }), `${short(t.title)} · ${formatDay(day, state.today)} ${start}–${addMinutes(start, keep)}`);
 }
 export function clearTime(id) {
   const t = find(id); if (!t || !state.times[id]) return;
@@ -385,4 +385,11 @@ export function placeStep(id, targetId, below) {
   const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { if (k.cat !== parent.cat) out.push({ ...k, cat: parent.cat, updated: now }); walk(k.id); });
   if (t.cat !== parent.cat) walk(id);
   return change(() => ({ tasks: out }), t.parent === parent.id ? `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”` : `Added “${short(t.title)}” as a step of “${short(parent.title)}”`);
+}
+
+// Resize an event in the schedule (start and end in 15-minute steps). A repeating event changes its whole series.
+export function resizeEvent(id, start, end) {
+  const e = findEvent(id); if (!e) return;
+  if (e.start === start && e.end === end) return;
+  return change(() => ({ events: [{ ...e, start, end, updated: Date.now() }] }), `“${short(e.title)}” · ${start}–${end}`);
 }

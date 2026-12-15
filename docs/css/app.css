@@ -601,3 +601,12 @@ svg[data-i="birthday"] { color: var(--bday); }
 /* folder icon in front of quest / habit names (1.0.8) */
 .trow .title .fic, .hrow2 .title .fic { display: inline-flex; vertical-align: -3px; margin-right: 6px; }
 .trow .title .fbar, .hrow2 .title .fbar { display: inline-block; vertical-align: -4px; margin-right: 8px; }
+
+/* resize schedule blocks by their edges (1.0.9) */
+.blk .rz { position: absolute; left: 0; right: 0; height: 7px; cursor: ns-resize; z-index: 2; touch-action: none; }
+.blk .rz.top { top: -2px; }
+.blk .rz.bot { bottom: -2px; }
+.blk:hover .rz::after { content: ''; position: absolute; left: 50%; width: 22px; margin-left: -11px; height: 3px; border-radius: 2px; background: var(--muted); }
+.blk .rz.top::after { top: 2px; }
+.blk .rz.bot::after { bottom: 2px; }
+body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none !important; }
