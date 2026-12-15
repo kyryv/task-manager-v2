@@ -1,11 +1,11 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.6';
-import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.6';
-import { formatHeading, repeatLabel, parseSpec } from './model.js?v=1.0.6';
-import { icon } from './icons.js?v=1.0.6';
-import { reminderField } from './reminders.js?v=1.0.6';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.6';
+import { state, subscribe } from './state.js?v=1.0.7';
+import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.7';
+import { formatHeading, repeatLabel, parseSpec } from './model.js?v=1.0.7';
+import { icon } from './icons.js?v=1.0.7';
+import { reminderField } from './reminders.js?v=1.0.7';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.7';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -129,7 +129,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     d.className = 'modal'; d.id = 'eventDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'neTitle');
     document.getElementById('app').appendChild(d);
   }
-  const st = { type, allDay: !start };
+  const st = { type, allDay: !start, remind: type === 'birthday' ? '1440' : '' };
   if (start && !end) end = addMinutes(start, 60);
   const draw = () => {
     const bday = st.type === 'birthday';
@@ -145,6 +145,8 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       ${st.type === 'online' ? '<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off"></label>' : '<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off"></label>'}
       <div class="frow2"><label class="fld"><span>Repeat</span><select id="neRepeat">${REPEATS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
         <label class="fld"><span>Folder</span><select id="neFolder">${folderOptions(state.folderFilter)}</select></label></div>`}
+      <label class="fld"><span>Reminder</span><select id="neRemind">${[['', 'None'], ['0', bday ? 'On the day, 09:00' : 'At the start'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', bday ? '1 day before, 09:00' : '1 day before'], ['10080', '1 week before']]
+        .map(([v, l]) => `<option value="${v}"${v === st.remind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
   };
@@ -164,13 +166,13 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     let e0 = s0 ? v('neEnd') : '';
     if (s0 && (!e0 || e0 <= s0)) e0 = addMinutes(s0, 60);
     addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: s0 ? { start: s0, end: e0 } : null,
-      place: v('nePlace').trim(), repeat: v('neRepeat'), cat: v('neFolder') }, {});
+      place: v('nePlace').trim(), repeat: v('neRepeat'), cat: v('neFolder'), remind: v('neRemind') }, {});
     d.hidden = true;
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
     if (e.target === d || (b && b.hasAttribute('data-x'))) { d.hidden = true; return; }
-    if (b && b.dataset.netype && b.dataset.netype !== st.type) { keep(); st.type = b.dataset.netype; draw(); d.querySelector('[data-netype="' + st.type + '"]').focus(); }
+    if (b && b.dataset.netype && b.dataset.netype !== st.type) { keep(); st.remind = d.querySelector('#neRemind')?.value ?? st.remind; if (b.dataset.netype === 'birthday' && !st.remind) st.remind = '1440'; st.type = b.dataset.netype; draw(); d.querySelector('[data-netype="' + st.type + '"]').focus(); }
     else if (b && b.hasAttribute('data-ok')) go();
   };
   d.onchange = (e) => {

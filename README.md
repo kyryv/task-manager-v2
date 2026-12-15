@@ -1,6 +1,6 @@
 # Task Manager v.2
 
-A one-screen dashboard for tasks, deadlines, events, quests and habits: **Day · Folders · Calendar · Goals**,
+A one-screen dashboard for tasks, deadlines, events, quests and habits: **Day · Calendar · Folders** (with Quests and Habits),
 dark theme. It runs on the **same Firebase project and data as v1**
 ([kyryv/task-manager](https://github.com/kyryv/task-manager)), so both versions can be used side by side.
 

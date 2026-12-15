@@ -51,3 +51,72 @@ export function celebrate(size = 1) {
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 1600);
 }
+
+// The editor side sheet can be moved: drag its header (double-click it to put it back). Remembered per device.
+// Phones keep it full screen.
+export function initSheetMove(loadPrefs, savePrefs) {
+  const sheet = document.getElementById('editor');
+  let pos = loadPrefs().sheetPos || { x: 0, y: 0 };
+  const apply = () => {
+    if (innerWidth < 900) { sheet.style.transform = ''; return; }
+    const r = sheet.getBoundingClientRect();
+    const baseLeft = r.left - pos.x, w = r.width;
+    pos.x = Math.min(0, Math.max(8 - baseLeft, pos.x)); // stays on screen (it starts at the right edge)
+    pos.x = Math.max(pos.x, -(innerWidth - w - 16));
+    pos.y = Math.max(-8, Math.min(innerHeight * 0.5, pos.y));
+    sheet.style.transform = pos.x || pos.y ? `translate(${Math.round(pos.x)}px, ${Math.round(pos.y)}px)` : '';
+  };
+  let start = null;
+  const move = (e) => { if (!start) return; pos = { x: e.clientX - start.x, y: e.clientY - start.y }; apply(); };
+  const end = () => {
+    if (!start) return;
+    start = null; sheet.classList.remove('moving'); savePrefs({ sheetPos: pos });
+    document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+  };
+  sheet.addEventListener('pointerdown', (e) => {
+    const head = e.target.closest('.shead');
+    if (!head || e.button !== 0 || e.target.closest('button, a, input, select, textarea') || innerWidth < 900) return;
+    e.preventDefault();
+    start = { x: e.clientX - pos.x, y: e.clientY - pos.y };
+    sheet.classList.add('moving');
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  });
+  sheet.addEventListener('dblclick', (e) => { if (e.target.closest('.shead') && !e.target.closest('button')) { pos = { x: 0, y: 0 }; apply(); savePrefs({ sheetPos: pos }); } });
+  addEventListener('resize', apply);
+  new MutationObserver(() => { if (!sheet.hidden) apply(); }).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+}
+
+// Long titles cut off with "…": on hover they slowly scroll left so the whole text can be read, then start over.
+const MQ_SEL = '.title, .nm, .evc span, .rtxt b, .t, .whead h3, .qtop h4, .evchip .title';
+export function initMarquee() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.addEventListener('mouseover', (e) => {
+    const el = e.target.closest && e.target.closest(MQ_SEL);
+    if (!el || el.classList.contains('mq-on') || el.closest('textarea, input')) return;
+    const over = el.scrollWidth - el.clientWidth;
+    if (over < 4) return;
+    const inner = document.createElement('span');
+    inner.className = 'mq';
+    while (el.firstChild) inner.appendChild(el.firstChild);
+    el.appendChild(inner);
+    el.classList.add('mq-on');
+    inner.style.setProperty('--mq', -(over + 8) + 'px');
+    inner.style.animationDuration = Math.max(3, (over + 8) / 28 + 2.4) + 's'; // about 28 px a second, with pauses
+    const leave = (ev) => {
+      if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+      el.removeEventListener('mouseleave', leave);
+      if (!el.isConnected) return;
+      while (inner.firstChild) el.insertBefore(inner.firstChild, inner);
+      inner.remove();
+      el.classList.remove('mq-on');
+    };
+    el.addEventListener('mouseleave', leave);
+  });
+}
+// Title boxes grow with their text (no inner scrollbar).
+export function fitTextarea(t) { if (!t) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+export function initAutoGrow() {
+  document.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('textarea.edtitle')) fitTextarea(e.target); });
+  const sheet = document.getElementById('editor');
+  new MutationObserver(() => sheet.querySelectorAll('textarea.edtitle').forEach(fitTextarea)).observe(sheet, { childList: true });
+}

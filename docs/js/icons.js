@@ -72,7 +72,7 @@ export function icon(name, size = 16, label = '') {
   const body = TYPE_ICONS[name] || (FOLDER_ICONS[name] && FOLDER_ICONS[name][1]) || TYPE_ICONS.folder;
   const sw = (1.5 * 16 / size).toFixed(3);
   const a11y = label ? `role="img" aria-label="${label.replace(/"/g, '&quot;')}"` : 'aria-hidden="true"';
-  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${body}</svg>`;
+  return `<svg class="ic" data-i="${name}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${body}</svg>`;
 }
 
 // Folders desktop icon (Figma, desktop A): a folder outline at 32 px with the folder's own symbol inside.

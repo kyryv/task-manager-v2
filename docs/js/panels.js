@@ -1,18 +1,17 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=1.0.6';
+import { state, set } from './state.js?v=1.0.7';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=1.0.6';
-import { icon } from './icons.js?v=1.0.6';
-import { renderDay } from './day.js?v=1.0.6';
-import { renderFolders } from './folders.js?v=1.0.6';
-import { renderGoals } from './goals.js?v=1.0.6';
-import { toggleDone } from './actions.js?v=1.0.6';
-import { openEditor } from './editor.js?v=1.0.6';
-import { wasDragging } from './dnd.js?v=1.0.6';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.6';
-import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.6';
+} from './model.js?v=1.0.7';
+import { icon } from './icons.js?v=1.0.7';
+import { renderDay } from './day.js?v=1.0.7';
+import { renderFolders } from './folders.js?v=1.0.7';
+import { toggleDone } from './actions.js?v=1.0.7';
+import { openEditor } from './editor.js?v=1.0.7';
+import { wasDragging } from './dnd.js?v=1.0.7';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.7';
+import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.7';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -74,7 +73,7 @@ function renderCalendar(s) {
     const evs = other ? [] : eventsOn(events, d);
     if (evs.length) words.push(plural(evs.length, 'event', 'events'));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
-    const chips = evs.slice(0, 2).map((ev) => `<span class="evc" data-drag-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (evs.length > 2 ? `<span class="evmore">+${evs.length - 2} more</span>` : '');
+    const chips = evs.slice(0, 2).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (evs.length > 2 ? `<span class="evmore">+${evs.length - 2} more</span>` : '');
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
   }).join('');
@@ -88,7 +87,7 @@ function renderCalendar(s) {
     </div>`;
 }
 
-export function renderPanels(s) { renderDay(s, visibleTasks(s), visibleEvents(s)); renderCalendar(s); renderFolders(s); renderGoals(s); }
+export function renderPanels(s) { renderDay(s, visibleTasks(s), visibleEvents(s)); renderCalendar(s); renderFolders(s); }
 
 export function initPanels() {
   document.getElementById('grid').addEventListener('click', (e) => {
@@ -120,6 +119,5 @@ export function initPanels() {
       set({ month: { y: d.getFullYear(), m: d.getMonth() } });
     } else if (b.dataset.day) selectDay(b.dataset.day);
     else if (b.dataset.folder) set({ folderFilter: state.folderFilter === b.dataset.folder ? '' : b.dataset.folder });
-    else if (b.dataset.goals) set({ goalsTab: b.dataset.goals });
   });
 }

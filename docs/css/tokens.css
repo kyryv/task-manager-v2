@@ -18,7 +18,8 @@
   /* status */
   --overdue: #FF8560;     /* red text/icons (4.8:1 on card); fills use --overdue-fill */
   --overdue-fill: #D33D0D;
-  --soon: #FFD700;        /* due today/tomorrow, behind, slipping */
+  --soon: #FFD700;
+  --bday: #F59AC6;      /* birthdays: their own colour, not a status colour */        /* due today/tomorrow, behind, slipping */
   --ok: #05BD0F;          /* done, on track */
   --on-fill: #0A1A20;     /* text on yellow/green fills */
 

@@ -1,16 +1,18 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=1.0.6';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.6';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.6';
-import { showToast } from './toast.js?v=1.0.6';
-import { celebrate } from './ui.js?v=1.0.6';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.6';
+import { state } from './state.js?v=1.0.7';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.7';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.7';
+import { showToast } from './toast.js?v=1.0.7';
+import { celebrate } from './ui.js?v=1.0.7';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.7';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
 const short = (s) => (s.length > 40 ? s.slice(0, 38) + '…' : s);
 const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.now()) - 1;
+// New steps go to the end of their task's list.
+const endOrder = (parentId) => stepsOf(parentId, state.tasks).reduce((m, x) => Math.max(m, x.order), 0) + 1;
 
 // Run `make()` → { tasks: [new versions], times: {id: value|null}, added: [task ids], events, addedEvents: [ids],
 // folders: [whole new folder list] } and show `msg` with Undo.
@@ -52,7 +54,7 @@ export function addTask(p, ctx = {}) {
   const parent = ctx.parent ? find(ctx.parent) : null;
   const t = norm({
     id, title: p.title.trim().slice(0, 300), cat: parent ? parent.cat : p.cat || ctx.cat || '', date, due,
-    repeat: p.repeat || '', parent: parent ? parent.id : '', order: topOrder(), created: now, updated: now,
+    repeat: p.repeat || '', parent: parent ? parent.id : '', order: parent ? endOrder(parent.id) : topOrder(), created: now, updated: now,
   });
   const where = t.due ? 'due ' + formatDay(t.due, state.today) : t.date ? formatDay(t.date, state.today) : 'no date';
   return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: p.time } : {} }), `Added “${short(t.title)}” · ${where}`);
@@ -150,12 +152,14 @@ const TYPE_WORD = { online: 'online event', offline: 'event', birthday: 'birthda
 export function addEvent(p, ctx = {}) {
   if (!p.title.trim()) return null;
   const e = normEvent({
-    id: newId(), title: p.title.trim(), type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
+    id: p.id || newId(), title: p.title.trim(), type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
     date: p.date || p.due || ctx.date || state.today,
     start: p.time ? p.time.start : '', end: p.time ? (p.time.end || addMinutes(p.time.start, p.time.minutes)) : '',
     cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: p.desc || '',
   });
-  return change(() => ({ events: [e] }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}`);
+  const now = Date.now();
+  const reminders = p.remind != null && p.remind !== '' ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, before: +p.remind, created: now, readUntil: now, updated: now }] : [];
+  return change(() => ({ events: [e], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}`);
 }
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const minutesOf = (e) => { if (!e.start || !e.end) return 60; const [a, b] = [e.start, e.end].map((x) => x.split(':').map(Number)); return (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]); };
@@ -363,4 +367,22 @@ export function makeStep(id, parentId) {
   const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: q.cat, updated: now }); walk(k.id); });
   walk(id);
   return change(() => ({ tasks: out }), `Added “${short(t.title)}” as a step of “${short(q.title)}”`);
+}
+
+// Drag a step onto another step: put it above or below that step (and, from another list, make it a step of
+// that task — moving into its folder, v1 rule). Siblings are renumbered in their new order. With Undo.
+export function placeStep(id, targetId, below) {
+  const t = find(id), r = find(targetId); if (!t || !r || t.id === r.id || !r.parent) return;
+  const parent = find(r.parent); if (!parent) return;
+  for (let p = parent; p; p = p.parent ? find(p.parent) : null) if (p.id === t.id) return; // never inside itself
+  const now = Date.now();
+  const sibs = stepsOf(parent.id, state.tasks).filter((x) => x.id !== id).sort((x, y) => x.order - y.order);
+  const at = sibs.findIndex((x) => x.id === r.id) + (below ? 1 : 0);
+  const moved = { ...t, parent: parent.id, cat: parent.cat, updated: now };
+  sibs.splice(at, 0, moved);
+  const base = Math.min(...sibs.map((x) => x.order).filter(Number.isFinite), 1);
+  const out = sibs.map((x, i) => (x.order === base + i && x.id !== id ? null : { ...x, order: base + i, updated: now })).filter(Boolean);
+  const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { if (k.cat !== parent.cat) out.push({ ...k, cat: parent.cat, updated: now }); walk(k.id); });
+  if (t.cat !== parent.cat) walk(id);
+  return change(() => ({ tasks: out }), t.parent === parent.id ? `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”` : `Added “${short(t.title)}” as a step of “${short(parent.title)}”`);
 }

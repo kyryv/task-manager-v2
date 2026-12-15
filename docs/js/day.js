@@ -1,14 +1,14 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state } from './state.js?v=1.0.6';
+import { state } from './state.js?v=1.0.7';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn,
-} from './model.js?v=1.0.6';
-import { icon } from './icons.js?v=1.0.6';
-import { folderDisplay } from './folders.js?v=1.0.6';
-import { habitsForDay } from './goals.js?v=1.0.6';
-import { hasReminder } from './reminders.js?v=1.0.6';
+} from './model.js?v=1.0.7';
+import { icon } from './icons.js?v=1.0.7';
+import { folderDisplay } from './folders.js?v=1.0.7';
+import { habitsForDay } from './goals.js?v=1.0.7';
+import { hasReminder } from './reminders.js?v=1.0.7';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -117,7 +117,7 @@ function schedule(tasks, events) {
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
     if (m >= FIRST_HOUR * 60 && m <= LAST_HOUR * 60) now = `<div class="now" style="top:${(m - FIRST_HOUR * 60) / 60 * HOUR_PX}px" aria-hidden="true"></div>`;
   }
-  const strip = allDay.length ? `<ul class="allday">${allDay.map((ev) => `<li class="evchip" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span>${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
+  const strip = allDay.length ? `<ul class="allday">${allDay.map((ev) => `<li class="evchip ${ev.type}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span>${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
   return `<div class="sched"><h3>${icon('time', 16)}<span>SCHEDULE</span></h3>${strip}
     <div class="tl" data-tl><div class="tl-grid" data-drop="timeline" data-day="${sel}" style="height:${(LAST_HOUR - FIRST_HOUR) * HOUR_PX}px" aria-label="Schedule for ${formatHeading(sel)}">${hours.join('')}<div class="tl-items">${blocks}</div>${now}<div class="tl-drop" hidden></div></div></div></div>`;
 }
