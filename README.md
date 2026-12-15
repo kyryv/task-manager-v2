@@ -75,4 +75,4 @@ Without it, test on the GitHub Pages address.
 4. Folders: sub-folders, folder icons, windows, Settings / Done / Trash ✓
 5. Goals: quests and habits (amount + unit, charts) ✓
 6. Reminders: unread / upcoming / read ✓
-7. Polish: TASK-OS theme, accessibility check, offline / install, test side by side with v1
+7. Polish ← **next**: TASK-OS theme, accessibility check, offline / install, test side by side with v1
