@@ -1,14 +1,14 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state } from './state.js?v=1.0.2';
+import { state } from './state.js?v=1.0.3';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn,
-} from './model.js?v=1.0.2';
-import { icon } from './icons.js?v=1.0.2';
-import { folderDisplay } from './folders.js?v=1.0.2';
-import { habitsForDay } from './goals.js?v=1.0.2';
-import { hasReminder } from './reminders.js?v=1.0.2';
+} from './model.js?v=1.0.3';
+import { icon } from './icons.js?v=1.0.3';
+import { folderDisplay } from './folders.js?v=1.0.3';
+import { habitsForDay } from './goals.js?v=1.0.3';
+import { hasReminder } from './reminders.js?v=1.0.3';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -21,7 +21,7 @@ const byOrder = (a, b) => a.order - b.order || a.created - b.created;
 function statusIcon(t) {
   if (t.status === 'done') return ['done', 'ok', 'Reopen'];
   if (isOverdue(t, state.today)) return ['overdue', 'overdue', 'Complete'];
-  if (t.due) return ['deadline', isDueSoon(t, state.today) ? 'soon' : '', 'Complete'];
+  if (t.due) return ['deadline', 'soon', 'Complete']; // deadline flags are always yellow (user request)
   return ['task', 'muted', 'Complete'];
 }
 export function folderMark(t) {
@@ -78,7 +78,7 @@ function lists(tasks) {
   const due = tasks.filter((t) => isActive(t) && t.due === sel).sort(byOrder);
   const todo = tasks.filter((t) => isActive(t) && t.date === sel && t.due !== sel).sort(byOrder);
   const soon = sel <= addDays(today, 1);
-  const html = section('due', 'deadline', soon ? 'soon' : '', `DEADLINES · ${due.length}`, due, { dateLabel: formatDay(sel, today), dateCls: soon ? 'soon' : '' })
+  const html = section('due', 'deadline', 'soon', `DEADLINES · ${due.length}`, due, { dateLabel: formatDay(sel, today), dateCls: soon ? 'soon' : '' })
     + section('todo', 'task', '', `TO DO · ${todo.length}`, todo, {});
   return html || `<p class="empty">Nothing planned for ${formatHeading(sel)}.</p>`;
 }

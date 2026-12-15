@@ -1,10 +1,10 @@
 // Saving. Changes apply to the in-memory store at once and are written to Firestore 250 ms later in one batch
 // (like v1). Incoming snapshots never overwrite a change that has not been saved yet ("your own edits win").
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.2';
-import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.2';
-import { normGoal } from './goals-model.js?v=1.0.2';
-import { normReminder } from './reminders-model.js?v=1.0.2';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.3';
+import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.3';
+import { normGoal } from './goals-model.js?v=1.0.3';
+import { normReminder } from './reminders-model.js?v=1.0.3';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 const dirty = new Set();         // task ids changed locally, not yet saved
@@ -158,8 +158,8 @@ async function flush() {
     goals: gids.map((id) => state.goals.find((g) => g.id === id)).filter(Boolean), logs: lks.map((k) => [k, state.logs[k] || 0]),
     reminders: rids.map((id) => state.reminders.find((r) => r.id === id)).filter(Boolean) });
   saving = false;
-  setSync(navigator.onLine ? 'Saving…' : 'Offline — saved on this device');
-  try { await done; setSync('Saved'); }
+  setSync(navigator.onLine ? 'Saving…' : 'Offline · saved here');
+  try { await done; setSync('All saved'); }
   catch (e) {
     ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); gids.forEach((id) => dirtyGoals.add(id)); lks.forEach((k) => dirtyLogs.add(k)); rids.forEach((id) => dirtyRems.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
     setSync('Not saved yet — retrying');

@@ -25,7 +25,7 @@ Before v2 changes anything on an account for the first time, it offers to downlo
 ## Install and offline
 
 - **Install:** in Chrome or Edge, the install icon in the address bar (or menu → “Install app”); on a phone, “Add to Home screen”. It opens in its own window with its own icon.
-- **Offline:** after one visit the app opens without a connection. Your data comes from Firestore’s offline copy; changes made offline are saved on the device and sent when you are back online (the Folders panel shows “Offline — saved on this device”).
+- **Offline:** after one visit the app opens without a connection. Your data comes from Firestore’s offline copy; changes made offline are saved on the device and sent when you are back online (the Folders panel shows “Offline · saved here”; “All saved” means everything is in your account).
 - **Updates:** a new version takes over on the next reload; an open window says “A new version of v2 is ready · Reload”.
 - **v1 and v2 on one site:** both live on kyryv.github.io and share its cache storage. When v1 updates, its service worker deletes every cache that is not its own — including v2’s. v2 refills its cache on the next online visit, so this only matters if v1 updates and you then open v2 offline before opening it online once.
 

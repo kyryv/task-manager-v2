@@ -1,14 +1,14 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.2';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.2';
-import { icon } from './icons.js?v=1.0.2';
-import { selectDay } from './panels.js?v=1.0.2';
-import { showToast } from './toast.js?v=1.0.2';
-import { parseQuick } from './parse.js?v=1.0.2';
-import { addTask, addEvent } from './actions.js?v=1.0.2';
-import { presetFolder } from './folders.js?v=1.0.2';
-import { openEventEditor } from './eventeditor.js?v=1.0.2';
-import { occursOn, addDays } from './model.js?v=1.0.2';
+import { state, set } from './state.js?v=1.0.3';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.3';
+import { icon } from './icons.js?v=1.0.3';
+import { selectDay } from './panels.js?v=1.0.3';
+import { showToast } from './toast.js?v=1.0.3';
+import { parseQuick } from './parse.js?v=1.0.3';
+import { addTask, addEvent } from './actions.js?v=1.0.3';
+import { presetFolder } from './folders.js?v=1.0.3';
+import { openEventEditor } from './eventeditor.js?v=1.0.3';
+import { occursOn, addDays } from './model.js?v=1.0.3';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
@@ -22,9 +22,9 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.2';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.2';
-import { isQuest } from './goals-model.js?v=1.0.2';
+import { openEditor } from './editor.js?v=1.0.3';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.3';
+import { isQuest } from './goals-model.js?v=1.0.3';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -43,7 +43,7 @@ const folderOf = (id) => state.folders.find((f) => f.id === id);
 function taskIcon(t) {
   if (t.status === 'done') return `<span class="ok">${icon('done', 16)}</span>`;
   if (isOverdue(t, state.today)) return `<span class="overdue">${icon('overdue', 16)}</span>`;
-  if (t.due) return `<span class="${isDueSoon(t, state.today) ? 'soon' : ''}">${icon('deadline', 16)}</span>`;
+  if (t.due) return `<span class="soon">${icon('deadline', 16)}</span>`;
   return `<span class="muted">${icon('task', 16)}</span>`;
 }
 
@@ -141,9 +141,8 @@ export function close() { options = []; active = -1; input.value = ''; paint(); 
 export function focusBar() { input.focus(); input.select(); }
 
 export function renderBar(s) {
-  const f = folderOf(s.folderFilter);
   chips.innerHTML = `<button type="button" class="chip" data-nodate aria-pressed="${!noDate}" title="New tasks get this day. Click for no date.">${noDate ? 'no date' : 'for ' + formatHeading(s.selected)}</button>` +
-    (f ? `<button type="button" class="chip" data-clear title="Show all folders">in ${esc(f.name)} ${icon('close', 12)}</button>` : '<span class="chip">in All folders</span>');
+    '';
   const top = s.folders.filter((x) => !x.parent);
   legend.innerHTML = `<span class="lbl">Folders:</span>` + top.map((x) =>
     `<button type="button" class="chip" data-folder="${esc(x.id)}" data-drop="folder" data-folder-id="${esc(x.id)}" aria-pressed="${s.folderFilter === x.id}"><span style="color:${esc(x.color)}">${icon(x.icon, 16)}</span>${esc(x.name)}</button>`).join('');

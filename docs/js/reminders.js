@@ -1,17 +1,17 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.2';
-import { formatDay, addDays } from './model.js?v=1.0.2';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.2';
-import { isQuest } from './goals-model.js?v=1.0.2';
-import { setReminder, readReminders } from './actions.js?v=1.0.2';
-import { setSetting } from './sync.js?v=1.0.2';
-import { icon } from './icons.js?v=1.0.2';
-import { openEditor } from './editor.js?v=1.0.2';
-import { openEventEditor } from './eventeditor.js?v=1.0.2';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.2';
-import { selectDay } from './panels.js?v=1.0.2';
+import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.3';
+import { formatDay, addDays } from './model.js?v=1.0.3';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.3';
+import { isQuest } from './goals-model.js?v=1.0.3';
+import { setReminder, readReminders } from './actions.js?v=1.0.3';
+import { setSetting } from './sync.js?v=1.0.3';
+import { icon } from './icons.js?v=1.0.3';
+import { openEditor } from './editor.js?v=1.0.3';
+import { openEventEditor } from './eventeditor.js?v=1.0.3';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.3';
+import { selectDay } from './panels.js?v=1.0.3';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
@@ -99,6 +99,10 @@ export function toggleBell(force) {
   const show = force ?? p.hidden;
   p.hidden = !show;
   bellBtn().setAttribute('aria-expanded', String(show));
+  // open under the bell when it is on screen (the Folders header); otherwise at the top right
+  const r = bellBtn().getBoundingClientRect();
+  if (show && r.width) { p.style.top = Math.round(r.bottom + 8) + 'px'; p.style.right = Math.max(8, Math.round(innerWidth - r.right - 4)) + 'px'; }
+  else if (show) { p.style.top = ''; p.style.right = ''; }
   if (show) { renderBell(); (p.querySelector('[data-rtab][aria-selected="true"]') || p).focus(); }
 }
 export const bellOpen = () => !pop().hidden;
@@ -221,7 +225,10 @@ export function initReminders() {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'btn bell'; b.id = 'bellBtn';
   b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'bellPop');
-  bar.before(b);
+  // The bell lives in the Folders panel header (Figma); the panel puts it into its #bellSlot on every render.
+  const slot = document.getElementById('bellSlot');
+  if (slot) slot.replaceWith(b); else { b.hidden = false; document.body.appendChild(b); b.style.display = 'none'; }
+  void bar;
   const p = document.createElement('div');
   p.className = 'pop bellpop'; p.id = 'bellPop'; p.hidden = true; p.tabIndex = -1;
   p.setAttribute('role', 'dialog'); p.setAttribute('aria-labelledby', 'bellTitle');

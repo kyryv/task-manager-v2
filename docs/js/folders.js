@@ -1,18 +1,18 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=1.0.2';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.2';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.2';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.2';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.2';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.2';
-import { hasReminder } from './reminders.js?v=1.0.2';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.2';
-import { showToast } from './toast.js?v=1.0.2';
-import { startTour, account } from './help.js?v=1.0.2';
-import { ask } from './ui.js?v=1.0.2';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.2';
+import { state, set, loadPrefs } from './state.js?v=1.0.3';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.3';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.3';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.3';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.3';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.3';
+import { hasReminder } from './reminders.js?v=1.0.3';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.3';
+import { showToast } from './toast.js?v=1.0.3';
+import { startTour, account } from './help.js?v=1.0.3';
+import { ask } from './ui.js?v=1.0.3';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.3';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -71,7 +71,7 @@ function head(title, ic, color, { up = true, actions = '' } = {}) {
 function statusIc(t) {
   if (t.status === 'done') return ['done', 'ok'];
   if (isOverdue(t, state.today)) return ['overdue', 'overdue'];
-  if (t.due) return ['deadline', isDueSoon(t, state.today) ? 'soon' : ''];
+  if (t.due) return ['deadline', 'soon'];
   return ['task', 'muted'];
 }
 const gm = () => new Map(state.goals.map((g) => [g.id, g]));
@@ -195,16 +195,29 @@ function settingsWindow() {
     </div></div>`;
 }
 
+// What the save status means (shown on hover).
+const SYNC_HELP = {
+  'All saved': 'Everything is saved to your account. Your other devices (and v1) get each change within seconds.',
+  'Saving…': 'Sending your latest change to your account.',
+  'Offline · saved here': 'No connection. Changes are kept on this device and sent as soon as you are back online.',
+  'Offline': 'No connection. You see the copy saved on this device; changes are sent when you are back online.',
+  'Not saved yet — retrying': 'The last change has not reached your account yet. v2 keeps trying every few seconds.',
+  'Loading…': 'Getting your data.',
+  'Demo data': 'Example data. Nothing is saved.',
+};
 export function renderFolders(s) {
   const el = document.getElementById('p-folders');
   if (el.querySelector('#importFile:focus')) return; // the file picker is open
   const keep = el.querySelector('.wrows, .sets')?.scrollTop || 0;
+  const bell = document.getElementById('bellBtn');
+  if (bell && el.contains(bell)) bell.remove();
   const o = s.openFolder;
   const win = !o ? folderWindow('inbox') : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : folderWindow(o);
   const body = desktop(win);
   el.innerHTML = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
-      <span class="sync">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span></div><div class="pbody">${body}</div>`;
+      <span class="sync" title="${esc(SYNC_HELP[s.sync] || '')}">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span><span id="bellSlot"></span></div><div class="pbody">${body}</div>`;
   const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;
+  if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
 }
 
 /* ---------- folder list edits (all with Undo) ---------- */

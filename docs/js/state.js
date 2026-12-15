@@ -1,6 +1,6 @@
 // One in-memory store for the whole app (design rule: one data source for every panel).
 // Panels subscribe and re-render; nothing else holds its own copy of the data.
-import { todayStr } from './model.js?v=1.0.2';
+import { todayStr } from './model.js?v=1.0.3';
 
 const listeners = new Set();
 export const state = {
