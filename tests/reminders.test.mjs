@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { norm, normEvent } from '../docs/js/model.js';
+import { normGoal, logKey } from '../docs/js/goals-model.js';
+import { normReminder, fireTimes, status, allReminders, toMs, fromMs, taskReminder } from '../docs/js/reminders-model.js';
+
+const at = (s) => toMs(s);
+const ctx = (over = {}) => ({ tasks: [], events: [], goals: [], times: {}, logs: {}, reminders: [], ...over });
+
+test('local time round trip', () => {
+  assert.equal(fromMs(at('2026-12-15T09:30')), '2026-12-15T09:30');
+});
+
+test('task: before is worked out from the date, so it moves with it', () => {
+  const t = norm({ id: 'a', title: 'Pay', due: '2026-12-20' });
+  const r = normReminder({ kind: 'task', target: 'a', before: 1440 });
+  const c = ctx({ tasks: [t] });
+  assert.deepEqual(fireTimes(r, c, 0, Infinity).map(fromMs), ['2026-12-19T09:00']);
+  c.tasks = [{ ...t, due: '2026-12-22' }]; // date changed (in v1, say)
+  assert.deepEqual(fireTimes(r, c, 0, Infinity).map(fromMs), ['2026-12-21T09:00']);
+  c.times = { a: { start: '14:30', minutes: 60 } };
+  assert.deepEqual(fireTimes(normReminder({ kind: 'task', target: 'a', before: 15 }), c, 0, Infinity).map(fromMs), ['2026-12-22T14:15']);
+  c.tasks = [{ ...t, status: 'done' }];
+  assert.deepEqual(fireTimes(r, c, 0, Infinity), [], 'done tasks do not remind');
+});
+
+test('default deadline reminder, switched off per item', () => {
+  const t = norm({ id: 'a', title: 'Pay', due: '2026-12-20' });
+  assert.equal(taskReminder(t, new Map(), 1440).auto, true);
+  assert.equal(taskReminder(t, new Map(), null), null, 'default off');
+  const off = normReminder({ kind: 'task', target: 'a', off: true });
+  assert.equal(taskReminder(t, new Map([[off.id, off]]), 1440), null);
+  assert.equal(taskReminder(norm({ id: 'b', title: 'Plan', date: '2026-12-20' }), new Map(), 1440), null, 'plain tasks get no default');
+});
+
+test('events: every occurrence of a repeating event', () => {
+  const e = normEvent({ id: 'e', title: 'Lecture', type: 'online', date: '2026-12-01', start: '09:00', end: '10:30', repeat: '1w' });
+  const r = normReminder({ kind: 'event', target: 'e', before: 15 });
+  const got = fireTimes(r, ctx({ events: [e] }), at('2026-12-07T00:00'), at('2026-12-16T00:00')).map(fromMs);
+  assert.deepEqual(got, ['2026-12-08T08:45', '2026-12-15T08:45']);
+});
+
+test('habits: planned days at the time, unless already done', () => {
+  const h = normGoal({ id: 'h', type: 'habit', title: 'Read', target: 20, days: [1, 2, 3, 4, 5], start: '2026-12-01' });
+  const r = normReminder({ kind: 'habit', target: 'h', time: '20:00' });
+  const c = ctx({ goals: [h], logs: { [logKey('h', '2026-12-14')]: 25 } });
+  const got = fireTimes(r, c, at('2026-12-12T00:00'), at('2026-12-15T23:59')).map(fromMs);
+  assert.deepEqual(got, ['2026-12-15T20:00'], 'Sat/Sun not planned, Mon already done');
+});
+
+test('unread, read, snooze, missed window', () => {
+  const t = norm({ id: 'a', title: 'Pay', due: '2026-12-15' });
+  const now = at('2026-12-15T10:00');
+  let r = normReminder({ kind: 'task', target: 'a', before: 0, created: at('2026-12-01T00:00') });
+  const c = ctx({ tasks: [t] });
+  assert.equal(fromMs(status(r, c, now).unread), '2026-12-15T09:00');
+  r = { ...r, readUntil: now };
+  assert.equal(status(r, c, now).unread, 0);
+  r = { ...r, snoozeUntil: at('2026-12-15T11:00') };
+  assert.equal(status(r, c, now).unread, 0);
+  assert.equal(fromMs(status(r, c, now).next), '2026-12-15T11:00');
+  assert.equal(fromMs(status(r, c, at('2026-12-15T11:05')).unread), '2026-12-15T11:00', 'fires again after the snooze');
+  // made after the moment it would have fired: never fires
+  const late = normReminder({ kind: 'task', target: 'a', before: 0, created: at('2026-12-15T09:30') });
+  assert.equal(status(late, c, now).unread, 0);
+  // default reminders do not fire for moments before v2 started reminding (`since`)
+  const list = allReminders(ctx({ tasks: [norm({ id: 'b', title: 'Old', due: '2026-12-14' })] }), now, { defaultBefore: 0, since: at('2026-12-15T08:00') });
+  assert.equal(list[0].st.unread, 0);
+});
+
+test('a stored default reminder keeps its read state and follows the current default', () => {
+  const t = norm({ id: 'a', title: 'Pay', due: '2026-12-20' });
+  const stored = normReminder({ kind: 'task', target: 'a', before: 1440, auto: true, readUntil: 5 });
+  const r = taskReminder(t, new Map([[stored.id, stored]]), 0);
+  assert.equal(r.before, 0);
+  assert.equal(r.readUntil, 5);
+  assert.equal(taskReminder(t, new Map([[stored.id, stored]]), null), null);
+});

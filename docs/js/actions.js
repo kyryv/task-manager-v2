@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=0.7.0';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=0.7.0';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.7.0';
-import { showToast } from './toast.js?v=0.7.0';
-import { celebrate } from './ui.js?v=0.7.0';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=0.7.0';
+import { state } from './state.js?v=0.8.0';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=0.8.0';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=0.8.0';
+import { showToast } from './toast.js?v=0.8.0';
+import { celebrate } from './ui.js?v=0.8.0';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=0.8.0';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -18,7 +18,8 @@ async function change(make, msg, extra) {
   if (!(await beforeFirstChange())) return null;
   const res = make();
   if (!res) return null;
-  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], logs = {} } = res;
+  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], logs = {}, reminders = [] } = res;
+  const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || { ...r, off: true }).map((r) => ({ ...r }));
   const goalsBefore = goals.map((g) => state.goals.find((x) => x.id === g.id) || { ...g, state: 'deleted' }).map((g) => ({ ...g }));
   const logsBefore = Object.fromEntries(Object.keys(logs).map((k) => [k, state.logs[k] || 0]));
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean).map((t) => ({ ...t }));
@@ -26,14 +27,15 @@ async function change(make, msg, extra) {
   const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => findEvent(e.id) || { ...e, status: 'deleted' }).map((e) => ({ ...e }));
   const foldersBefore = folders ? state.folders.map((f) => ({ ...f })) : null;
   if (folders) setFolders(folders);
-  apply({ tasks, times, events, goals, logs });
+  apply({ tasks, times, events, goals, logs, reminders });
   if (msg) {
     showToast(msg, () => {
       if (added.length) purge(added);
       if (addedEvents.length) purgeEvents(addedEvents);
       if (foldersBefore) setFolders(foldersBefore);
       apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore, events: eventsBefore.map((e) => ({ ...e, updated: Date.now() })),
-        goals: goalsBefore.map((g) => ({ ...g, updated: Date.now() })), logs: logsBefore });
+        goals: goalsBefore.map((g) => ({ ...g, updated: Date.now() })), logs: logsBefore,
+        reminders: remsBefore.map((r) => ({ ...r, updated: Date.now() })) });
     }, extra);
   }
   return res;
@@ -323,3 +325,24 @@ export function logHabit(id, amount, date = state.today) {
 }
 export const habitAmount = (id, date = state.today) => amountOn(state.logs, id, date);
 export const thisWeek = () => weekStart(state.today);
+
+/* ---------- reminders (Phase 6) ---------- */
+const BEFORE_WORDS = { 0: 'at the time', 15: '15 minutes before', 60: '1 hour before', 180: '3 hours before', 1440: '1 day before', 2880: '2 days before', 10080: '1 week before' };
+// Set (or switch off) the reminder of an item. kind: 'task' | 'event' | 'habit'. With Undo.
+export function setReminder(kind, target, patch) {
+  const id = remIdOf(kind, target);
+  const old = state.reminders.find((r) => r.id === id);
+  const now = Date.now();
+  const next = { ...(old || { id, kind, target, created: now }), auto: false, ...patch, updated: now, readUntil: Math.max((old && old.readUntil) || 0, now), snoozeUntil: 0 };
+  if (!old || old.off || old.auto) next.created = now; // a new rule never fires for moments already past
+  const msg = next.off ? 'Reminder off' : next.at ? `Reminder: ${formatDay(next.at.slice(0, 10), state.today)} ${next.at.slice(11)}`
+    : next.time ? `Reminder: every planned day at ${next.time}` : `Reminder: ${BEFORE_WORDS[next.before] || next.before + ' minutes before'}`;
+  return change(() => ({ reminders: [next] }), msg);
+}
+const remIdOf = (kind, target) => `${kind[0]}_${target}`;
+// Read / snooze: quiet (no Undo message), synced to every device.
+export async function readReminders(list, { snoozeFor = 0 } = {}) {
+  if (!list.length || !(await beforeFirstChange())) return;
+  const now = Date.now();
+  apply({ reminders: list.map((r) => ({ ...r, readUntil: now, snoozeUntil: snoozeFor ? now + snoozeFor : 0, updated: now })) });
+}

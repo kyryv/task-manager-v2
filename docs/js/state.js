@@ -1,6 +1,6 @@
 // One in-memory store for the whole app (design rule: one data source for every panel).
 // Panels subscribe and re-render; nothing else holds its own copy of the data.
-import { todayStr } from './model.js?v=0.7.0';
+import { todayStr } from './model.js?v=0.8.0';
 
 const listeners = new Set();
 export const state = {
@@ -23,6 +23,8 @@ export const state = {
   goals: [],             // v2 quests' details and habits (users/{uid}/goals)
   logs: {},              // daily amounts { 'goalId_YYYY-MM-DD': amount } (users/{uid}/goallog)
   questTab: 'focus',     // Quests view: 'focus' | 'all' | 'trophies'
+  reminders: [],         // v2 reminders (users/{uid}/reminders), read state included
+  now: Date.now(),       // the clock reminders are checked against (ticks every 20 s)
 };
 
 let queued = false;

@@ -445,3 +445,29 @@ input.num { width: 72px; }
 @keyframes conf { to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
 @container (max-width: 420px) { .wdots .dots { margin-left: 0; } .frow3 { grid-template-columns: 1fr 1fr; } }
 .shead #edTitleLbl { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- Phase 6: reminders ---------- */
+.btn.bell { position: relative; }
+.btn.bell .badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.bellpop { position: fixed; top: 64px; right: 16px; width: min(460px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow: auto; display: grid; gap: 10px; align-content: start; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; z-index: 60; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+.bellpop .phead h2 { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-lg); }
+.rems { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.rem { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "ic txt when" "ic acts acts"; gap: 4px 10px; align-items: center; background: var(--card); border-radius: 10px; padding: 8px 10px; }
+.rem.unread { box-shadow: inset 3px 0 0 var(--accent-text); }
+.rem .ric { grid-area: ic; color: var(--muted); align-self: start; padding-top: 2px; }
+.rem .rtxt { grid-area: txt; display: grid; min-width: 0; }
+.rem .rwhen { grid-area: when; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.rem .rwhen.overdue { color: var(--overdue); font-weight: 600; }
+.rem .racts { grid-area: acts; display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.rtxt .title, .rtxt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rwhy { font-size: var(--fs-sm); color: var(--muted); }
+.btn.sm2 { min-height: 28px; padding: 3px 10px; font-size: var(--fs-sm); }
+.remalerts { position: fixed; right: 16px; bottom: 84px; display: grid; gap: 8px; z-index: 70; width: min(400px, calc(100vw - 24px)); }
+.ralert { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; background: var(--card); border: 1px solid var(--accent-text); border-radius: 12px; padding: 10px 12px; box-shadow: 0 12px 34px rgba(0,0,0,.45); color: var(--text); }
+.ralert > svg { color: var(--accent-text); }
+.ralert .rtxt { display: grid; min-width: 0; }
+.ralert .racts { grid-column: 1 / -1; display: flex; gap: 6px; justify-content: flex-end; }
+.ralert.rmissed { border-color: var(--overdue); }
+.ralert.rmissed > svg { color: var(--overdue); }
+.linkbtn { border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+@media (max-width: 760px) { .btn.bell .lbl { display: none; } .bellpop { top: 56px; right: 8px; } .remalerts { right: 8px; bottom: 76px; } }

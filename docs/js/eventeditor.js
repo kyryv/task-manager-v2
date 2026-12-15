@@ -1,10 +1,11 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=0.7.0';
-import { updateEvent, removeEvent, addMinutes } from './actions.js?v=0.7.0';
-import { formatHeading, repeatLabel, parseSpec } from './model.js?v=0.7.0';
-import { icon } from './icons.js?v=0.7.0';
-import { closeEditor, editorOpen } from './editor.js?v=0.7.0';
+import { state, subscribe } from './state.js?v=0.8.0';
+import { updateEvent, removeEvent, addMinutes } from './actions.js?v=0.8.0';
+import { formatHeading, repeatLabel, parseSpec } from './model.js?v=0.8.0';
+import { icon } from './icons.js?v=0.8.0';
+import { reminderField } from './reminders.js?v=0.8.0';
+import { closeEditor, editorOpen } from './editor.js?v=0.8.0';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,6 +59,7 @@ function render() {
         <input type="time" id="evStart" step="900" value="${e.start}" aria-label="Starts"><span class="muted">to</span>
         <input type="time" id="evEnd" step="900" value="${e.end}" aria-label="Ends" ${e.start ? '' : 'disabled'}>
         ${e.start ? '<button type="button" class="chip" data-allday>All day</button>' : '<span class="muted">all day</span>'}</span></label>`}
+      ${reminderField('event', e.id)}
       ${e.type === 'online' ? `<label class="fld"><span>Link</span><span class="frow"><input type="text" id="evLink" value="${esc(e.link)}" placeholder="https://…" autocomplete="off">
         ${e.link ? `<a class="btn primary" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Join</a>` : ''}</span></label>` : ''}
       ${e.type === 'offline' ? `<label class="fld"><span>Place</span><input type="text" id="evPlace" value="${esc(e.place)}" placeholder="Where?" autocomplete="off"></label>` : ''}

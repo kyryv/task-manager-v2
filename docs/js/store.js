@@ -10,8 +10,9 @@ import {
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { normGoal } from './goals-model.js?v=0.7.0';
-import { norm, normCats, normEvent } from './model.js?v=0.7.0';
+import { normGoal } from './goals-model.js?v=0.8.0';
+import { normReminder } from './reminders-model.js?v=0.8.0';
+import { norm, normCats, normEvent } from './model.js?v=0.8.0';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.
@@ -99,11 +100,12 @@ const timesCol = () => collection(db, 'users', current.uid, 'tasktimes'); // v2 
 const eventsCol = () => collection(db, 'users', current.uid, 'events');   // v2 only
 const goalsCol = () => collection(db, 'users', current.uid, 'goals');     // v2 only: quests' details, habits
 const logsCol = () => collection(db, 'users', current.uid, 'goallog');    // v2 only: daily amounts
+const remsCol = () => collection(db, 'users', current.uid, 'reminders');  // v2 only: reminders + read state
 const settingsDoc = () => doc(db, 'users', current.uid, 'meta', 'v2prefs'); // v2 only: settings that follow the account
 
 // Live sync. onTasks(list, info) gets the whole normalised list on every change; onCats(items) the folders;
 // onTimes(map) the times of day { taskId: { start, minutes } }. Returns a function that stops listening.
-export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}) {
+export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}, onReminders = () => {}) {
   // includeMetadataChanges: also report when the server confirms the cached copy
   // (otherwise an unchanged list never says "from the server" — a v1 bug fixed the same way).
   const u1 = onSnapshot(tasksCol(), { includeMetadataChanges: true }, (snap) => {
@@ -123,12 +125,13 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
     snap.docs.forEach((d) => { const v = d.data(); if (+v.amount) map[d.id] = +v.amount; });
     onLogs(map);
   }, () => onLogs({}));
-  return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
+  const u8 = onSnapshot(remsCol(), (snap) => onReminders(snap.docs.map((d) => normReminder({ ...d.data(), id: d.id }))), () => onReminders([]));
+  return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); };
 }
 
 // Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,
 // saves times of day and folders. Resolves when the server has the change (the local cache updates at once).
-export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], logs = [] }) {
+export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], logs = [], reminders = [] }) {
   const ops = [];
   tasks.forEach((t) => { const n = norm(t); ops.push((b) => b.set(doc(tasksCol(), n.id), n)); });
   removed.forEach((id) => ops.push((b) => b.delete(doc(tasksCol(), String(id)))));
@@ -136,6 +139,7 @@ export async function write({ tasks = [], removed = [], times = [], removedTimes
   removedTimes.forEach((id) => ops.push((b) => b.delete(doc(timesCol(), String(id)))));
   events.forEach((e) => { const n = normEvent(e); ops.push((b) => b.set(doc(eventsCol(), n.id), n)); });
   removedEvents.forEach((id) => ops.push((b) => b.delete(doc(eventsCol(), String(id)))));
+  reminders.forEach((r) => { const n = normReminder(r); ops.push((b) => b.set(doc(remsCol(), n.id), n)); });
   goals.forEach((g) => { const n = normGoal(g); ops.push((b) => b.set(doc(goalsCol(), n.id), n)); });
   logs.forEach(([key, amount]) => {
     const i = key.lastIndexOf('_');
@@ -162,6 +166,8 @@ export async function readAll() {
   try { events = (await getDocs(eventsCol())).docs.map((d) => d.data()); } catch {}
   let goals = [], goallog = [];
   try { goals = (await getDocs(goalsCol())).docs.map((d) => d.data()); } catch {}
+  let reminders = [];
+  try { reminders = (await getDocs(remsCol())).docs.map((d) => d.data()); } catch {}
   try { goallog = (await getDocs(logsCol())).docs.map((d) => ({ id: d.id, ...d.data() })); } catch {}
-  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog };
+  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog, reminders };
 }

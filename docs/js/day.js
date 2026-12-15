@@ -1,13 +1,14 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state } from './state.js?v=0.7.0';
+import { state } from './state.js?v=0.8.0';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn,
-} from './model.js?v=0.7.0';
-import { icon } from './icons.js?v=0.7.0';
-import { folderDisplay } from './folders.js?v=0.7.0';
-import { habitsForDay } from './goals.js?v=0.7.0';
+} from './model.js?v=0.8.0';
+import { icon } from './icons.js?v=0.8.0';
+import { folderDisplay } from './folders.js?v=0.8.0';
+import { habitsForDay } from './goals.js?v=0.8.0';
+import { hasReminder } from './reminders.js?v=0.8.0';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -36,6 +37,7 @@ function row(t, { dateLabel = '', dateCls = '' } = {}) {
   const p = progressOf(t, state.tasks);
   const meta = [
     time && `<span class="m">${icon('time', 16)}${time.start}</span>`,
+    hasReminder('task', t) && `<span class="m" title="Reminder set">${icon('reminder', 16)}</span>`,
     t.repeat && `<span class="m">${icon('repeat', 16)}${esc(repeatLabel(t.repeat))}</span>`,
     p.all && `<span class="m">${p.done}/${p.all}</span>`,
     parent && `<span class="m par" title="Step of “${esc(parent.title)}”">↳ ${esc(parent.title)}</span>`,

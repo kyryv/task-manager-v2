@@ -1,15 +1,15 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=0.7.0';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=0.7.0';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=0.7.0';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=0.7.0';
-import { icon, FOLDER_ICONS } from './icons.js?v=0.7.0';
-import { showToast } from './toast.js?v=0.7.0';
-import { startTour, account } from './help.js?v=0.7.0';
-import { ask } from './ui.js?v=0.7.0';
-import { wasDragging, setFolderDrop } from './dnd.js?v=0.7.0';
+import { state, set, loadPrefs } from './state.js?v=0.8.0';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=0.8.0';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=0.8.0';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=0.8.0';
+import { icon, FOLDER_ICONS } from './icons.js?v=0.8.0';
+import { showToast } from './toast.js?v=0.8.0';
+import { startTour, account } from './help.js?v=0.8.0';
+import { ask } from './ui.js?v=0.8.0';
+import { wasDragging, setFolderDrop } from './dnd.js?v=0.8.0';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -135,6 +135,13 @@ function settingsWindow() {
           ? `<span class="muted">${plural(old.length, 'folder')} still ${old.length === 1 ? 'uses' : 'use'} v1 colours</span><button type="button" class="btn" data-palette>Switch to the v2 colours</button>`
           : '<span class="muted">All folders use the v2 colours</span>'}</div>
         <p class="note">Theme and “Show folder as” follow your account to every device.</p></section>
+      <section><h4>Reminders</h4>
+        <div class="set"><span>Deadlines</span>${seg('deadlineReminder', p.deadlineReminder || '1440', [['off', 'No reminder'], ['0', 'Same day 09:00'], ['1440', '1 day before']])}</div>
+        <div class="set"><span>Notifications</span>${!('Notification' in window) ? '<span class="muted">not supported in this browser</span>'
+          : Notification.permission === 'granted' ? '<span class="muted">allowed on this device</span>'
+          : Notification.permission === 'denied' ? '<span class="muted">blocked — allow them in the browser’s site settings</span>'
+          : '<button type="button" class="btn" data-notify>Allow on this device</button>'}</div>
+        <p class="note">Reminders work while v2 is open in a tab; anything that fires while it is closed shows up as missed. Set one per task, event or habit in its editor.</p></section>
       <section><h4>Backup</h4>
         <div class="set"><span>Your data</span><button type="button" class="btn" data-export>Export (.json)</button><button type="button" class="btn" data-import>Import (.json)</button>
           <input type="file" id="importFile" accept=".json,application/json" hidden></div>
@@ -294,7 +301,7 @@ export function initFolders() {
   setFolderDrop((id, target) => { if (target.kind === 'nest') nestFolder(id, target.into); else if (target.kind === 'trash') deleteFolder(id); });
   const panel = document.getElementById('p-folders');
   panel.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout]');
+    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify]');
     if (!b) return;
     e.stopPropagation();
     if (wasDragging()) return;
@@ -319,6 +326,7 @@ export function initFolders() {
     else if (b.hasAttribute('data-palette')) switchPalette();
     else if (b.hasAttribute('data-export')) exportBackup();
     else if (b.hasAttribute('data-import')) panel.querySelector('#importFile').click();
+    else if (b.hasAttribute('data-notify')) Notification.requestPermission().then(() => set({}));
     else if (b.hasAttribute('data-replaytour')) startTour();
     else if (b.hasAttribute('data-signout') && account.signOut) account.signOut();
   }, true);

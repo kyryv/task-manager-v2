@@ -1,9 +1,10 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=0.7.0';
-import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=0.7.0';
-import { parseQuick } from './parse.js?v=0.7.0';
-import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=0.7.0';
-import { icon } from './icons.js?v=0.7.0';
+import { state, set, subscribe } from './state.js?v=0.8.0';
+import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=0.8.0';
+import { parseQuick } from './parse.js?v=0.8.0';
+import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=0.8.0';
+import { icon } from './icons.js?v=0.8.0';
+import { reminderField } from './reminders.js?v=0.8.0';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,6 +73,7 @@ function render() {
       ${day ? `<label class="fld"><span>Time</span><span class="frow"><input type="time" id="edTime" step="900" value="${time ? time.start : ''}">
         <select id="edDur" aria-label="Duration" ${time ? '' : 'disabled'}>${DURATIONS.map((m) => `<option value="${m}"${time && time.minutes === m ? ' selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}</select>
         ${time ? '<button type="button" class="chip" data-notime>No time</button>' : ''}</span></label>` : ''}
+      ${t.status === 'active' ? reminderField('task', t.id) : ''}
       ${warnHtml(t, parent)}
       <label class="fld"><span>Repeat</span><select id="edRepeat">${repeatOpts.map(([v, l]) => `<option value="${v}"${v === t.repeat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="fld"><span>Folder</span><select id="edFolder" ${parent ? 'disabled title="Steps live in their main task’s folder"' : ''}>${folderOptions(t.cat)}</select></label>

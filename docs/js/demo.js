@@ -1,7 +1,8 @@
 // Demo data (open the app with ?demo): the example dataset from the Figma plan (board 10),
 // placed around the real today so it always looks current. No sign-in, nothing is saved.
-import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=0.7.0';
-import { normGoal, logKey, weekday } from './goals-model.js?v=0.7.0';
+import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=0.8.0';
+import { normGoal, logKey, weekday } from './goals-model.js?v=0.8.0';
+import { normReminder, fromMs } from './reminders-model.js?v=0.8.0';
 
 export function demoData() {
   const T = todayStr();
@@ -74,5 +75,13 @@ export function demoData() {
   }
   put('h1', T, 5);
   put('h4', T, 3);
-  return { tasks, folders, events, goals, logs };
+  // Reminders: one that already went off (shows as missed), one soon, a habit in the evening.
+  const hour = new Date().getHours();
+  const reminders = [
+    { kind: 'task', target: 'd3', at: fromMs(Date.now() - 50 * 6e4), created: now - 864e5 },
+    { kind: 'event', target: 'e6', before: 60, created: now - 864e5 },
+    { kind: 'habit', target: 'h1', time: hour < 21 ? '21:00' : '23:30', created: now - 864e5 },
+    { kind: 'task', target: 'd15', before: 1440, created: now - 864e5 },
+  ].map((r) => normReminder(r));
+  return { tasks, folders, events, goals, logs, reminders };
 }
