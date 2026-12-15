@@ -5,12 +5,12 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.7';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep } from './actions.js?v=1.0.7';
-import { newHabit } from './goaleditor.js?v=1.0.7';
-import { isQuest } from './goals-model.js?v=1.0.7';
-import { formatHeading } from './model.js?v=1.0.7';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.7';
+import { state } from './state.js?v=1.0.8';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep } from './actions.js?v=1.0.8';
+import { newHabit } from './goaleditor.js?v=1.0.8';
+import { isQuest } from './goals-model.js?v=1.0.8';
+import { formatHeading } from './model.js?v=1.0.8';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.8';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;

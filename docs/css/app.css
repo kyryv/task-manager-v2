@@ -598,3 +598,6 @@ svg[data-i="birthday"] { color: var(--bday); }
 .evc.birthday { background: rgba(245, 154, 198, .2); }
 .evchip.birthday { box-shadow: inset 3px 0 0 var(--bday); }
 .blk.birthday { border-color: var(--bday); }
+/* folder icon in front of quest / habit names (1.0.8) */
+.trow .title .fic, .hrow2 .title .fic { display: inline-flex; vertical-align: -3px; margin-right: 6px; }
+.trow .title .fbar, .hrow2 .title .fbar { display: inline-block; vertical-align: -4px; margin-right: 8px; }
