@@ -1,15 +1,15 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=1.0.0';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.0';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.0';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.0';
-import { icon, FOLDER_ICONS } from './icons.js?v=1.0.0';
-import { showToast } from './toast.js?v=1.0.0';
-import { startTour, account } from './help.js?v=1.0.0';
-import { ask } from './ui.js?v=1.0.0';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.0';
+import { state, set, loadPrefs } from './state.js?v=1.0.1';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.1';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.1';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.1';
+import { icon, FOLDER_ICONS } from './icons.js?v=1.0.1';
+import { showToast } from './toast.js?v=1.0.1';
+import { startTour, account } from './help.js?v=1.0.1';
+import { ask } from './ui.js?v=1.0.1';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.1';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -32,19 +32,28 @@ export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 
 /* ---------- desktop ---------- */
 function tile(f) {
-  return `<button type="button" class="dicon" data-openfolder="${esc(f.id)}" data-drag-folder="${esc(f.id)}" data-drop="folder" data-folder-id="${esc(f.id)}">
-    <span style="color:${esc(f.color)}">${icon(f.icon, 32)}</span><span>${esc(f.name)}</span><span class="cnt">${openIn(f.id)} open</span></button>`;
+  const on = state.openFolder === f.id || (state.openFolder && isInside(state.openFolder, f.id));
+  return `<button type="button" class="dicon" data-openfolder="${esc(f.id)}" data-drag-folder="${esc(f.id)}" data-drop="folder" data-folder-id="${esc(f.id)}" aria-pressed="${!!on}">
+    <span style="color:${esc(f.color)}">${icon(f.icon, 32)}</span><span class="nm">${esc(f.name)}</span><span class="cnt">${openIn(f.id)} open</span></button>`;
 }
-function desktop() {
+// The Folders "PC screen" (Figma, desktop A): folders down the left (Inbox, the folders, New folder), Settings / Done /
+// Trash down the right, centred on the folder column, and the open window in between.
+const PITCH = 72; // height of one desktop icon + gap
+function desktop(win) {
   const inbox = state.tasks.filter((t) => isActive(t) && !t.parent && !folderById(t.cat)).length;
-  return `<div class="desk" data-drop="root"><div class="dfold">${childrenOf('').map(tile).join('')}
-    <button type="button" class="dicon" data-openfolder="inbox" data-drop="folder" data-folder-id=""><span>${icon('inbox', 32)}</span><span>Inbox</span><span class="cnt">${inbox} open</span></button>
-    <button type="button" class="dicon" data-newfolder=""><span>${icon('plus', 32)}</span><span>New folder</span></button></div>
-    <div class="dsys">
-      <button type="button" class="dicon" data-openfolder="settings"><span>${icon('gear', 32)}</span><span>Settings</span></button>
-      <button type="button" class="dicon" data-openfolder="done" data-drop="done"><span>${icon('checkbox', 32)}</span><span>Done</span></button>
-      <button type="button" class="dicon" data-openfolder="trash" data-drop="trash"><span>${icon('trash', 32)}</span><span>Trash</span><span class="cnt">${trashCount() || ''}</span></button>
-    </div></div>`;
+  const sysBtn = (id, ic, label, extra = '', cnt = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} aria-pressed="${state.openFolder === id}"><span>${icon(ic, 32)}</span><span class="nm">${label}</span>${cnt}</button>`;
+  const left = [
+    `<button type="button" class="dicon" data-openfolder="inbox" data-drop="folder" data-folder-id="" aria-pressed="${state.openFolder === 'inbox'}"><span>${icon('inbox', 32)}</span><span class="nm">Inbox</span><span class="cnt">${inbox} open</span></button>`,
+    ...childrenOf('').map(tile),
+    `<button type="button" class="dicon" data-newfolder=""><span>${icon('plus', 32)}</span><span class="nm">New folder</span></button>`,
+  ];
+  const shift = Math.max(0, ((left.length - 3) * PITCH) / 2);
+  const t = trashCount();
+  return `<div class="desk${win ? ' has-win' : ''}" data-drop="root">
+    <div class="dcol dleft" aria-label="Folders">${left.join('')}</div>
+    <div class="dmid">${win || ''}</div>
+    <div class="dcol dsys" style="--shift:${shift}px" aria-label="System">${sysBtn('settings', 'gear', 'Settings')}${sysBtn('done', 'checkbox', 'Done', 'data-drop="done"')}${sysBtn('trash', 'trash', 'Trash', 'data-drop="trash"', t ? `<span class="cnt">${t}</span>` : '')}</div>
+  </div>`;
 }
 const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').length + state.events.filter((e) => e.status === 'deleted').length;
 
@@ -81,7 +90,7 @@ function withSteps(t, depth, showDone, out) {
 }
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
-  if (id !== 'inbox' && !f) return desktop();
+  if (id !== 'inbox' && !f) return '';
   const showDone = state.showFolderDone;
   const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && (!t.parent || !state.tasks.some((x) => x.id === t.parent && x.status !== 'deleted'));
   const main = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted' && (showDone || t.status !== 'done'))
@@ -159,7 +168,8 @@ export function renderFolders(s) {
   if (el.querySelector('#importFile:focus')) return; // the file picker is open
   const keep = el.querySelector('.wrows, .sets')?.scrollTop || 0;
   const o = s.openFolder;
-  const body = !o ? desktop() : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : folderWindow(o);
+  const win = !o ? '' : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : folderWindow(o);
+  const body = desktop(win);
   el.innerHTML = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
       <span class="sync">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span></div><div class="pbody">${body}</div>`;
   const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;

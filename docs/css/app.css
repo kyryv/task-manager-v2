@@ -261,7 +261,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .fld { display: grid; gap: 6px; }
 .fld > span:first-child { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
 .frow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.fld input[type="date"], .fld input[type="time"], .fld input[type="text"], .fld select, .fld textarea {
+.fld input[type="date"], .fld input[type="time"], .fld input[type="text"], .fld input[type="number"], .fld input[type="datetime-local"], .fld select, .fld textarea, .frow input[type="text"], .frow input[type="number"], .pastlog input {
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: var(--fs-md) var(--font); padding: 8px 10px; color-scheme: dark; }
 .fld textarea { resize: vertical; width: 100%; }
 .fld input[type="text"] { width: 100%; }
@@ -331,14 +331,32 @@ a.btn { text-decoration: none; }
 .wrow { padding-left: calc(4px + var(--depth, 0) * 22px); }
 .wrow.sub { cursor: pointer; }
 .wrow .chip { flex: none; }
-.desk { display: flex; align-items: center; gap: 12px; }
-.dfold { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, 84px); gap: 6px; align-content: start; }
-.dsys { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding-left: 12px; border-left: 1px solid var(--line); }
+.desk { display: grid; grid-template-columns: 92px minmax(0, 1fr) 92px; grid-template-rows: minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.dcol { display: grid; grid-auto-rows: 70px; gap: 2px; align-content: start; min-height: 0; overflow-y: auto; }
+.dcol .dicon { height: 70px; align-content: center; gap: 1px; padding: 3px 2px; }
+.dcol .dicon .nm { line-height: 16px; } .dcol .dicon .cnt { line-height: 14px; }
+.dicon .nm { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsys { margin-top: var(--shift, 0); }
+.dmid { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dmid .win { flex: 1; min-height: 0; }
+.dmid .win .wrows, .dmid .win .sets { flex: 1; min-height: 0; overflow-y: auto; }
+#p-folders .pbody { display: flex; flex-direction: column; overflow: hidden; }
+#p-folders .desk { flex: 1; min-height: 0; }
+@container (max-width: 520px) {
+  .desk { grid-template-columns: 1fr; grid-template-rows: none; }
+  #p-folders .pbody { overflow-y: auto; }
+  .desk:not(.has-win) .dcol { overflow: visible; }
+  .desk:not(.has-win) { grid-template-columns: 1fr; }
+  .desk:not(.has-win) .dcol { grid-template-columns: repeat(auto-fill, 86px); grid-auto-rows: 70px; }
+  .desk:not(.has-win) .dsys { margin-top: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+  .desk:not(.has-win) .dmid { display: none; }
+  .desk.has-win .dcol { display: none; }
+}
 .sets section { display: grid; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .sets section:last-child { border-bottom: 0; }
 .sets h4 { font-size: var(--fs-xs); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .sets .note { font-size: var(--fs-sm); color: var(--muted); }
-.frow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+.fdrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
 .frow select { background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 8px 10px; font: var(--fs-md) var(--font); width: 100%; }
 .posctl { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .posctl #fdPos { min-width: 52px; text-align: center; }
@@ -427,7 +445,7 @@ a.btn { text-decoration: none; }
 .frow3 { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; align-items: end; }
 .frow3 input, .frow2 input, .frow2 select { width: 100%; }
 input.num { width: 72px; }
-.days { display: flex; gap: 4px; flex-wrap: wrap; }
+.hdays { display: flex; gap: 4px; flex-wrap: wrap; }
 .stick { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 10px; }
 .stick summary { cursor: pointer; font-weight: 600; }
 .stick[open] { gap: 10px; }
