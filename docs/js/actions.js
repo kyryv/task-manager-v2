@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=1.0.10';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.10';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.10';
-import { showToast } from './toast.js?v=1.0.10';
-import { celebrate } from './ui.js?v=1.0.10';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.10';
+import { state, savePrefs } from './state.js?v=1.0.11';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.11';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.11';
+import { showToast } from './toast.js?v=1.0.11';
+import { celebrate } from './ui.js?v=1.0.11';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.11';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -414,4 +414,25 @@ export function placeTask(id, targetId, below) {
   const out = group.map((x, i) => (x.order === base + i && x.id !== id ? null : { ...x, order: base + i, updated: now })).filter(Boolean);
   if (t.cat !== r.cat) { const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: r.cat, updated: now }); walk(k.id); }); walk(id); }
   return change(() => ({ tasks: out }), `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”`);
+}
+
+// Drag a task to a place in a folder list. The list (ids in the order shown) becomes the folder's own order;
+// the folder is switched to "your order" (folder field sort: 'manual'; the Inbox remembers it on this device).
+export function placeInList(id, targetId, below, visibleIds, cat) {
+  const t = find(id); if (!t || id === targetId) return;
+  const ids = visibleIds.filter((x) => x !== id);
+  const at = ids.indexOf(targetId); if (at < 0) return;
+  ids.splice(at + (below ? 1 : 0), 0, id);
+  const now = Date.now();
+  const out = [];
+  ids.forEach((x, i) => {
+    const k = x === id ? { ...t, cat, parent: '' } : find(x); if (!k) return;
+    if (k.order !== i + 1 || x === id) out.push({ ...k, order: i + 1, updated: now });
+  });
+  if (t.cat !== cat) { const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat, updated: now }); walk(k.id); }); walk(id); }
+  const f = state.folders.find((x) => x.id === cat);
+  const folders = f && f.sort !== 'manual' ? state.folders.map((x) => (x.id === cat ? { ...x, sort: 'manual' } : { ...x })) : null;
+  if (!f && cat === '') savePrefs({ inboxSort: 'manual' });
+  const r = find(targetId);
+  return change(() => ({ tasks: out, folders }), `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r ? r.title : '')}”${folders || (!f && cat === '') ? ' · this folder keeps your order now' : ''}`);
 }

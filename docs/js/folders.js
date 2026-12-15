@@ -1,19 +1,19 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs } from './state.js?v=1.0.10';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.10';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.10';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.10';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.10';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.10';
-import { hasReminder } from './reminders.js?v=1.0.10';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.10';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.10';
-import { showToast } from './toast.js?v=1.0.10';
-import { startTour, account } from './help.js?v=1.0.10';
-import { ask } from './ui.js?v=1.0.10';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.10';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.11';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.11';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.11';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.11';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.11';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.11';
+import { hasReminder } from './reminders.js?v=1.0.11';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.11';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.11';
+import { showToast } from './toast.js?v=1.0.11';
+import { startTour, account } from './help.js?v=1.0.11';
+import { ask } from './ui.js?v=1.0.11';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.11';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -129,9 +129,10 @@ function folderWindow(id) {
   // Order (user rule): quests → tasks with a date / time, earliest first → tasks without a date in their own order;
   // done ones last. Within the same date the user's drag order decides.
   const when = (t) => (t.due || t.date ? (t.due || t.date) + ' ' + ((state.times[t.id] && state.times[t.id].start) || '99:99') : '');
+  const manual = f ? f.sort === 'manual' : loadPrefs().inboxSort === 'manual';
   const main = all.filter((t) => showDone || t.status !== 'done')
     .sort((a, b) => (a.status === 'done') - (b.status === 'done') || isQuest(b, gm()) - isQuest(a, gm())
-      || (!when(a)) - (!when(b)) || when(a).localeCompare(when(b)) || a.order - b.order);
+      || (manual ? a.order - b.order : (!when(a)) - (!when(b)) || when(a).localeCompare(when(b)) || a.order - b.order));
   const done = all.filter((t) => t.status === 'done').length;
   const subs = f ? childrenOf(f.id) : [];
   const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && (!g.quest || state.tasks.some((t) => t.id === g.quest && t.status === 'active')));
@@ -142,6 +143,7 @@ function folderWindow(id) {
       <span class="check" style="color:${esc(s.color)}">${icon('folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
   const sum = [plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit')].filter(Boolean).join(' · ');
   const actions = `${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="pill" data-newfolder="${esc(f.id)}">${icon('plus', 16)}Folder</button>` : ''}
+      ${manual ? `<button type="button" class="pill quiet" data-sortdate="${f ? esc(f.id) : 'inbox'}" title="Back to: quests, then by date, then the rest">Sort by date</button>` : ''}
       ${done ? `<button type="button" class="pill quiet" data-folderdone aria-pressed="${showDone}">${showDone ? 'Hide done' : `Show done (${done})`}</button>` : ''}
       ${f ? `<button type="button" class="pill quiet" data-editfolder="${esc(f.id)}">Edit</button>` : ''}`;
   // each task stays together with its own steps (quests first, then habits, then tasks)
@@ -366,7 +368,7 @@ export function initFolders() {
   panel.addEventListener('click', async (e) => {
     const row = e.target.closest('[data-editquest], [data-edithabit]');
     if (row && !e.target.closest('button') && !wasDragging()) { e.stopPropagation(); if (row.dataset.editquest) openQuestEditor(row.dataset.editquest); else openHabitEditor(row.dataset.edithabit); return; }
-    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-up], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify]');
+    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-up], [data-sortdate], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify]');
     if (!b) return;
     e.stopPropagation();
     if (wasDragging()) return;
@@ -378,6 +380,10 @@ export function initFolders() {
     else if (b.dataset.editquest) openQuestEditor(b.dataset.editquest);
     else if (b.dataset.edithabit) openHabitEditor(b.dataset.edithabit);
     else if (b.hasAttribute('data-folderdone')) set({ showFolderDone: !state.showFolderDone });
+    else if (b.dataset.sortdate) {
+      if (b.dataset.sortdate === 'inbox') { savePrefs({ inboxSort: '' }); set({}); }
+      else changeFolders(state.folders.map((x) => (x.id === b.dataset.sortdate ? { ...x, sort: '' } : { ...x })), 'Sorted by date again');
+    }
     else if (b.dataset.restore) (b.dataset.kind === 'event' ? restoreEvent : restore)(b.dataset.restore);
     else if (b.dataset.forever) {
       const isEv = b.dataset.kind === 'event';

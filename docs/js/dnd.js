@@ -5,12 +5,12 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.10';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeTask, whenKey } from './actions.js?v=1.0.10';
-import { newHabit } from './goaleditor.js?v=1.0.10';
-import { isQuest } from './goals-model.js?v=1.0.10';
-import { formatHeading } from './model.js?v=1.0.10';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.10';
+import { state } from './state.js?v=1.0.11';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.11';
+import { newHabit } from './goaleditor.js?v=1.0.11';
+import { isQuest } from './goals-model.js?v=1.0.11';
+import { formatHeading } from './model.js?v=1.0.11';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.11';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -110,20 +110,16 @@ function move(e) {
     if (drag.t.status === 'done') text = 'Already done';
     else { drag.target = { kind: 'done' }; text = 'Complete'; }
   } else if (tg && tg.dataset.drop === 'toprow' && !drag.isEvent) {
-    // onto a task in a folder list: above or below it (same date or both undated), or into that folder
+    // onto a task in a folder list: put it right there (the folder keeps your order from now on)
     const r = state.tasks.find((x) => x.id === tg.dataset.rowId);
     const rect = tg.getBoundingClientRect();
     const below = e.clientY > rect.top + rect.height / 2;
     if (r && r.id !== drag.id) {
-      if (whenKey(drag.t) === whenKey(r)) {
-        tg.classList.add(below ? 'drop-below' : 'drop-above');
-        drag.target = { kind: 'placetask', row: r.id, below };
-        text = `Move ${below ? 'below' : 'above'} “${r.title}”`;
-      } else if (drag.t.cat !== r.cat || drag.t.parent) {
-        tg.classList.add('drop-on');
-        const f = state.folders.find((x) => x.id === r.cat);
-        drag.target = { kind: 'folder', cat: r.cat }; text = `Move to ${f ? f.name : 'Inbox'}`;
-      } else text = 'Listed by date — drop on a calendar day to change it';
+      tg.classList.add(below ? 'drop-below' : 'drop-above');
+      const list = tg.closest('.win');
+      drag.target = { kind: 'placelist', row: r.id, below, cat: list ? list.dataset.folderId || '' : r.cat,
+        ids: list ? [...list.querySelectorAll('[data-drop="toprow"]')].map((el) => el.dataset.rowId) : [r.id] };
+      text = `Move ${below ? 'below' : 'above'} “${r.title}”`;
     }
   } else if (tg && tg.dataset.drop === 'steprow' && !drag.isEvent) {
     // onto a step: above or below it (same list = reorder; another list = becomes a step there)
@@ -187,7 +183,7 @@ function end(drop) {
   if (d.target.kind === 'quest') { makeQuest(d.id); return; }
   if (d.target.kind === 'step') { makeStep(d.id, d.target.parent); return; }
   if (d.target.kind === 'place') { placeStep(d.id, d.target.row, d.target.below); return; }
-  if (d.target.kind === 'placetask') { placeTask(d.id, d.target.row, d.target.below); return; }
+  if (d.target.kind === 'placelist') { placeInList(d.id, d.target.row, d.target.below, d.target.ids, d.target.cat); return; }
   if (d.target.kind === 'habit') { newHabit(d.t.title); return; }
   if (d.target.kind === 'trash') { if (d.isEvent) removeEvent(d.id); else remove(d.id); return; }
   if (d.isEvent) moveEvent(d.id, d.target.day, d.target.kind === 'time' ? d.target.start : '');
