@@ -5,10 +5,12 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.3';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent } from './actions.js?v=1.0.3';
-import { formatHeading } from './model.js?v=1.0.3';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.3';
+import { state } from './state.js?v=1.0.4';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep } from './actions.js?v=1.0.4';
+import { newHabit } from './goaleditor.js?v=1.0.4';
+import { isQuest } from './goals-model.js?v=1.0.4';
+import { formatHeading } from './model.js?v=1.0.4';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.4';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -84,6 +86,7 @@ function start(e, item) {
   item.classList.add('dragging-src');
   drag = { id, t, item, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
   document.body.classList.add('is-dragging');
+  try { getSelection().removeAllRanges(); } catch {}
   move(e);
 }
 function move(e) {
@@ -106,6 +109,17 @@ function move(e) {
     tg.classList.add('drop-on');
     if (drag.t.status === 'done') text = 'Already done';
     else { drag.target = { kind: 'done' }; text = 'Complete'; }
+  } else if (tg && tg.dataset.drop === 'quest' && !drag.isEvent) {
+    // onto a quest card: becomes one of its steps
+    const q = state.tasks.find((x) => x.id === tg.dataset.questId);
+    tg.classList.add('drop-on');
+    if (!q || q.id === drag.id || drag.t.parent === q.id) text = drag.t.parent === q?.id ? 'Already a step of this quest' : '';
+    else { drag.target = { kind: 'step', parent: q.id }; text = `Add as a step of “${q.title}”`; }
+  } else if (tg && tg.dataset.drop === 'goals' && !drag.isEvent) {
+    tg.classList.add('drop-on');
+    if (state.goalsTab === 'habits') { drag.target = { kind: 'habit' }; text = 'Make a habit from it'; }
+    else if (isQuest(drag.t, new Map(state.goals.map((g) => [g.id, g])))) text = 'Already a quest';
+    else { drag.target = { kind: 'quest' }; text = 'Make it a quest'; }
   } else if (tg && tg.dataset.drop === 'trash') {
     tg.classList.add('drop-on');
     drag.target = { kind: 'trash' }; text = 'Delete (you can undo)';
@@ -144,6 +158,9 @@ function end(drop) {
   if (d.isFolder) { if (onFolderDrop) onFolderDrop(d.id, d.target); return; }
   if (d.target.kind === 'folder') { if (d.isEvent) moveEventToFolder(d.id, d.target.cat); else moveToFolder(d.id, d.target.cat); return; }
   if (d.target.kind === 'done') { toggleDone(d.id); return; }
+  if (d.target.kind === 'quest') { makeQuest(d.id); return; }
+  if (d.target.kind === 'step') { makeStep(d.id, d.target.parent); return; }
+  if (d.target.kind === 'habit') { newHabit(d.t.title); return; }
   if (d.target.kind === 'trash') { if (d.isEvent) removeEvent(d.id); else remove(d.id); return; }
   if (d.isEvent) moveEvent(d.id, d.target.day, d.target.kind === 'time' ? d.target.start : '');
   else if (d.target.kind === 'time') setTime(d.id, d.target.day, d.target.start, d.minutes);

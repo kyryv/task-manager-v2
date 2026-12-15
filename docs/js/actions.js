@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state } from './state.js?v=1.0.3';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.3';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.3';
-import { showToast } from './toast.js?v=1.0.3';
-import { celebrate } from './ui.js?v=1.0.3';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.3';
+import { state } from './state.js?v=1.0.4';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.4';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.4';
+import { showToast } from './toast.js?v=1.0.4';
+import { celebrate } from './ui.js?v=1.0.4';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.4';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -345,4 +345,22 @@ export async function readReminders(list, { snoozeFor = 0 } = {}) {
   if (!list.length || !(await beforeFirstChange())) return;
   const now = Date.now();
   apply({ reminders: list.map((r) => ({ ...r, readUntil: now, snoozeUntil: snoozeFor ? now + snoozeFor : 0, updated: now })) });
+}
+
+// Drag a task onto Goals → it becomes a quest (it keeps its steps; a step dragged alone becomes its own task).
+export function makeQuest(id) {
+  const t = find(id); if (!t || t.status !== 'active') return;
+  const now = Date.now();
+  const g = normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', focus: inFocus().length < FOCUS_MAX, start: state.today });
+  return change(() => ({ tasks: t.parent ? [{ ...t, parent: '', updated: now }] : [], goals: [g] }), `“${short(t.title)}” is now a quest${g.focus ? ' · in Focus' : ''}`);
+}
+// Drag a task onto a quest card → it becomes one of the quest's steps (and moves to the quest's folder, v1 rule).
+export function makeStep(id, parentId) {
+  const t = find(id), q = find(parentId); if (!t || !q || t.id === q.id) return;
+  for (let p = q; p; p = p.parent ? find(p.parent) : null) if (p.id === t.id) return; // never inside itself
+  const now = Date.now();
+  const out = [{ ...t, parent: q.id, cat: q.cat, updated: now }];
+  const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: q.cat, updated: now }); walk(k.id); });
+  walk(id);
+  return change(() => ({ tasks: out }), `Added “${short(t.title)}” as a step of “${short(q.title)}”`);
 }

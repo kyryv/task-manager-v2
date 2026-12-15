@@ -5,18 +5,18 @@
 //   Habits: a card per habit with today's amount, + / done buttons, and a Mon→Sun chart of last week and this
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
-import { state, set } from './state.js?v=1.0.3';
-import { formatDay, daysBetween, addDays } from './model.js?v=1.0.3';
+import { state, set } from './state.js?v=1.0.4';
+import { formatDay, daysBetween, addDays } from './model.js?v=1.0.4';
 import {
   isQuest, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit,
-} from './goals-model.js?v=1.0.3';
-import { icon } from './icons.js?v=1.0.3';
-import { folderDisplay } from './folders.js?v=1.0.3';
-import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.3';
-import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.3';
-import { setSetting } from './sync.js?v=1.0.3';
-import { loadPrefs } from './state.js?v=1.0.3';
+} from './goals-model.js?v=1.0.4';
+import { icon } from './icons.js?v=1.0.4';
+import { folderDisplay } from './folders.js?v=1.0.4';
+import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.4';
+import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.4';
+import { setSetting } from './sync.js?v=1.0.4';
+import { loadPrefs } from './state.js?v=1.0.4';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -87,7 +87,8 @@ function questCard({ t, g }) {
         <span class="lbl">Next</span><span class="title">${esc(ns.title)}</span>${ns.due || ns.date ? `<span class="m">${formatDay(ns.due || ns.date, state.today)}</span>` : ''}</div>`
     : p.all ? `<button type="button" class="btn" data-complete="${esc(t.id)}">${icon('trophy', 16)}All steps done — complete the quest</button>`
     : `<button type="button" class="chip" data-editquest="${esc(t.id)}">${icon('plus', 12)}Add the first step</button>`;
-  return `<article class="qcard${t.status === 'done' ? ' won' : ''}" data-editquest="${esc(t.id)}" tabindex="0" data-kbclick aria-label="Quest: ${esc(t.title)}, ${PACE_LABEL[pace.status]}, ${label}">
+  const dropStep = t.status === 'active' && t.kind !== 'count' ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '';
+  return `<article class="qcard${t.status === 'done' ? ' won' : ''}"${dropStep} data-editquest="${esc(t.id)}" tabindex="0" data-kbclick aria-label="Quest: ${esc(t.title)}, ${PACE_LABEL[pace.status]}, ${label}">
     <div class="qtop">${fmark(t.cat)}<h4>${esc(t.title)}</h4><span class="grow"></span>
       ${t.status === 'active' && g.state === 'active' ? `<button type="button" class="btn icon star" data-focus="${esc(t.id)}" aria-pressed="${g.focus}" aria-label="${g.focus ? 'Take out of Focus' : 'Put in Focus'}" title="${g.focus ? 'In Focus' : 'Put in Focus'}">${icon('quest', 16)}</button>` : ''}
       <span class="stat ${pcls}">${icon(pic, 16)}${g.state === 'paused' && t.status === 'active' ? 'paused' : PACE_LABEL[pace.status]}</span></div>
@@ -204,7 +205,7 @@ function openCheckin() {
   dlg.onclick = async (e) => {
     if (e.target.closest('[data-ckcancel]') || e.target === dlg) { dlg.hidden = true; return; }
     if (!e.target.closest('[data-ckdone]')) return;
-    const { addTask } = await import('./actions.js?v=1.0.3');
+    const { addTask } = await import('./actions.js?v=1.0.4');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim()) await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' });
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);
@@ -226,7 +227,7 @@ export function renderGoals(s) {
       </div><span class="grow"></span>
       <button type="button" class="btn" ${tab === 'quests' ? 'data-newquest' : 'data-newhabit'}>${icon('plus', 16)}${tab === 'quests' ? 'Quest' : 'Habit'}</button>
     </div>
-    <div class="pbody">${checkinBanner(s)}${tab === 'quests' ? questsView(s) : habitsView(s)}</div>`;
+    <div class="pbody" data-drop="goals">${checkinBanner(s)}${tab === 'quests' ? questsView(s) : habitsView(s)}</div>`;
   el.querySelector('.pbody').scrollTop = keep;
 }
 
