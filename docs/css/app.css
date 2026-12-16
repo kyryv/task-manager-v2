@@ -505,9 +505,9 @@ input.num { width: 72px; }
 .pill[aria-pressed="true"] { background: var(--text); color: var(--on-fill); border-color: var(--text); }
 .wsum { font-size: 12px; }
 .thead, .trow { display: grid; grid-template-columns: 22px minmax(0, 1fr) 72px minmax(96px, 26%); column-gap: 8px; align-items: center; }
-.thead { padding: 6px 0 5px; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.thead { padding: 6px 10px 5px 2px; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .tbl { list-style: none; margin: 0; padding: 4px 0 0; display: grid; align-content: start; }
-.trow { min-height: 26px; padding: 0 2px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.trow { min-height: 26px; padding: 0 10px 0 2px; border-radius: 6px; cursor: pointer; font-size: 13px; }
 .trow:hover { background: var(--panel); }
 .trow .check { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; }
 .trow .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -518,6 +518,8 @@ input.num { width: 72px; }
 .trow .wc.soon, .trow .wi.soon { color: var(--soon); font-weight: 600; }
 .trow .wi.ok { color: var(--ok); font-weight: 600; }
 .trow .rb { display: inline-flex; color: var(--muted); }
+.trow .wt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.trow .wi > svg, .trow .rb { flex-shrink: 0; }
 .trow.done .title { color: var(--muted); text-decoration: line-through; }
 .trow.step { grid-template-columns: calc(22px + var(--depth) * 18px) minmax(0, 1fr) 72px minmax(96px, 26%); }
 .trow.step .check { justify-self: end; position: relative; }

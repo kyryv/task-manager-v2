@@ -1,19 +1,19 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.13';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.13';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.13';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.13';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.13';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.13';
-import { hasReminder } from './reminders.js?v=1.0.13';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.13';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.13';
-import { showToast } from './toast.js?v=1.0.13';
-import { startTour, account } from './help.js?v=1.0.13';
-import { ask } from './ui.js?v=1.0.13';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.13';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.14';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.14';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.14';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.14';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.14';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.14';
+import { hasReminder } from './reminders.js?v=1.0.14';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.14';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.14';
+import { showToast } from './toast.js?v=1.0.14';
+import { startTour, account } from './help.js?v=1.0.14';
+import { ask } from './ui.js?v=1.0.14';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.14';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -97,8 +97,9 @@ function taskRow(t, depth = 0, { when } = {}) {
   else {
     const p = progressOf(t, state.tasks);
     if (p.all) info = `${p.done}/${p.all} steps`;
-    else if (t.repeat) info = `${icon('repeat', 16)}${esc(repeatLabel(t.repeat))}`;
+    else if (t.repeat) info = `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(t.repeat))}</span>`;
   }
+  if (info && !info.startsWith('<')) info = `<span class="wt">${info}</span>`; // long labels shorten with "…"; the bell stays visible
   if (t.status === 'active' && hasReminder('task', t)) info += `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`;
   const open = (quest ? `data-editquest="${esc(t.id)}"` : `data-open="${esc(t.id)}"`)
     + (quest && t.kind !== 'count' && t.status === 'active' ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '');
