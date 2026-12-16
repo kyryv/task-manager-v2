@@ -1,10 +1,10 @@
 // Saving. Changes apply to the in-memory store at once and are written to Firestore 250 ms later in one batch
 // (like v1). Incoming snapshots never overwrite a change that has not been saved yet ("your own edits win").
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.12';
-import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.12';
-import { normGoal } from './goals-model.js?v=1.0.12';
-import { normReminder } from './reminders-model.js?v=1.0.12';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.13';
+import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.13';
+import { normGoal } from './goals-model.js?v=1.0.13';
+import { normReminder } from './reminders-model.js?v=1.0.13';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 const dirty = new Set();         // task ids changed locally, not yet saved

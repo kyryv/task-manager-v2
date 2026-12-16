@@ -6,7 +6,7 @@
 //   Habit — keep doing: an amount (+ unit) per day or per week. v2 only: users/{uid}/goals/{id} { type: 'habit' }.
 // Daily amounts: users/{uid}/goallog/{goalId}_{YYYY-MM-DD} { goal, date, amount } (habits; for count quests the
 // net change of that day, as history — the total stays on the v1 task).
-import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.12';
+import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.13';
 
 const okDate = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
 const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
