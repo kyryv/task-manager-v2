@@ -1,16 +1,16 @@
 // Drag a task or an event (a Day row, a folder-window row, a schedule block or an all-day chip):
 //   onto the schedule   → give it a time on that day (15-minute steps)
-//   onto a calendar day → plan it for that day (hold Shift: make it the deadline)
+//   onto a calendar day or the Day panel's list → plan it for that day (hold Shift: make it the deadline)
 //   onto a folder       → move it there (desktop icon, sub-folder row, path, or a folder chip in the bar)
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.11';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.11';
-import { newHabit } from './goaleditor.js?v=1.0.11';
-import { isQuest } from './goals-model.js?v=1.0.11';
-import { formatHeading } from './model.js?v=1.0.11';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.11';
+import { state } from './state.js?v=1.0.12';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.12';
+import { newHabit } from './goaleditor.js?v=1.0.12';
+import { isQuest } from './goals-model.js?v=1.0.12';
+import { formatHeading } from './model.js?v=1.0.12';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.12';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -160,8 +160,11 @@ function move(e) {
       text = `Move to ${formatHeading(tg.dataset.day)}` + (drag.t.repeat ? ' (whole series)' : '');
     } else {
       const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
-      drag.target = { kind: 'day', day: tg.dataset.day, field };
-      text = `${field === 'due' ? 'Deadline' : 'Do on'} ${formatHeading(tg.dataset.day)}` + (field === 'date' ? ' · Shift = deadline' : '');
+      if (drag.t[field] === tg.dataset.day) text = `Already ${field === 'due' ? 'due' : 'planned for'} ${formatHeading(tg.dataset.day)}`;
+      else {
+        drag.target = { kind: 'day', day: tg.dataset.day, field };
+        text = `${field === 'due' ? 'Deadline' : 'Do on'} ${formatHeading(tg.dataset.day)}` + (field === 'date' ? ' · Shift = deadline' : '');
+      }
     }
   }
   drag.hint.hidden = !text;

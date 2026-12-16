@@ -359,6 +359,7 @@ a.btn { text-decoration: none; }
 .posctl #fdPos { min-width: 52px; text-align: center; }
 #fdName[aria-invalid="true"] { border-color: var(--overdue); }
 .dicon.drop-on, .crumb.drop-on, .chip.drop-on, .wrow.drop-on, .btn.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); background: rgba(0,87,183,.25); color: var(--text); }
+.daylist.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); border-radius: 12px; background: rgba(0,87,183,.12); }
 .win.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); }
 .dicon.dragging-src, .wrow.dragging-src { opacity: .45; }
 

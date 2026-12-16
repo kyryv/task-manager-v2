@@ -1,14 +1,14 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state } from './state.js?v=1.0.11';
+import { state } from './state.js?v=1.0.12';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn,
-} from './model.js?v=1.0.11';
-import { icon } from './icons.js?v=1.0.11';
-import { folderDisplay } from './folders.js?v=1.0.11';
-import { habitsForDay } from './goals.js?v=1.0.11';
-import { hasReminder } from './reminders.js?v=1.0.11';
+} from './model.js?v=1.0.12';
+import { icon } from './icons.js?v=1.0.12';
+import { folderDisplay } from './folders.js?v=1.0.12';
+import { habitsForDay } from './goals.js?v=1.0.12';
+import { hasReminder } from './reminders.js?v=1.0.12';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -152,7 +152,7 @@ export function renderDay(s, tasks, events = []) {
       <span class="grow"></span>
       <span class="chip" title="Deadlines after today, up to 7 days ahead">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</span>
     </div>
-    <div class="daybody"><div class="daylist">${lists(tasks)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
+    <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${lists(tasks)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
   el.querySelector('.daylist').scrollTop = listScroll;
   const tl = el.querySelector('[data-tl]');
   if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll;
