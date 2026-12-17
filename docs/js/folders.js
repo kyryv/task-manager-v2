@@ -1,19 +1,19 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.16';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.16';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.16';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.16';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.16';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.16';
-import { hasReminder } from './reminders.js?v=1.0.16';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.16';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.16';
-import { showToast } from './toast.js?v=1.0.16';
-import { startTour, account } from './help.js?v=1.0.16';
-import { ask } from './ui.js?v=1.0.16';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.16';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.17';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.17';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.17';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.17';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.17';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.17';
+import { hasReminder } from './reminders.js?v=1.0.17';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.17';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.17';
+import { showToast } from './toast.js?v=1.0.17';
+import { startTour, account } from './help.js?v=1.0.17';
+import { ask } from './ui.js?v=1.0.17';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.17';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;

@@ -85,6 +85,9 @@ button.chip:hover { background: var(--card); }
 .split-h { grid-area: 2 / 1 / 3 / 2; cursor: row-resize; }
 .split-h i { width: 40px; height: 4px; }
 .split:hover i, .split:focus-visible i { background: var(--accent-text); }
+/* only two visible handles: the fork knob, and one strip centred on the Day / Calendar border (borders still drag anywhere) */
+.split-v i, .split-h i + i { display: none; }
+.split-h { justify-content: center; }
 .knob { grid-area: 2 / 2; z-index: 2; place-self: center; position: relative; width: 44px; height: 44px; cursor: move; touch-action: none; border-radius: 8px; }
 /* one shape (up, down, left), painted once: no overlapping, no double-bright crossing */
 .knob::before { content: ''; position: absolute; inset: 0; background: rgba(255,255,255,.35);
