@@ -6,10 +6,10 @@
 // v1 (kyryv.github.io/task-manager/) shares this site's cache storage, and when v1 updates it deletes every cache
 // that is not its own — including this one. So: only caches starting with "tm2-" are ever deleted here, and the
 // page asks this worker to refill the cache whenever it is missing.
-const VERSION = '1.0.22';
+const VERSION = '1.0.23';
 const CACHE = 'tm2-' + VERSION;
 const JS = ['actions', 'app', 'cmdbar', 'day', 'demo', 'dnd', 'editor', 'eventeditor', 'folders', 'goaleditor', 'goals-model', 'goals',
-  'help', 'icons', 'layout', 'model', 'panels', 'parse', 'reminders-model', 'reminders', 'state', 'store', 'sync', 'toast', 'ui'];
+  'help', 'icons', 'layout', 'model', 'panels', 'parse', 'reminders-model', 'reminders', 'state', 'store', 'sync', 'toast', 'ui', 'timepick'];
 const SHELL = [
   './', 'index.html', `css/tokens.css?v=${VERSION}`, `css/app.css?v=${VERSION}`, 'firebase-config.js', 'manifest.webmanifest', 'icon.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

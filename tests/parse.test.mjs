@@ -66,3 +66,11 @@ test('completing a repeating task keeps a done copy and moves it one step (v1 ru
   const plain = completeChanges(norm({ id: 'p', title: 'x' }), [], { now: 100, today });
   assert.deepEqual([plain.length, plain[0].status, plain[0].closedAt], [1, 'done', 100]);
 });
+
+test('time picker: typed times are tidied up, nonsense is refused', async () => {
+  const { parseTime } = await import('../docs/js/timepick.js');
+  const eq = (a, b) => assert.equal(parseTime(a), b);
+  eq('9', '09:00'); eq('930', '09:30'); eq('0930', '09:30'); eq('9:30', '09:30'); eq('9.30', '09:30');
+  eq('21', '21:00'); eq('21:5', '21:50'); eq('2359', '23:59'); eq('', '');
+  eq('24', null); eq('9:75', null); eq('abc', null);
+});
