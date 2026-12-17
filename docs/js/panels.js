@@ -1,18 +1,18 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=1.0.20';
+import { state, set } from './state.js?v=1.0.21';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=1.0.20';
-import { icon } from './icons.js?v=1.0.20';
-import { renderDay } from './day.js?v=1.0.20';
-import { renderFolders } from './folders.js?v=1.0.20';
-import { toggleDone } from './actions.js?v=1.0.20';
-import { openEditor } from './editor.js?v=1.0.20';
-import { wasDragging } from './dnd.js?v=1.0.20';
-import { showTab } from './layout.js?v=1.0.20';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.20';
-import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.20';
+} from './model.js?v=1.0.21';
+import { icon } from './icons.js?v=1.0.21';
+import { renderDay } from './day.js?v=1.0.21';
+import { renderFolders } from './folders.js?v=1.0.21';
+import { toggleDone } from './actions.js?v=1.0.21';
+import { openEditor } from './editor.js?v=1.0.21';
+import { wasDragging } from './dnd.js?v=1.0.21';
+import { showTab } from './layout.js?v=1.0.21';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.21';
+import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.21';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,11 +130,11 @@ export function initPanels() {
         pressTimer = setTimeout(() => {
           selectDay(d);
           requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('#p-calendar .day.sel')?.classList.add('released')));
-        }, 120);
+        }, 60);
       } else {
         selectDay(b.dataset.day);
         // phones: one tap on a calendar day opens it in Day, sliding in (no extra tap on the Day tab)
-        if (inCal && phone) showTab('day', { animate: true, forward: true }); // opening a day = a step forward: in from the right
+        if (inCal && phone) showTab('day', { animate: true, forward: false }); // Day moves left to right: in from the left, Calendar out to the right
       }
     }
     else if (b.dataset.folder) set({ folderFilter: state.folderFilter === b.dataset.folder ? '' : b.dataset.folder });
