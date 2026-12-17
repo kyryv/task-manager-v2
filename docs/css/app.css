@@ -624,7 +624,7 @@ svg[data-i="birthday"] { color: var(--bday); }
 .blk .rz.bot::after { bottom: 2px; }
 body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none !important; }
 
-/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.18) ----------
+/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.19) ----------
    One swipe row of places, the open folder at full width, rows with the title on up to 2 lines and WHEN · INFO under it. */
 .places { display: none; }
 .pill .sh { display: none; }
@@ -664,3 +664,10 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
   .trow .wi { grid-area: wi; display: inline-flex; min-width: 0; }
   .trow .wc:empty + .wi:empty { display: none; }
 }
+
+/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.19) */
+.blk.short { align-items: center; padding-top: 0; padding-bottom: 0; }
+.blk.short .bt { display: flex; align-items: baseline; gap: 6px; }
+.blk.short .title { flex: 0 1 auto; min-width: 0; }
+.blk.short .bm { flex: none; white-space: nowrap; }
+.blk.short.ev .eic { height: 100%; }

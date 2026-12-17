@@ -1,14 +1,14 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state } from './state.js?v=1.0.18';
+import { state } from './state.js?v=1.0.19';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn,
-} from './model.js?v=1.0.18';
-import { icon } from './icons.js?v=1.0.18';
-import { folderDisplay } from './folders.js?v=1.0.18';
-import { habitsForDay } from './goals.js?v=1.0.18';
-import { hasReminder } from './reminders.js?v=1.0.18';
+} from './model.js?v=1.0.19';
+import { icon } from './icons.js?v=1.0.19';
+import { folderDisplay } from './folders.js?v=1.0.19';
+import { habitsForDay } from './goals.js?v=1.0.19';
+import { hasReminder } from './reminders.js?v=1.0.19';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -104,11 +104,11 @@ function schedule(tasks, events) {
   const blocks = items.map(({ t, ev, s, e, lane }) => {
     const top = (s - FIRST_HOUR * 60) / 60 * HOUR_PX, h = Math.max(22, (e - s) / 60 * HOUR_PX - 2);
     if (ev) {
-      return `<div class="blk ev" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
+      return `<div class="blk ev${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
         <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm">${fromMin(s)}–${fromMin(e)}${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span></span>${folderMark(ev)}</div>`;
     }
     const [ic, cls] = statusIcon(t);
-    return `<div class="blk${t.status === 'done' ? ' done' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
+    return `<div class="blk${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
       <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon(ic, 16)}</button>
       <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm">${fromMin(s)}–${fromMin(e)}</span></span>${folderMark(t)}</div>`;
   }).join('');
