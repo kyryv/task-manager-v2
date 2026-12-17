@@ -1,8 +1,8 @@
 // 2×2 grid: draggable borders (and the corner knob), double-click to reset, arrow keys when focused,
 // sizes remembered per device, maximise one panel, and bottom tabs on phones.
-import { loadPrefs, savePrefs } from './state.js?v=1.0.19';
-import { showToast } from './toast.js?v=1.0.19';
-import { icon } from './icons.js?v=1.0.19';
+import { loadPrefs, savePrefs } from './state.js?v=1.0.20';
+import { showToast } from './toast.js?v=1.0.20';
+import { icon } from './icons.js?v=1.0.20';
 
 const grid = document.getElementById('grid');
 const MIN_W = 320, MIN_H = 240, GAP = 12;
@@ -79,11 +79,29 @@ export const isMaximised = () => !!grid.dataset.max;
 /* ---------- phone tabs ---------- */
 const tabs = document.getElementById('tabs');
 let tab = p.tab || 'day';
-export function showTab(name) {
+// Phones: switching tabs slides the panels (new tab to the right of the old one → it comes in from the right).
+// A new switch during a slide finishes the old one at once. No slide when the device asks for reduced motion.
+let tx = null;
+function endSlide() {
+  if (!tx) return;
+  clearTimeout(tx.timer);
+  tx.out.classList.remove('tx-out', 'tx-fwd', 'tx-back'); tx.inn.classList.remove('tx-in', 'tx-fwd', 'tx-back');
+  grid.classList.remove('sliding'); tx = null;
+}
+export function showTab(name, { animate = false, forward } = {}) {
+  endSlide();
+  const prev = tab;
   tab = name;
   savePrefs({ tab });
   grid.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.dataset.panel === name));
   tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  const out = document.getElementById('p-' + prev), inn = document.getElementById('p-' + name);
+  if (animate && prev !== name && out && inn && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const idx = (k) => PANELS.findIndex((x) => x[0] === k);
+    const dir = (forward ?? idx(name) > idx(prev)) ? 'tx-fwd' : 'tx-back';
+    grid.classList.add('sliding'); out.classList.add('tx-out', dir); inn.classList.add('tx-in', dir);
+    tx = { out, inn, timer: setTimeout(endSlide, 260) };
+  }
 }
 export function focusPanel(name) {
   const el = document.getElementById('p-' + name);
@@ -101,7 +119,7 @@ export function initLayout() {
   tabs.setAttribute('role', 'tablist');
   tabs.innerHTML = PANELS.map(([k, label, ic]) =>
     `<button type="button" role="tab" data-tab="${k}" aria-controls="p-${k}"><span>${icon(ic, 16)}</span><span>${label}</span></button>`).join('');
-  tabs.addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab, { animate: true }); });
   showTab(tab);
   // Double-click a panel title to maximise it; Esc (handled in app.js) returns.
   grid.addEventListener('dblclick', (e) => { const h = e.target.closest('.phead h2'); if (h) maximise(h.closest('.panel').dataset.panel); });

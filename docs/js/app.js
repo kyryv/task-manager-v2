@@ -1,22 +1,22 @@
 // Task Manager v2 — app start. Phase 3: events (online, offline, birthdays) on top of Phase 2 (tasks).
 // Open with ?demo to try it on the example data from the Figma plan without signing in.
-import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.19';
-import { todayStr, addDays } from './model.js?v=1.0.19';
-import { icon } from './icons.js?v=1.0.19';
-import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=1.0.19';
-import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.19';
-import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=1.0.19';
-import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.19';
-import { undoLast, showToast } from './toast.js?v=1.0.19';
-import { initSheetMove, initMarquee, initAutoGrow } from './ui.js?v=1.0.19';
-import { initDnd } from './dnd.js?v=1.0.19';
-import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.19';
-import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, applyTheme } from './sync.js?v=1.0.19';
-import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.19';
-import { initFolders } from './folders.js?v=1.0.19';
-import { initGoals } from './goals.js?v=1.0.19';
-import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.19';
-import { initGoalEditor, goalEditorOpen, closeGoalEditor } from './goaleditor.js?v=1.0.19';
+import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.20';
+import { todayStr, addDays } from './model.js?v=1.0.20';
+import { icon } from './icons.js?v=1.0.20';
+import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=1.0.20';
+import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.20';
+import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=1.0.20';
+import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.20';
+import { undoLast, showToast } from './toast.js?v=1.0.20';
+import { initSheetMove, initMarquee, initAutoGrow } from './ui.js?v=1.0.20';
+import { initDnd } from './dnd.js?v=1.0.20';
+import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.20';
+import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, applyTheme } from './sync.js?v=1.0.20';
+import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.20';
+import { initFolders } from './folders.js?v=1.0.20';
+import { initGoals } from './goals.js?v=1.0.20';
+import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.20';
+import { initGoalEditor, goalEditorOpen, closeGoalEditor } from './goaleditor.js?v=1.0.20';
 
 document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
 
@@ -76,13 +76,13 @@ setInterval(() => { const t = todayStr(); set(t !== state.today ? { today: t } :
 function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
 
 if (new URLSearchParams(location.search).has('demo')) {
-  const { demoData } = await import('./demo.js?v=1.0.19');
+  const { demoData } = await import('./demo.js?v=1.0.20');
   const { tasks, folders, events, goals, logs, reminders } = demoData();
   setAccount('Demo — example data, nothing is saved', null);
   set({ demo: true, tasks, folders, events, goals, logs, reminders, sync: 'Demo data', times: { d7: { start: '17:00', minutes: 60 }, d14: { start: '10:00', minutes: 30 } } });
   show();
 } else {
-  const store = await import('./store.js?v=1.0.19');
+  const store = await import('./store.js?v=1.0.20');
   const user = await store.ready; // the sign-in screen stays up until then
   setAccount(user.email, () => store.logOut());
   useBackend({ write: store.write, readAll: store.readAll });

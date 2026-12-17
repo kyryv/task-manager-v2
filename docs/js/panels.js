@@ -1,18 +1,18 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=1.0.19';
+import { state, set } from './state.js?v=1.0.20';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=1.0.19';
-import { icon } from './icons.js?v=1.0.19';
-import { renderDay } from './day.js?v=1.0.19';
-import { renderFolders } from './folders.js?v=1.0.19';
-import { toggleDone } from './actions.js?v=1.0.19';
-import { openEditor } from './editor.js?v=1.0.19';
-import { wasDragging } from './dnd.js?v=1.0.19';
-import { showTab } from './layout.js?v=1.0.19';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.19';
-import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.19';
+} from './model.js?v=1.0.20';
+import { icon } from './icons.js?v=1.0.20';
+import { renderDay } from './day.js?v=1.0.20';
+import { renderFolders } from './folders.js?v=1.0.20';
+import { toggleDone } from './actions.js?v=1.0.20';
+import { openEditor } from './editor.js?v=1.0.20';
+import { wasDragging } from './dnd.js?v=1.0.20';
+import { showTab } from './layout.js?v=1.0.20';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.20';
+import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.20';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,6 +44,7 @@ const navButtons = (scope) => `<div class="navgrp">
   <button type="button" class="btn icon" data-act="${scope}-prev" aria-label="Previous">${icon('left', 16)}</button>
   <button type="button" class="btn icon" data-act="${scope}-next" aria-label="Next">${icon('right', 16)}</button>
 </div>`;
+let pressTimer = 0;
 export function selectDay(d) {
   const dt = parseD(d);
   set({ selected: d, month: { y: dt.getFullYear(), m: dt.getMonth() } });
@@ -119,9 +120,22 @@ export function initPanels() {
       const d = new Date(cur.y, cur.m + (act === 'cal-next' ? 1 : -1), 1);
       set({ month: { y: d.getFullYear(), m: d.getMonth() } });
     } else if (b.dataset.day) {
-      selectDay(b.dataset.day);
-      // phones: one tap on a calendar day opens it in Day (no extra tap on the Day tab)
-      if (b.closest('#p-calendar') && getComputedStyle(document.getElementById('tabs')).display !== 'none') showTab('day');
+      const inCal = !!b.closest('#p-calendar'), phone = getComputedStyle(document.getElementById('tabs')).display !== 'none';
+      if (inCal && !phone && b.dataset.day !== state.selected && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // PC: the tapped day presses in, then Day changes and the new selected day springs back
+        clearTimeout(pressTimer);
+        document.querySelectorAll('#p-calendar .day.tapped').forEach((x) => x.classList.remove('tapped'));
+        b.classList.add('tapped');
+        const d = b.dataset.day;
+        pressTimer = setTimeout(() => {
+          selectDay(d);
+          requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('#p-calendar .day.sel')?.classList.add('released')));
+        }, 120);
+      } else {
+        selectDay(b.dataset.day);
+        // phones: one tap on a calendar day opens it in Day, sliding in (no extra tap on the Day tab)
+        if (inCal && phone) showTab('day', { animate: true, forward: true }); // opening a day = a step forward: in from the right
+      }
     }
     else if (b.dataset.folder) set({ folderFilter: state.folderFilter === b.dataset.folder ? '' : b.dataset.folder });
   });
