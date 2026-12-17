@@ -623,3 +623,44 @@ svg[data-i="birthday"] { color: var(--bday); }
 .blk .rz.top::after { top: 2px; }
 .blk .rz.bot::after { bottom: 2px; }
 body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none !important; }
+
+/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.18) ----------
+   One swipe row of places, the open folder at full width, rows with the title on up to 2 lines and WHEN · INFO under it. */
+.places { display: none; }
+.pill .sh { display: none; }
+@container panel (max-width: 560px) {
+  .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+  #p-folders .desk { margin: 0; }
+  .dcol { display: none; }
+  .places { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px; scroll-padding: 0 14px;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+  .places::-webkit-scrollbar { display: none; }
+  .pchip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 18px; background: none; color: var(--text); font: 500 13px var(--font); cursor: pointer; touch-action: manipulation; }
+  .pchip .pic { display: inline-flex; }
+  .pchip .cnt { color: var(--muted); font-size: 12px; }
+  .pchip.quiet { color: var(--muted); }
+  .pchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .pchip[aria-pressed="true"] .pic, .pchip[aria-pressed="true"] .cnt { color: #fff !important; }
+  .pchip.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); background: rgba(0,87,183,.25); }
+  .psep { flex: none; width: 1px; height: 24px; align-self: center; background: var(--line); }
+  /* the open folder sits on the panel itself, full width */
+  .dmid .win { background: none; border: 0; padding: 0; gap: 8px; border-radius: 0; }
+  .whead { flex-wrap: wrap; row-gap: 6px; }
+  .whead h3 { font-size: 18px; }
+  .pill { height: 30px; padding: 0 10px; font-size: 12px; }
+  .pill .lbl { display: none; }
+  .pill .sh { display: inline; }
+  .thead { display: none; }
+  .tbl { gap: 6px; padding-top: 0; grid-auto-rows: max-content; } /* rows keep their full height when the list scrolls */
+  /* two-line rows: icon · title (up to 2 lines) / WHEN · INFO */
+  .trow, .trow.step { grid-template-columns: 22px auto minmax(0, 1fr); grid-template-areas: "ic t t" "ic wc wi"; column-gap: 0; row-gap: 3px; align-items: start;
+    min-height: 44px; padding: 10px 12px 10px 10px; background: var(--card); border-radius: 8px; font-size: 14px; }
+  .trow.step { grid-template-columns: calc(22px + var(--depth) * 18px) auto minmax(0, 1fr); }
+  .trow:hover { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .trow > :first-child { grid-area: ic; margin-right: 10px; }
+  .trow .title { grid-area: t; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+  .trow .wc { grid-area: wc; }
+  .trow .wc:not(:empty) { margin-right: 6px; }
+  .trow .wi { grid-area: wi; display: inline-flex; min-width: 0; }
+  .trow .wc:empty + .wi:empty { display: none; }
+}

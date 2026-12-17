@@ -1,19 +1,19 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.17';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.17';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.17';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.17';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.17';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.17';
-import { hasReminder } from './reminders.js?v=1.0.17';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.17';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.17';
-import { showToast } from './toast.js?v=1.0.17';
-import { startTour, account } from './help.js?v=1.0.17';
-import { ask } from './ui.js?v=1.0.17';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.17';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.18';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.18';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.18';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.18';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.18';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.18';
+import { hasReminder } from './reminders.js?v=1.0.18';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.18';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.18';
+import { showToast } from './toast.js?v=1.0.18';
+import { startTour, account } from './help.js?v=1.0.18';
+import { ask } from './ui.js?v=1.0.18';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.18';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -54,7 +54,18 @@ function desktop(win) {
   ];
   const shift = Math.max(0, ((left.length - 5) * PITCH) / 2);
   const t = trashCount();
-  return `<div class="desk" data-drop="root">
+  const pc = (id, ic, label, n, extra = '', color = '') => `<button type="button" class="pchip" data-openfolder="${id}" ${extra} aria-pressed="${cur === id || (folderById(cur) && isInside(cur, id))}"><span class="pic"${color ? ` style="color:${esc(color)}"` : ''}>${icon(ic, 16)}</span><span>${esc(label)}</span>${n ? `<span class="cnt">${n}</span>` : ''}</button>`;
+  const places = `<div class="places" aria-label="Places">${[
+    pc('inbox', 'inbox', 'Inbox', inbox, 'data-drop="folder" data-folder-id=""'),
+    ...childrenOf('').map((f) => pc(f.id, f.icon || 'folder', f.name, openIn(f.id), `data-drop="folder" data-folder-id="${esc(f.id)}"`, f.color)),
+    `<button type="button" class="pchip quiet" data-newfolder="">${icon('plus', 16)}<span>New</span></button><span class="psep" aria-hidden="true"></span>`,
+    pc('quests', 'quest', 'Quests', 0, 'data-drop="goals" data-goal-kind="quests"'),
+    pc('habits', 'habit', 'Habits', 0, 'data-drop="goals" data-goal-kind="habits"'),
+    pc('done', 'checkbox', 'Done', 0, 'data-drop="done"'),
+    pc('trash', 'trash', 'Trash', t, 'data-drop="trash"'),
+    pc('settings', 'gear', 'Settings', 0),
+  ].join('')}</div>`;
+  return `<div class="desk" data-drop="root">${places}
     <div class="dcol dleft" aria-label="Folders">${left.join('')}</div>
     <div class="dmid">${win}</div>
     <div class="dcol dsys" style="--shift:${shift}px" aria-label="System">${sysBtn('quests', 'quest', 'Quests', 'data-drop="goals" data-goal-kind="quests"')}${sysBtn('habits', 'habit', 'Habits', 'data-drop="goals" data-goal-kind="habits"')}${sysBtn('settings', 'gear', 'Settings')}${sysBtn('done', 'checkbox', 'Done', 'data-drop="done"')}${sysBtn('trash', 'trash', 'Trash', `data-drop="trash" title="Trash${t ? ' · ' + t : ''}"`)}</div>
@@ -67,7 +78,7 @@ const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').lengt
 // Window header (Figma): icon + name, then Up · + Folder · Show done (n) · Edit.
 function head(title, ic, color, { up = true, actions = '' } = {}) {
   return `<div class="whead"><span class="here"${color ? ` style="color:${esc(color)}"` : ''}>${icon(ic, 16)}</span><h3>${esc(title)}</h3><span class="grow"></span>
-    ${up ? `<button type="button" class="pill" data-up aria-label="Up one level">${icon('up', 16)}Up</button>` : ''}${actions}</div>`;
+    ${up ? `<button type="button" class="pill" data-up aria-label="Up one level">${icon('up', 16)}<span class="lbl">Up</span></button>` : ''}${actions}</div>`;
 }
 function statusIc(t) {
   if (t.status === 'done') return ['done', 'ok'];
@@ -143,9 +154,9 @@ function folderWindow(id) {
   const subRows = subs.map((s) => `<li class="trow strong" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
       <span class="check" style="color:${esc(s.color)}">${icon('folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
   const sum = [plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit')].filter(Boolean).join(' · ');
-  const actions = `${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="pill" data-newfolder="${esc(f.id)}">${icon('plus', 16)}Folder</button>` : ''}
-      ${manual ? `<button type="button" class="pill quiet" data-sortdate="${f ? esc(f.id) : 'inbox'}" title="Back to: quests, then by date, then the rest">Sort by date</button>` : ''}
-      ${done ? `<button type="button" class="pill quiet" data-folderdone aria-pressed="${showDone}">${showDone ? 'Hide done' : `Show done (${done})`}</button>` : ''}
+  const actions = `${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="pill" data-newfolder="${esc(f.id)}" aria-label="New folder inside">${icon('plus', 16)}<span class="lbl">Folder</span></button>` : ''}
+      ${manual ? `<button type="button" class="pill quiet" data-sortdate="${f ? esc(f.id) : 'inbox'}" title="Back to: quests, then by date, then the rest"><span class="lbl">Sort by date</span><span class="sh">Sort</span></button>` : ''}
+      ${done ? `<button type="button" class="pill quiet" data-folderdone aria-pressed="${showDone}">${showDone ? 'Hide done' : `<span class="lbl">Show done (${done})</span><span class="sh">Done ${done}</span>`}</button>` : ''}
       ${f ? `<button type="button" class="pill quiet" data-editfolder="${esc(f.id)}">Edit</button>` : ''}`;
   // each task stays together with its own steps (quests first, then habits, then tasks)
   const body = subRows + groups.filter((g) => g.quest).map((g) => g.html).join('') + habits.map(habitRow).join('') + groups.filter((g) => !g.quest).map((g) => g.html).join('');
@@ -220,6 +231,7 @@ export function renderFolders(s) {
   const el = document.getElementById('p-folders');
   if (el.querySelector('#importFile:focus')) return; // the file picker is open
   const keep = el.querySelector('.wrows, .sets')?.scrollTop || 0;
+  const keepX = el.querySelector('.places')?.scrollLeft || 0;
   const bell = document.getElementById('bellBtn');
   if (bell && el.contains(bell)) bell.remove();
   const o = s.openFolder;
@@ -228,6 +240,12 @@ export function renderFolders(s) {
   el.innerHTML = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
       <span class="sync" title="${esc(SYNC_HELP[s.sync] || '')}">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span><span id="bellSlot"></span></div><div class="pbody">${body}</div>`;
   const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;
+  const pl = el.querySelector('.places');
+  if (pl) {
+    pl.scrollLeft = keepX;
+    const on = pl.querySelector('[aria-pressed="true"]');
+    if (on && (on.offsetLeft < pl.scrollLeft || on.offsetLeft + on.offsetWidth > pl.scrollLeft + pl.clientWidth)) pl.scrollLeft = on.offsetLeft - 8;
+  }
   if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
 }
 
