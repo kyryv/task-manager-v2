@@ -7,11 +7,22 @@
 //   time    'HH:MM' — habits: every planned day at this time, unless the day's amount is already reached
 //   off     true = no reminder (also switches off the default deadline reminder for this item)
 // Read state follows the account: everything that fired up to `readUntil` (ms) is read; `snoozeUntil` fires again.
-import { addDays, occursOn } from './model.js?v=1.0.21';
-import { plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.21';
+import { addDays, occursOn } from './model.js?v=1.0.22';
+import { plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.22';
 
 export const DAY_START = '09:00';
 export const BEFORE_OPTIONS = [[0, 'At the time'], [15, '15 minutes before'], [60, '1 hour before'], [180, '3 hours before'], [1440, '1 day before'], [2880, '2 days before'], [10080, '1 week before']];
+// "1 month before" (birthdays): stored as 43200 minutes, but fires on the same date one calendar month earlier
+// (16 Jan → 16 Dec; 31 Mar → 28/29 Feb), at the item's time.
+export const MONTH_BEFORE = 43200;
+export const MONTH_OPTION = [MONTH_BEFORE, '1 month before'];
+export function fireTime(day, time, before) {
+  if (before !== MONTH_BEFORE) return toMs(`${day}T${time}`) - before * 6e4;
+  const [y, m, d] = day.split('-').map(Number);
+  const last = new Date(y, m - 1, 0).getDate(); // days in the month before
+  const [h, mi] = time.split(':').map(Number);
+  return new Date(y, m - 2, Math.min(d, last), h, mi).getTime();
+}
 export const LOOKBACK_DAYS = 7;   // missed reminders older than this are dropped
 export const remId = (kind, id) => `${kind[0]}_${id}`;
 const okAt = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) ? s : '');
@@ -56,7 +67,7 @@ export function fireTimes(r, ctx, from, to) {
     else if (r.before !== null) {
       const day = t.due || t.date; if (!day) return [];
       const time = (ctx.times[t.id] && ctx.times[t.id].start) || DAY_START;
-      push(toMs(`${day}T${time}`) - r.before * 6e4);
+      push(fireTime(day, time, r.before));
     }
   } else if (r.kind === 'event') {
     const e = ctx.events.find((x) => x.id === r.target);
@@ -66,7 +77,7 @@ export function fireTimes(r, ctx, from, to) {
       // occurrences whose fire time can fall inside the window
       const span = Math.ceil(r.before / 1440) + 1;
       for (let d = addDays(dayOf(from), -1); d <= addDays(dayOf(to), span); d = addDays(d, 1)) {
-        if (occursOn(e, d)) push(toMs(`${d}T${e.start || DAY_START}`) - r.before * 6e4);
+        if (occursOn(e, d)) push(fireTime(d, e.start || DAY_START, r.before));
       }
     }
   } else if (r.kind === 'habit') {

@@ -1,19 +1,19 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.21';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.21';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.21';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.21';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.21';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.21';
-import { hasReminder } from './reminders.js?v=1.0.21';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.21';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.21';
-import { showToast } from './toast.js?v=1.0.21';
-import { startTour, account } from './help.js?v=1.0.21';
-import { ask } from './ui.js?v=1.0.21';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.21';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.22';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.22';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.22';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.22';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.22';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.22';
+import { hasReminder } from './reminders.js?v=1.0.22';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.22';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.22';
+import { showToast } from './toast.js?v=1.0.22';
+import { startTour, account } from './help.js?v=1.0.22';
+import { ask } from './ui.js?v=1.0.22';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.22';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -197,7 +197,8 @@ function settingsWindow() {
         <div class="set"><span>Folder colours</span>${old.length
           ? `<span class="muted">${plural(old.length, 'folder')} still ${old.length === 1 ? 'uses' : 'use'} v1 colours</span><button type="button" class="btn" data-palette>Switch to the v2 colours</button>`
           : '<span class="muted">All folders use the v2 colours</span>'}</div>
-        <p class="note">Theme and “Show folder as” follow your account to every device.</p></section>
+        <div class="set"><span>Czech holidays</span>${seg('holidays', p.holidays || 'on', [['on', 'Show'], ['off', 'Hide']])}</div>
+        <p class="note">Theme, “Show folder as” and holidays follow your account to every device. Holidays are the Czech public holidays, shown in Calendar and Day.</p></section>
       <section><h4>Reminders</h4>
         <div class="set"><span>Deadlines</span>${seg('deadlineReminder', p.deadlineReminder || '1440', [['off', 'No reminder'], ['0', 'Same day 09:00'], ['1440', '1 day before']])}</div>
         <div class="set"><span>Notifications</span>${!('Notification' in window) ? '<span class="muted">not supported in this browser</span>'

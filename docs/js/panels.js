@@ -1,18 +1,18 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=1.0.21';
+import { state, set, loadPrefs } from './state.js?v=1.0.22';
 import {
-  formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=1.0.21';
-import { icon } from './icons.js?v=1.0.21';
-import { renderDay } from './day.js?v=1.0.21';
-import { renderFolders } from './folders.js?v=1.0.21';
-import { toggleDone } from './actions.js?v=1.0.21';
-import { openEditor } from './editor.js?v=1.0.21';
-import { wasDragging } from './dnd.js?v=1.0.21';
-import { showTab } from './layout.js?v=1.0.21';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.21';
-import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.21';
+  formatHeading, addDays, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
+} from './model.js?v=1.0.22';
+import { icon } from './icons.js?v=1.0.22';
+import { renderDay } from './day.js?v=1.0.22';
+import { renderFolders } from './folders.js?v=1.0.22';
+import { toggleDone } from './actions.js?v=1.0.22';
+import { openEditor } from './editor.js?v=1.0.22';
+import { wasDragging } from './dnd.js?v=1.0.22';
+import { showTab } from './layout.js?v=1.0.22';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.22';
+import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.22';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,7 +64,7 @@ function renderCalendar(s) {
     const wd = (dt.getDay() + 6) % 7;
     const mk = other ? null : dayMarkers(tasks, d, s.today);
     const cls = ['day', other && 'other', !other && d < s.today && 'past', !other && wd > 4 && d >= s.today && 'weekend',
-      d === s.today && 'today', d === s.selected && 'sel'].filter(Boolean).join(' ');
+      d === s.today && 'today', d === s.selected && 'sel', !other && holidaysOn(d).length && loadPrefs().holidays !== 'off' && 'holiday'].filter(Boolean).join(' ');
     const marks = [];
     const words = [];
     if (mk) {
@@ -73,9 +73,12 @@ function renderCalendar(s) {
       if (mk.deadlines) { marks.push(`<span class="soon">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline', 'deadlines')); }
     }
     const evs = other ? [] : eventsOn(events, d);
+    const hols = other || loadPrefs().holidays === 'off' ? [] : holidaysOn(d);
+    if (hols.length) words.unshift(hols.map((h) => h.title).join(', '));
     if (evs.length) words.push(plural(evs.length, 'event', 'events'));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
-    const chips = evs.slice(0, 2).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (evs.length > 2 ? `<span class="evmore">+${evs.length - 2} more</span>` : '');
+    const items = hols.length + evs.length;
+    const chips = hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`).join('') + evs.slice(0, Math.max(0, 2 - hols.length)).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '');
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
   }).join('');

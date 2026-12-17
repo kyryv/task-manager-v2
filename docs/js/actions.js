@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.21';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.21';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.21';
-import { showToast } from './toast.js?v=1.0.21';
-import { celebrate } from './ui.js?v=1.0.21';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.21';
+import { state, savePrefs } from './state.js?v=1.0.22';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.22';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.22';
+import { showToast } from './toast.js?v=1.0.22';
+import { celebrate } from './ui.js?v=1.0.22';
+import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.22';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -331,7 +331,7 @@ export const habitAmount = (id, date = state.today) => amountOn(state.logs, id, 
 export const thisWeek = () => weekStart(state.today);
 
 /* ---------- reminders ---------- */
-const BEFORE_WORDS = { 0: 'at the time', 15: '15 minutes before', 60: '1 hour before', 180: '3 hours before', 1440: '1 day before', 2880: '2 days before', 10080: '1 week before' };
+const BEFORE_WORDS = { 0: 'at the time', 15: '15 minutes before', 60: '1 hour before', 180: '3 hours before', 1440: '1 day before', 2880: '2 days before', 10080: '1 week before', 43200: '1 month before' };
 // Set (or switch off) the reminder of an item. kind: 'task' | 'event' | 'habit'. With Undo.
 export function setReminder(kind, target, patch) {
   const id = remIdOf(kind, target);

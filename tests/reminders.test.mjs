@@ -76,3 +76,12 @@ test('a stored default reminder keeps its read state and follows the current def
   assert.equal(r.readUntil, 5);
   assert.equal(taskReminder(t, new Map([[stored.id, stored]]), null), null);
 });
+
+test('birthday "1 month before" fires on the same date one calendar month earlier', async () => {
+  const { fireTime, MONTH_BEFORE } = await import('../docs/js/reminders-model.js');
+  const at = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  assert.equal(at(fireTime('2027-01-16', '09:00', MONTH_BEFORE)), '2026-12-16 9:00');
+  assert.equal(at(fireTime('2027-03-31', '09:00', MONTH_BEFORE)), '2027-2-28 9:00');
+  assert.equal(at(fireTime('2028-03-31', '09:00', MONTH_BEFORE)), '2028-2-29 9:00');
+  assert.equal(at(fireTime('2027-01-16', '09:00', 1440)), '2027-1-15 9:00');
+});

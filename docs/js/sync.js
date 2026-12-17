@@ -1,10 +1,10 @@
 // Saving. Changes apply to the in-memory store at once and are written to Firestore 250 ms later in one batch
 // (like v1). Incoming snapshots never overwrite a change that has not been saved yet ("your own edits win").
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.21';
-import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.21';
-import { normGoal } from './goals-model.js?v=1.0.21';
-import { normReminder } from './reminders-model.js?v=1.0.21';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.22';
+import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.22';
+import { normGoal } from './goals-model.js?v=1.0.22';
+import { normReminder } from './reminders-model.js?v=1.0.22';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 const dirty = new Set();         // task ids changed locally, not yet saved
@@ -32,7 +32,7 @@ export function receiveTasks(list) {
 export function receiveFolders(list) { if (!dirtyCats) set({ folders: list }); }
 
 /* ---------- settings that follow the account (meta/v2prefs); the rest stay on the device ---------- */
-export const SYNCED = ['theme', 'folderDisplay', 'checkin', 'deadlineReminder', 'remindersSince'];
+export const SYNCED = ['theme', 'folderDisplay', 'checkin', 'deadlineReminder', 'remindersSince', 'holidays'];
 export const applyTheme = () => { document.documentElement.dataset.theme = loadPrefs().theme === 'taskos' ? 'taskos' : ''; };
 export function setSetting(key, value) {
   savePrefs({ [key]: value });

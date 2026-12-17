@@ -1,17 +1,17 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.21';
-import { formatDay, addDays } from './model.js?v=1.0.21';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.21';
-import { isQuest } from './goals-model.js?v=1.0.21';
-import { setReminder, readReminders } from './actions.js?v=1.0.21';
-import { setSetting } from './sync.js?v=1.0.21';
-import { icon } from './icons.js?v=1.0.21';
-import { openEditor } from './editor.js?v=1.0.21';
-import { openEventEditor } from './eventeditor.js?v=1.0.21';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.21';
-import { selectDay } from './panels.js?v=1.0.21';
+import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.22';
+import { formatDay, addDays } from './model.js?v=1.0.22';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.22';
+import { isQuest } from './goals-model.js?v=1.0.22';
+import { setReminder, readReminders } from './actions.js?v=1.0.22';
+import { setSetting } from './sync.js?v=1.0.22';
+import { icon } from './icons.js?v=1.0.22';
+import { openEditor } from './editor.js?v=1.0.22';
+import { openEventEditor } from './eventeditor.js?v=1.0.22';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.22';
+import { selectDay } from './panels.js?v=1.0.22';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
@@ -43,7 +43,7 @@ function why(x) {
   const day = x.kind === 'event' ? null : x.item.due || x.item.date;
   const what = x.kind === 'event' ? (x.item.start ? `starts ${x.item.start}` : 'all day') : x.item.due ? `due ${formatDay(x.item.due, state.today)}` : day ? formatDay(day, state.today) : '';
   if (r.at) return what;
-  const lbl = (BEFORE_OPTIONS.find(([m]) => m === r.before) || [0, `${r.before} min before`])[1].toLowerCase();
+  const lbl = ([...BEFORE_OPTIONS, MONTH_OPTION].find(([m]) => m === r.before) || [0, `${r.before} min before`])[1].toLowerCase();
   return `${lbl}${r.auto ? ' (default)' : ''} · ${what}`;
 }
 
@@ -190,7 +190,8 @@ export function reminderField(kind, id) {
   const r = kind === 'task' ? taskReminder(item, byId, defaultBefore()) : byId.get(remId('event', id));
   const hasDay = kind === 'event' || !!(item.due || item.date);
   const cur = r && r.auto ? String(r.before) : choiceOf(r);
-  const opts = [['', 'None'], ...(hasDay ? BEFORE_OPTIONS.map(([m, l]) => [String(m), l + (r && r.auto && r.before === m ? ' (default)' : '')]) : []), ['at', 'On a date and time…']];
+  const before = kind === 'event' && item.type === 'birthday' ? [...BEFORE_OPTIONS, MONTH_OPTION] : BEFORE_OPTIONS;
+  const opts = [['', 'None'], ...(hasDay ? before.map(([m, l]) => [String(m), l + (r && r.auto && r.before === m ? ' (default)' : '')]) : []), ['at', 'On a date and time…']];
   const atVal = r && r.at ? r.at : `${(kind === 'task' ? item.due || item.date : item.date) || state.today}T${DAY_START}`;
   const st = r ? remStatus(r, ctx(), Date.now(), 0) : null;
   return `<label class="fld"><span>Reminder</span><span class="frow">

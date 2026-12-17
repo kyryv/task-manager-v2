@@ -265,3 +265,31 @@ export function dayMarkers(tasks, day, today = todayStr()) {
 
 // "Open tasks" in a folder = main tasks that are not done or deleted (steps count inside their task).
 export const openTasksIn = (catId, tasks) => tasks.filter((t) => isActive(t) && t.cat === catId && !t.parent).length;
+
+/* ---------- Czech public holidays (státní a ostatní svátky; Good Friday and Easter Monday move with Easter) ---------- */
+// Easter Sunday, Gregorian calendar (Meeus / Jones / Butcher).
+export function easterSunday(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return ymd(new Date(y, month - 1, day));
+}
+const CZ_FIXED = [
+  ['01-01', 'New Year’s Day · Czech State Restoration Day'], ['05-01', 'Labour Day'], ['05-08', 'Liberation Day'],
+  ['07-05', 'Saints Cyril and Methodius Day'], ['07-06', 'Jan Hus Day'], ['09-28', 'St Wenceslas Day · Czech Statehood Day'],
+  ['10-28', 'Independent Czechoslovak State Day'], ['11-17', 'Struggle for Freedom and Democracy Day'],
+  ['12-24', 'Christmas Eve'], ['12-25', 'Christmas Day'], ['12-26', 'St Stephen’s Day'],
+];
+const holidayCache = new Map();
+export function czechHolidays(y) {
+  if (!holidayCache.has(y)) {
+    const easter = easterSunday(y);
+    const list = CZ_FIXED.map(([md, title]) => ({ date: `${y}-${md}`, title }))
+      .concat([{ date: addDays(easter, -2), title: 'Good Friday' }, { date: addDays(easter, 1), title: 'Easter Monday' }])
+      .sort((a, b) => a.date.localeCompare(b.date));
+    holidayCache.set(y, list);
+  }
+  return holidayCache.get(y);
+}
+export const holidaysOn = (day) => czechHolidays(+day.slice(0, 4)).filter((h) => h.date === day);

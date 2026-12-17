@@ -1,11 +1,11 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.21';
-import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.21';
-import { formatHeading, repeatLabel, parseSpec } from './model.js?v=1.0.21';
-import { icon } from './icons.js?v=1.0.21';
-import { reminderField } from './reminders.js?v=1.0.21';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.21';
+import { state, subscribe } from './state.js?v=1.0.22';
+import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.22';
+import { formatHeading, repeatLabel, parseSpec } from './model.js?v=1.0.22';
+import { icon } from './icons.js?v=1.0.22';
+import { reminderField } from './reminders.js?v=1.0.22';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.22';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -145,7 +145,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       ${st.type === 'online' ? '<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off"></label>' : '<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off"></label>'}
       <div class="frow2"><label class="fld"><span>Repeat</span><select id="neRepeat">${REPEATS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
         <label class="fld"><span>Folder</span><select id="neFolder">${folderOptions(state.folderFilter)}</select></label></div>`}
-      <label class="fld"><span>Reminder</span><select id="neRemind">${[['', 'None'], ['0', bday ? 'On the day, 09:00' : 'At the start'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', bday ? '1 day before, 09:00' : '1 day before'], ['10080', '1 week before']]
+      <label class="fld"><span>Reminder</span><select id="neRemind">${[['', 'None'], ['0', bday ? 'On the day, 09:00' : 'At the start'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', bday ? '1 day before, 09:00' : '1 day before'], ['10080', '1 week before'], ...(bday ? [['43200', '1 month before, 09:00']] : [])]
         .map(([v, l]) => `<option value="${v}"${v === st.remind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;

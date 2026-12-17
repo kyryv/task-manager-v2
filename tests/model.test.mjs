@@ -109,3 +109,16 @@ test('folders keep unknown fields, get default icons, and ignore broken parents'
   assert.equal(f[2].parent, '');
   assert.equal(normCats(null).length, 3); // v1 defaults when the document does not exist
 });
+
+test('Czech public holidays: 13 a year, Easter-dependent ones move', async () => {
+  const { czechHolidays, holidaysOn, easterSunday } = await import('../docs/js/model.js');
+  assert.equal(easterSunday(2026), '2026-04-05');
+  assert.equal(easterSunday(2027), '2027-03-28');
+  const y26 = czechHolidays(2026);
+  assert.equal(y26.length, 13);
+  assert.deepEqual(holidaysOn('2026-04-03').map((h) => h.title), ['Good Friday']);
+  assert.deepEqual(holidaysOn('2026-04-06').map((h) => h.title), ['Easter Monday']);
+  assert.deepEqual(holidaysOn('2027-03-29').map((h) => h.title), ['Easter Monday']);
+  assert.equal(holidaysOn('2026-12-24')[0].title, 'Christmas Eve');
+  assert.equal(holidaysOn('2026-12-17').length, 0);
+});
