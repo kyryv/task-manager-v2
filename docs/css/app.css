@@ -85,7 +85,11 @@ button.chip:hover { background: var(--card); }
 .split-h { grid-area: 2 / 1 / 3 / 2; cursor: row-resize; }
 .split-h i { width: 40px; height: 4px; }
 .split:hover i, .split:focus-visible i { background: var(--accent-text); }
-.knob { grid-area: 2 / 2; z-index: 2; place-self: center; width: 18px; height: 18px; border-radius: 50%; background: var(--text); border: 3px solid var(--shell); cursor: move; touch-action: none; }
+.knob { grid-area: 2 / 2; z-index: 2; place-self: center; position: relative; width: 44px; height: 44px; cursor: move; touch-action: none; border-radius: 8px; }
+.knob::before, .knob::after { content: ''; position: absolute; background: rgba(255,255,255,.35); border-radius: 2px; }
+.knob::before { left: 20px; top: 2px; width: 4px; height: 40px; }   /* up + down */
+.knob::after { left: 2px; top: 20px; width: 22px; height: 4px; }    /* left */
+.knob:hover::before, .knob:hover::after, .knob:focus-visible::before, .knob:focus-visible::after { background: var(--accent-text); }
 .grid.dragging { user-select: none; }
 .grid[data-max] > .panel:not([data-max-on]) , .grid[data-max] > .split, .grid[data-max] > .knob { display: none; }
 .grid[data-max] > .panel[data-max-on] { grid-area: 1 / 1 / 4 / 4; }
@@ -240,8 +244,9 @@ button.chip:hover { background: var(--card); }
 .drophint { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; background: var(--shell); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: var(--fs-sm); font-weight: 600; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 @container panel (max-width: 560px) {
-  .daybody { grid-template-columns: 1fr; grid-template-rows: auto minmax(260px, 1fr); }
-  .daylist { overflow: visible; }
+  /* narrow: list on top at its full height, Schedule below it; the panel body scrolls as a whole */
+  .daybody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(260px, 1fr); overflow-y: auto; overflow-x: hidden; }
+  .daylist { overflow: visible; min-height: auto; margin: 0 -8px; padding: 6px 8px; }
   .sched { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; }
   .meta .par { display: none; }
 }

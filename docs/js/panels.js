@@ -1,17 +1,18 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set } from './state.js?v=1.0.14';
+import { state, set } from './state.js?v=1.0.15';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=1.0.14';
-import { icon } from './icons.js?v=1.0.14';
-import { renderDay } from './day.js?v=1.0.14';
-import { renderFolders } from './folders.js?v=1.0.14';
-import { toggleDone } from './actions.js?v=1.0.14';
-import { openEditor } from './editor.js?v=1.0.14';
-import { wasDragging } from './dnd.js?v=1.0.14';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.14';
-import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.14';
+} from './model.js?v=1.0.15';
+import { icon } from './icons.js?v=1.0.15';
+import { renderDay } from './day.js?v=1.0.15';
+import { renderFolders } from './folders.js?v=1.0.15';
+import { toggleDone } from './actions.js?v=1.0.15';
+import { openEditor } from './editor.js?v=1.0.15';
+import { wasDragging } from './dnd.js?v=1.0.15';
+import { showTab } from './layout.js?v=1.0.15';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.15';
+import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.15';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,7 +118,11 @@ export function initPanels() {
       const cur = state.month || { y: parseD(state.selected).getFullYear(), m: parseD(state.selected).getMonth() };
       const d = new Date(cur.y, cur.m + (act === 'cal-next' ? 1 : -1), 1);
       set({ month: { y: d.getFullYear(), m: d.getMonth() } });
-    } else if (b.dataset.day) selectDay(b.dataset.day);
+    } else if (b.dataset.day) {
+      selectDay(b.dataset.day);
+      // phones: one tap on a calendar day opens it in Day (no extra tap on the Day tab)
+      if (b.closest('#p-calendar') && getComputedStyle(document.getElementById('tabs')).display !== 'none') showTab('day');
+    }
     else if (b.dataset.folder) set({ folderFilter: state.folderFilter === b.dataset.folder ? '' : b.dataset.folder });
   });
 }
