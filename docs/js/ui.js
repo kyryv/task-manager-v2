@@ -120,3 +120,28 @@ export function initAutoGrow() {
   const sheet = document.getElementById('editor');
   new MutationObserver(() => sheet.querySelectorAll('textarea.edtitle').forEach(fitTextarea)).observe(sheet, { childList: true });
 }
+
+// The editor grows out of the task / event / habit that opened it (1.0.27).
+export function initSheetGrow() {
+  const sheet = document.getElementById('editor'); if (!sheet) return;
+  const SRC = 'li, .blk, .evc, .evchip, .card, [data-open], [data-editquest], [data-edithabit], [data-kbclick]';
+  let origin = null;
+  const remember = (el) => { const o = el && !sheet.contains(el) && el.closest(SRC); if (o) origin = { r: o.getBoundingClientRect(), at: Date.now() }; };
+  document.addEventListener('pointerdown', (e) => remember(e.target), true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') remember(document.activeElement); }, true);
+  let wasHidden = sheet.hidden;
+  new MutationObserver(() => {
+    const opened = wasHidden && !sheet.hidden; wasHidden = sheet.hidden;
+    if (!opened || !origin || Date.now() - origin.at > 1500 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const o = origin.r; origin = null;
+    const r = sheet.getBoundingClientRect();
+    if (!o.width || !r.width) return;
+    const sx = Math.max(0.05, o.width / r.width), sy = Math.max(0.03, o.height / r.height);
+    sheet.getAnimations().forEach((a) => a.cancel());
+    sheet.animate([
+      { transformOrigin: 'top left', transform: `translate(${o.left - r.left}px, ${o.top - r.top}px) scale(${sx}, ${sy})`, opacity: 0.4 },
+      { transformOrigin: 'top left', transform: 'none', opacity: 1 },
+    ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    [...sheet.children].forEach((c) => c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' }));
+  }).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+}
