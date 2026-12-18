@@ -5,12 +5,12 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.27';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.27';
-import { newHabit } from './goaleditor.js?v=1.0.27';
-import { isQuest } from './goals-model.js?v=1.0.27';
-import { formatHeading } from './model.js?v=1.0.27';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.27';
+import { state } from './state.js?v=1.0.28';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.28';
+import { newHabit } from './goaleditor.js?v=1.0.28';
+import { isQuest } from './goals-model.js?v=1.0.28';
+import { formatHeading } from './model.js?v=1.0.28';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.28';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -114,10 +114,8 @@ function sortMove(e) {
   const r = S.list.getBoundingClientRect();
   const inside = e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 40 && e.clientY < r.bottom + 40;
   S.list.classList.toggle('sort-away', !inside);
-  drag.ghost.style.opacity = inside ? '0' : '';
   if (!inside) { S.units.forEach((u) => u.els.forEach((el) => { el.style.transform = ''; })); return false; }
   const dy = e.clientY - S.y0 + (S.sc.scrollTop - S.s0);
-  S.me.els.forEach((el) => { el.style.transform = `translateY(${dy}px)`; });
   // a row makes way as soon as the dragged row's leading edge passes its middle
   const top = S.me.top + dy, bottom = top + S.me.h;
   const others = S.units.filter((u) => u !== S.me);
@@ -127,6 +125,10 @@ function sortMove(e) {
     const off = orig < S.from && i >= idx ? S.shift : orig > S.from && i < idx ? -S.shift : 0;
     u.els.forEach((el) => { el.style.transform = off ? `translateY(${off}px)` : ''; });
   });
+  // the faded row moves into the gap where the task will land; the floating card follows the pointer
+  const span = (a, b) => others.slice(a, b).reduce((n, u) => n + u.h + (S.shift - S.me.h), 0);
+  const slot = idx > S.from ? span(S.from, idx) : -span(idx, S.from);
+  S.me.els.forEach((el) => { el.style.transform = slot ? `translateY(${slot}px)` : ''; });
   drag.target = null;
   if (idx !== S.from) {
     const below = idx >= others.length;
