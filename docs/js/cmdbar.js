@@ -1,14 +1,14 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.23';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.23';
-import { icon } from './icons.js?v=1.0.23';
-import { selectDay } from './panels.js?v=1.0.23';
-import { showToast } from './toast.js?v=1.0.23';
-import { parseQuick } from './parse.js?v=1.0.23';
-import { addTask, addEvent } from './actions.js?v=1.0.23';
-import { presetFolder } from './folders.js?v=1.0.23';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.23';
-import { occursOn, addDays } from './model.js?v=1.0.23';
+import { state, set } from './state.js?v=1.0.24';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.24';
+import { icon } from './icons.js?v=1.0.24';
+import { selectDay } from './panels.js?v=1.0.24';
+import { showToast } from './toast.js?v=1.0.24';
+import { parseQuick } from './parse.js?v=1.0.24';
+import { addTask, addEvent } from './actions.js?v=1.0.24';
+import { presetFolder } from './folders.js?v=1.0.24';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.24';
+import { occursOn, addDays } from './model.js?v=1.0.24';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
@@ -22,9 +22,9 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.23';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.23';
-import { isQuest } from './goals-model.js?v=1.0.23';
+import { openEditor } from './editor.js?v=1.0.24';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.24';
+import { isQuest } from './goals-model.js?v=1.0.24';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 

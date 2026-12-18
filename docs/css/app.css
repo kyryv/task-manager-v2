@@ -624,7 +624,7 @@ svg[data-i="birthday"] { color: var(--bday); }
 .blk .rz.bot::after { bottom: 2px; }
 body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none !important; }
 
-/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.23) ----------
+/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.24) ----------
    One swipe row of places, the open folder at full width, rows with the title on up to 2 lines and WHEN · INFO under it. */
 .places { display: none; }
 .pill .sh { display: none; }
@@ -665,14 +665,14 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
   .trow .wc:empty + .wi:empty { display: none; }
 }
 
-/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.23) */
+/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.24) */
 .blk.short { align-items: center; padding-top: 0; padding-bottom: 0; }
 .blk.short .bt { display: flex; align-items: baseline; gap: 6px; }
 .blk.short .title { flex: 0 1 auto; min-width: 0; }
 .blk.short .bm { flex: none; white-space: nowrap; }
 .blk.short.ev .eic { height: 100%; }
 
-/* ---------- moving between Calendar and Day (1.0.23) ---------- */
+/* ---------- moving between Calendar and Day (1.0.24) ---------- */
 /* PC: the tapped day presses in (60 ms), then the new selected day springs back */
 .day { transition: transform 60ms cubic-bezier(.2,.8,.2,1), background-color 60ms; }
 .day.tapped { transform: scale(.94); background: rgba(0,87,183,.35); box-shadow: inset 0 0 0 2px var(--accent-text); }
@@ -692,16 +692,16 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
 @keyframes txOutR { to { transform: translateX(calc(100% + 12px)); } }
 @keyframes txInL { from { transform: translateX(calc(-100% - 12px)); } }
 
-/* ---------- Czech public holidays (1.0.23) ---------- */
+/* ---------- Czech public holidays (1.0.24) ---------- */
 .day.holiday:not(.sel) { background: var(--weekend); }
 .day .evc.holiday { background: rgba(199,146,234,.18); color: #E3C6F5; }
 .evchip.holiday { cursor: default; background: rgba(199,146,234,.14); color: #E3C6F5; }
 .evchip.holiday .title { color: var(--text); }
 
-/* touch screens: no resize handles on schedule blocks (1.0.23) */
+/* touch screens: no resize handles on schedule blocks (1.0.24) */
 @media (pointer: coarse) { .blk .rz { display: none; } }
 
-/* ---------- time picker (timepick.js, 1.0.23) ---------- */
+/* ---------- time picker (timepick.js, 1.0.24) ---------- */
 input.tp { width: 88px; text-align: center; font-variant-numeric: tabular-nums; cursor: pointer; }
 input.tp[aria-expanded="true"] { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }
 input.tp:disabled { cursor: default; opacity: .5; }
@@ -715,3 +715,8 @@ input.tp:disabled { cursor: default; opacity: .5; }
 .tpk-grid button:hover { box-shadow: inset 0 0 0 1px var(--muted); }
 .tpk-grid button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 @media (pointer: coarse) { .tpk-grid button { height: 40px; } }
+
+/* Reminder cards: a round, centred close button big enough to tap (1.0.24) */
+.ralert .racts .btn.icon { width: 32px; height: 32px; min-height: 0; padding: 0; justify-content: center; flex: none; }
+.ralert .racts { align-items: center; }
+@media (pointer: coarse) { .ralert .racts .btn.icon { width: 40px; height: 40px; } }

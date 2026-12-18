@@ -1,17 +1,17 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.23';
-import { formatDay, addDays } from './model.js?v=1.0.23';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.23';
-import { isQuest } from './goals-model.js?v=1.0.23';
-import { setReminder, readReminders } from './actions.js?v=1.0.23';
-import { setSetting } from './sync.js?v=1.0.23';
-import { icon } from './icons.js?v=1.0.23';
-import { openEditor } from './editor.js?v=1.0.23';
-import { openEventEditor } from './eventeditor.js?v=1.0.23';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.23';
-import { selectDay } from './panels.js?v=1.0.23';
+import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.24';
+import { formatDay, addDays } from './model.js?v=1.0.24';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.24';
+import { isQuest } from './goals-model.js?v=1.0.24';
+import { setReminder, readReminders } from './actions.js?v=1.0.24';
+import { setSetting } from './sync.js?v=1.0.24';
+import { icon } from './icons.js?v=1.0.24';
+import { openEditor } from './editor.js?v=1.0.24';
+import { openEventEditor } from './eventeditor.js?v=1.0.24';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.24';
+import { selectDay } from './panels.js?v=1.0.24';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
@@ -123,7 +123,7 @@ function act(e) {
   const x = li && findX(li.dataset.rem);
   if (b.hasAttribute('data-ropen') && x) { readReminders([x.r]); dismissAlert(x.r.id); toggleBell(false); openItem(x); }
   else if (b.dataset.rsnooze && x) { readReminders([x.r], { snoozeFor: b.dataset.rsnooze === 'tomorrow' ? tomorrowAt9() : +b.dataset.rsnooze }); dismissAlert(x.r.id); }
-  else if (b.hasAttribute('data-rread') && x) { readReminders([x.r]); dismissAlert(x.r.id); }
+  else if (b.hasAttribute('data-rread')) { if (x) readReminders([x.r]); if (li) dismissAlert(li.dataset.rem); }
   else if (b.hasAttribute('data-rallread')) { readReminders(lists().unread.map((y) => y.r)); clearAlerts(); }
   else if (b.dataset.rtab) { tab = b.dataset.rtab; renderBell(); }
   else if (b.hasAttribute('data-rclose')) { toggleBell(false); bellBtn().focus(); }
