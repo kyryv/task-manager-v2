@@ -1,17 +1,17 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.24';
-import { formatDay, addDays } from './model.js?v=1.0.24';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.24';
-import { isQuest } from './goals-model.js?v=1.0.24';
-import { setReminder, readReminders } from './actions.js?v=1.0.24';
-import { setSetting } from './sync.js?v=1.0.24';
-import { icon } from './icons.js?v=1.0.24';
-import { openEditor } from './editor.js?v=1.0.24';
-import { openEventEditor } from './eventeditor.js?v=1.0.24';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.24';
-import { selectDay } from './panels.js?v=1.0.24';
+import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.25';
+import { formatDay, addDays } from './model.js?v=1.0.25';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.25';
+import { isQuest } from './goals-model.js?v=1.0.25';
+import { setReminder, readReminders } from './actions.js?v=1.0.25';
+import { setSetting } from './sync.js?v=1.0.25';
+import { icon } from './icons.js?v=1.0.25';
+import { openEditor } from './editor.js?v=1.0.25';
+import { openEventEditor } from './eventeditor.js?v=1.0.25';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.25';
+import { selectDay } from './panels.js?v=1.0.25';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
@@ -141,14 +141,17 @@ function dismissAlert(id) { box().querySelectorAll(`[data-rem="${CSS.escape(id)}
 function clearAlerts() { box().innerHTML = ''; }
 function alertCard(x) {
   const div = document.createElement('div');
-  div.innerHTML = `<div class="ralert" role="alert" data-rem="${esc(x.r.id)}">${icon('reminder', 16)}<span class="rtxt"><b>${esc(x.item.title)}</b><span class="rwhy">${esc(why(x))}</span></span>
-    <span class="racts"><button type="button" class="btn sm2 primary" data-ropen>Open</button><button type="button" class="btn sm2" data-rsnooze="600000">10 min</button>
-    <button type="button" class="btn icon sm" data-rread aria-label="Mark as read">${icon('close', 16)}</button></span></div>`;
+  div.innerHTML = `<div class="ralert rcard" role="alert" data-rem="${esc(x.r.id)}" title="Open">${icon('reminder', 16)}<span class="rtxt"><b>${esc(x.item.title)}</b><span class="rwhy">${esc(why(x))}</span></span>
+    <span class="racts"><button type="button" class="btn sm2 primary" data-rread>Read</button>
+    <button type="button" class="btn icon sm rx" data-rhide aria-label="Hide (stays unread under the bell)" title="Hide · stays unread under the bell">${icon('close', 16)}</button></span></div>`;
   return div.firstElementChild;
 }
 function check() {
   renderBell();
   const unread = lists().unread;
+  // A card disappears once its reminder is read anywhere (another device, the bell, Mark all read).
+  const open = new Set(unread.map((x) => x.r.id));
+  box().querySelectorAll('.rcard[data-rem]').forEach((n) => { if (!open.has(n.dataset.rem)) n.remove(); });
   const live = [], missed = [];
   unread.forEach((x) => {
     const key = `${x.r.id}@${x.st.unread}`;
@@ -240,8 +243,10 @@ export function initReminders() {
   b.addEventListener('click', () => toggleBell());
   p.addEventListener('click', (e) => { act(e); });
   a.addEventListener('click', (e) => {
-    if (e.target.closest('[data-rdismiss]')) { e.target.closest('.ralert').remove(); return; }
-    act(e);
+    if (e.target.closest('[data-rdismiss], [data-rhide]')) { e.target.closest('.ralert').remove(); return; }
+    if (act(e) !== false) return;
+    const card = !e.target.closest('button') && e.target.closest('.rcard[data-rem]');
+    if (card) { const x = findX(card.dataset.rem); card.remove(); if (x) { readReminders([x.r]); openItem(x); } }
   });
   document.addEventListener('click', (e) => { if (bellOpen() && document.contains(e.target) && !e.target.closest('#bellPop, #bellBtn, #remAlerts')) toggleBell(false); });
   document.addEventListener('change', onFieldChange);

@@ -1,4 +1,4 @@
-// Time picker (1.0.24): one picker for every time field, on phones and PCs, instead of the browser's own
+// Time picker (1.0.25): one picker for every time field, on phones and PCs, instead of the browser's own
 // (Chrome's hour/minute columns on PC, the round clock on Android).
 // Every <input type="time"> in the app is turned into a small text field (same name, same "HH:MM" value), so the
 // editors keep working unchanged. Clicking it opens a panel right under the field: the 24 hours in a grid, then the
