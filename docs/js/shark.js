@@ -3,36 +3,39 @@
 // (icon and name) ends up inside its head; then it fades and the folder glows through it. Choosing another folder
 // makes it spit the old one out and swim back to its side; only once it is gone does a shark come for the new one.
 // Only the head and a little of the body show: the rest runs off past the panel's edge.
-const K = 1.15, VW = 240, VH = 140, W = VW * K, H = VH * K;
-const IN = { x: 185, y: 62 };   // where the folder sits once swallowed (inside the head, above the jaw line)
-const GAPE = { x: 212, y: 87 }; // where it sits between the open jaws
+// Drawn at 1:1 pixels and only as tall as one folder tile (plus the gaps around it), so it never covers a neighbour.
+const K = 0.95, VW = 212, VH = 76, W = VW * K, H = VH * K;
+const IN = { x: 150, y: 33 };   // where the folder (icon + name) sits once swallowed: inside the head, above the jaw line
+const GAPE = { x: 176, y: 54 }; // where it sits between the open jaws
 const SVG = `<svg viewBox="0 0 ${VW} ${VH}" width="${W}" height="${H}" aria-hidden="true">
   <defs>
     <linearGradient id="shkBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1F2C35"/><stop offset=".32" stop-color="#3A4C59"/><stop offset=".55" stop-color="#5A6D7A"/>
-      <stop offset=".6" stop-color="#93A2AB"/><stop offset=".64" stop-color="#D9DFE2"/><stop offset="1" stop-color="#ECEFF0"/></linearGradient>
-    <linearGradient id="shkHead" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1F2C35"/><stop offset=".38" stop-color="#3A4C59"/><stop offset=".6" stop-color="#5D707D"/>
-      <stop offset=".66" stop-color="#A4B1B8"/><stop offset=".7" stop-color="#DDE2E5"/><stop offset="1" stop-color="#E9EDEE"/></linearGradient>
-    <linearGradient id="shkJaw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6EAEC"/><stop offset="1" stop-color="#AEB9BF"/></linearGradient>
+      <stop offset="0" stop-color="#22397A"/><stop offset=".5" stop-color="#2F4E9C"/><stop offset=".7" stop-color="#3B5DB2"/>
+      <stop offset=".73" stop-color="#E4E9F4"/><stop offset="1" stop-color="#F6F8FC"/></linearGradient>
+    <linearGradient id="shkHead" x1=".15" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22397A"/><stop offset=".45" stop-color="#2F4E9C"/><stop offset=".64" stop-color="#3F63B8"/>
+      <stop offset=".68" stop-color="#E6EBF6"/><stop offset="1" stop-color="#F7F9FC"/></linearGradient>
+    <linearGradient id="shkJaw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3F6FB"/><stop offset="1" stop-color="#C5CFE3"/></linearGradient>
   </defs>
-  <path d="M0 22 C50 14 110 11 160 14 C166 15 170 16 172 18 L172 112 C150 122 120 128 90 131 C60 133 30 134 0 134 Z" fill="url(#shkBody)"/>
-  <path class="fin" d="M116 118 C126 128 142 138 166 141 C152 130 144 121 140 112 Z"/>
-  <path class="gill" d="M118 44 q-6 30 0 60 M127 42 q-6 31 0 62 M136 41 q-6 31 0 62 M145 42 q-5 30 0 60 M154 46 q-4 26 0 52"/>
-  <path class="throat" d="M156 104 L184 82 L190 104 L176 116 Z"/>
-  <g class="jaw lo">
-    <path d="M160 104 L220 84 C223 90 219 99 208 107 C194 117 176 123 160 126 Z" fill="url(#shkJaw)"/>
-    <path class="gum" d="M161 100 L219 80.5 L220 84 L160 104 Z"/>
-    <path class="tooth" d="M168.2 101.3 L171.2 92.0 L175.8 98.7 Z M178.2 98.0 L181.2 87.2 L185.8 95.4 Z M188.2 94.6 L191.2 82.8 L195.8 92.0 Z M198.2 91.3 L201.2 79.5 L205.8 88.7 Z M207.2 88.3 L210.2 78.0 L214.8 85.7 Z"/>
-  </g>
+  <path d="M0 7 C40 3 90 1 130 1.5 L134 2 L134 68 C110 72 60 74 0 74 Z" fill="url(#shkBody)"/>
+  <path class="shine" d="M20 9 C60 5 100 3 130 4"/>
+  <path class="gill" d="M102 24 q-3 13 0 26 M109 23 q-3 14 0 28 M116 23 q-3 14 0 28 M123 24 q-3 13 0 26"/>
+  <path class="throat" d="M128 66 L150 50 L152 76 L132 76 Z"/>
   <g class="jaw up">
-    <path d="M148 14 C184 18 212 30 228 46 C236 54 239 60 238 66 C237 72 232 75 226 77 C206 84 184 94 160 104 L150 104 Z" fill="url(#shkHead)"/>
-    <path class="gum" d="M160 104 C184 94 206 84 226 77 L227 80.5 C207 88 186 97.5 162 107.5 Z"/>
-    <path class="tooth" d="M163.8 102.4 L166.8 109.7 L172.2 99.0 Z M173.8 98.3 L176.8 107.6 L182.2 94.9 Z M183.8 94.2 L186.8 105.0 L192.2 90.8 Z M193.8 90.2 L196.8 102.0 L202.2 86.8 Z M203.8 86.1 L206.8 96.9 L212.2 82.7 Z M213.8 82.0 L216.8 90.3 L222.2 78.6 Z"/>
-    <path class="lip" d="M160 104 C184 94 206 84 226 77"/>
-    <path class="brow" d="M203 44 C209 40 218 40 224 45"/>
-    <path class="nostril" d="M224 57 q4 -2.4 8 .6"/>
-    <circle class="eye" cx="214" cy="51" r="4.4"/><circle class="glint" cx="215.6" cy="49.6" r=".9"/>
+    <path class="gum" d="M132 66 L196 59 L196 62.5 L133 69.5 Z"/>
+    <path class="tooth" d="M136.5 65.5 L140.0 70.6 L143.5 64.7 Z M144.5 64.6 L148.0 69.7 L151.5 63.8 Z M152.5 63.8 L156.0 68.9 L159.5 63.0 Z M160.5 62.9 L164.0 68.0 L167.5 62.1 Z M168.5 62.0 L172.0 67.1 L175.5 61.2 Z M176.5 61.1 L180.0 66.2 L183.5 60.3 Z M184.5 60.3 L188.0 65.4 L191.5 59.5 Z"/>
+    <path d="M124 2 C150 0 174 2 188 8 C200 13 208 24 209 35 C210 46 205 55 196 59 L132 66 L124 66 Z" fill="url(#shkHead)"/>
+    <path class="shine" d="M128 5 C152 4 172 6 186 11"/>
+    <path class="brow" d="M177 13 C184 9.5 191 10.5 197 16"/>
+    <circle class="sclera" cx="187" cy="22" r="6.6"/><circle class="iris" cx="188.4" cy="22.6" r="4.3"/>
+    <circle class="pupil" cx="189.2" cy="22.8" r="2.3"/><circle class="glint" cx="190.4" cy="21.2" r="1"/>
+    <ellipse class="nostril" cx="203.5" cy="33" rx="1.6" ry="1.1"/>
+  </g>
+  <g class="jaw lo">
+    <path d="M132 66 L196 59 C201 61 200 67 192 70 C176 74 152 75 132 73 Z" fill="url(#shkJaw)"/>
+    <path class="mouth" d="M134 66 L196 59 L195.5 54 L135 61 Z"/>
+    <path class="tooth" d="M140.5 65.1 L144.0 60.1 L147.5 64.3 Z M148.5 64.2 L152.0 59.2 L155.5 63.4 Z M156.5 63.3 L160.0 58.3 L163.5 62.5 Z M164.5 62.5 L168.0 57.5 L171.5 61.7 Z M172.5 61.6 L176.0 56.6 L179.5 60.8 Z M180.5 60.7 L184.0 55.7 L187.5 59.9 Z M187.5 59.9 L191.0 54.9 L194.5 59.1 Z"/>
+    <path class="lip" d="M132 66 L196 59"/>
   </g>
 </svg>`;
 
