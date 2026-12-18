@@ -121,7 +121,7 @@ export function initAutoGrow() {
   new MutationObserver(() => sheet.querySelectorAll('textarea.edtitle').forEach(fitTextarea)).observe(sheet, { childList: true });
 }
 
-// The editor grows out of the task / event / habit that opened it (1.0.33).
+// The editor grows out of the task / event / habit that opened it (1.0.34).
 export function initSheetGrow() {
   const sheet = document.getElementById('editor'); if (!sheet) return;
   const SRC = 'li, .blk, .evc, .evchip, .card, [data-open], [data-editquest], [data-edithabit], [data-kbclick]';
@@ -129,6 +129,10 @@ export function initSheetGrow() {
   const remember = (el) => { const o = el && !sheet.contains(el) && el.closest(SRC); if (o) origin = { r: o.getBoundingClientRect(), at: Date.now() }; };
   document.addEventListener('pointerdown', (e) => remember(e.target), true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') remember(document.activeElement); }, true);
+  // A plain box grows from the clicked row to where the editor really sits (its saved, dragged-to place:
+  // initSheetMove has already put it there), then the editor fades in over it. The editor itself is never
+  // moved or scaled, so it does not jump and its text is never squashed.
+  let ghost = null;
   let wasHidden = sheet.hidden;
   new MutationObserver(() => {
     const opened = wasHidden && !sheet.hidden; wasHidden = sheet.hidden;
@@ -136,12 +140,15 @@ export function initSheetGrow() {
     const o = origin.r; origin = null;
     const r = sheet.getBoundingClientRect();
     if (!o.width || !r.width) return;
-    const sx = Math.max(0.05, o.width / r.width), sy = Math.max(0.03, o.height / r.height);
-    sheet.getAnimations().forEach((a) => a.cancel());
-    sheet.animate([
-      { transformOrigin: 'top left', transform: `translate(${o.left - r.left}px, ${o.top - r.top}px) scale(${sx}, ${sy})`, opacity: 0.4 },
-      { transformOrigin: 'top left', transform: 'none', opacity: 1 },
-    ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    [...sheet.children].forEach((c) => c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' }));
+    if (ghost) ghost.remove();
+    const g = ghost = document.createElement('div');
+    g.className = 'sheet-ghost';
+    document.body.append(g);
+    const D = 300, radius = getComputedStyle(sheet).borderTopLeftRadius;
+    const box = (q, rad) => ({ left: q.left + 'px', top: q.top + 'px', width: q.width + 'px', height: q.height + 'px', borderRadius: rad });
+    g.animate([box(o, '8px'), box(r, radius)], { duration: D, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' })
+      .finished.then(() => g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished)
+      .then(() => g.remove(), () => g.remove());
+    sheet.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: D + 80, easing: 'ease-out' });
   }).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
 }
