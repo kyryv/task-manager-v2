@@ -5,12 +5,12 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.29';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.29';
-import { newHabit } from './goaleditor.js?v=1.0.29';
-import { isQuest } from './goals-model.js?v=1.0.29';
-import { formatHeading } from './model.js?v=1.0.29';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.29';
+import { state } from './state.js?v=1.0.30';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.30';
+import { newHabit } from './goaleditor.js?v=1.0.30';
+import { isQuest } from './goals-model.js?v=1.0.30';
+import { formatHeading } from './model.js?v=1.0.30';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.30';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -148,6 +148,11 @@ function endSort(S, dropped) {
 }
 
 function start(e, item) {
+  if (!item.isConnected) { // the list was redrawn between press and drag (e.g. right after a drop): use the new row
+    const k = item.dataset.dragId ? '[data-drag-id="' + CSS.escape(item.dataset.dragId) + '"]' : item.dataset.dragEvent ? '[data-drag-event="' + CSS.escape(item.dataset.dragEvent) + '"]' : item.dataset.dragFolder ? '[data-drag-folder="' + CSS.escape(item.dataset.dragFolder) + '"]' : '';
+    item = (k && [...document.querySelectorAll(k)].find((n) => n.offsetWidth)) || null;
+    if (!item) return;
+  }
   if (item.dataset.dragFolder) { startFolder(e, item); return; }
   const evId = item.dataset.dragEvent;
   const id = evId || item.dataset.dragId;
@@ -158,7 +163,7 @@ function start(e, item) {
   const ghost = document.createElement('div');
   ghost.className = 'ghost';
   ghost.textContent = t.title;
-  ghost.style.width = Math.min(260, r.width) + 'px';
+  ghost.style.width = Math.min(260, Math.max(r.width, 160)) + 'px';
   const hint = document.createElement('div');
   hint.className = 'drophint';
   document.body.append(ghost, hint);

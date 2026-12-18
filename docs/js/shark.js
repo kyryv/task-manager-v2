@@ -1,17 +1,18 @@
-// The folder picker's shark (1.0.29): instead of a grey highlight, a small shark swims in from the side of its
+// The folder picker's shark (1.0.30): instead of a grey highlight, a small shark swims in from the side of its
 // column and eats the chosen folder; after a moment the folder glows through its skin. Choosing another one makes
 // it spit the old folder out and swim back to the side it came from, while a new shark comes for the new one.
-const W = 96, H = 58;
-const SVG = `<svg viewBox="0 0 100 60" width="${W}" height="${H}" aria-hidden="true">
-  <path class="fin" d="M3 12 L20 29 L5 47 L13 30 Z"/>
-  <path class="fin" d="M45 16 L54 1 L63 15 Z"/>
-  <path class="skin" d="M18 30 C30 15 62 11 82 18 C89 21 94 25 96 29 L80 31 L76 38 C60 45 32 44 18 30 Z"/>
-  <path class="belly" d="M30 35 C45 42 64 42 77 37 L76 38 C62 45 40 45 30 35 Z"/>
-  <path class="fin" d="M50 38 L42 51 L60 40 Z"/>
-  <g class="jaw"><path class="skin" d="M79 32 L94 32 C91 37 85 40 76 39 Z"/><path class="tooth" d="M84 32 l1.4 2.2 l1.4 -2.2 Z M88.5 32 l1.3 2 l1.3 -2 Z"/></g>
-  <path class="tooth" d="M83 30.6 l1.4 -2 l1.4 2 Z M87.5 30.3 l1.3 -1.9 l1.3 1.9 Z"/>
-  <path class="gill" d="M69 22 q2 6 0 12 M73 21 q2 6 0 12"/>
-  <circle class="eye" cx="84" cy="23" r="2.1"/><circle class="shine" cx="84.7" cy="22.3" r=".6"/>
+// Only the head shows: the body runs off past the panel's edge. MX/MY = the middle of the closed mouth.
+const W = 140, H = 84, MX = 110, MY = 44;
+const SVG = `<svg viewBox="0 0 140 84" width="${W}" height="${H}" aria-hidden="true">
+  <path class="skin" d="M0 10 C30 6 56 8 76 16 L76 74 C50 76 24 78 0 78 Z"/>
+  <path class="belly" d="M0 66 C26 66 52 64 76 60 L76 74 C50 76 24 78 0 78 Z"/>
+  <g class="jaw lo"><path class="skin" d="M72 46 L128 46 C124 58 108 68 90 70 C80 71 74 64 72 56 Z"/>
+    <path class="belly" d="M78 60 C92 64 110 62 124 52 C116 64 102 70 90 70 C84 70 80 66 78 60 Z"/>
+    <path class="tooth" d="M86 46 l2.6 5 l2.6 -5 Z M96 46 l2.6 5 l2.6 -5 Z M106 46 l2.4 4.6 l2.4 -4.6 Z M116 46 l2 4 l2 -4 Z"/></g>
+  <g class="jaw up"><path class="skin" d="M70 14 C92 16 116 24 130 34 C136 38 138 42 136 44 L128 44 L72 44 Z"/>
+    <path class="tooth" d="M86 44 l2.6 -5 l2.6 5 Z M96 44 l2.6 -5 l2.6 5 Z M106 44 l2.4 -4.6 l2.4 4.6 Z M116 44 l2 -4 l2 4 Z"/>
+    <path class="gill" d="M66 22 q4 12 0 24 M72 22 q4 12 0 24"/>
+    <circle class="eye" cx="112" cy="28" r="3.4"/><circle class="shine" cx="113.2" cy="26.8" r="1"/></g>
 </svg>`;
 
 let cur = null; // { key, el, side, full }
@@ -24,9 +25,11 @@ function layerOf(panel) {
   return layer;
 }
 function spot(panel, target) {
-  const p = panel.getBoundingClientRect(), r = target.getBoundingClientRect();
-  const left = r.left - p.left + r.width / 2 - W / 2, top = r.top - p.top + r.height / 2 - H / 2;
-  const side = r.left + r.width / 2 < p.left + p.width / 2 ? 'left' : 'right';
+  const p = panel.getBoundingClientRect(), r = (target.firstElementChild || target).getBoundingClientRect(); // the icon itself
+  const top0 = layer ? layer.offsetTop : 0; // the layer starts below the panel's heading
+  const cx = r.left - p.left + r.width / 2, cy = r.top - p.top - top0 + r.height / 2;
+  const side = cx < p.width / 2 ? 'left' : 'right';
+  const left = side === 'left' ? cx - MX : cx - (W - MX), top = cy - MY;
   const away = side === 'left' ? -(left + W + 12) : p.width - left + 12; // fully past the panel's edge
   return { left, top, side, away };
 }
@@ -43,6 +46,7 @@ function swimOut(s) {
 export function updateShark() {
   const panel = document.getElementById('p-folders'); if (!panel) return;
   const layer = layerOf(panel);
+  const body = panel.querySelector('.pbody'); layer.style.top = (body ? body.offsetTop : 0) + 'px';
   const target = panel.querySelector('.dcol .dicon[aria-pressed="true"]');
   const visible = target && target.offsetWidth > 0;
   layer.hidden = !visible;
