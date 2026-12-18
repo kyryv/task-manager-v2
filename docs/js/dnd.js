@@ -5,12 +5,12 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.25';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.25';
-import { newHabit } from './goaleditor.js?v=1.0.25';
-import { isQuest } from './goals-model.js?v=1.0.25';
-import { formatHeading } from './model.js?v=1.0.25';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.25';
+import { state } from './state.js?v=1.0.26';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.26';
+import { newHabit } from './goaleditor.js?v=1.0.26';
+import { isQuest } from './goals-model.js?v=1.0.26';
+import { formatHeading } from './model.js?v=1.0.26';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.26';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -68,6 +68,83 @@ function moveFolder(tg) {
   return '';
 }
 
+// Reordering inside a folder list: the dragged row (with its steps) lifts and follows the pointer,
+// the other rows slide out of its way. Leaving the list falls back to the normal drag (folders, Done, Trash…).
+const depthOfEl = (el) => +(el.style.getPropertyValue('--depth') || 0);
+function unitOf(el) {
+  const els = [el]; const d = depthOfEl(el);
+  for (let n = el.nextElementSibling; n && depthOfEl(n) > d; n = n.nextElementSibling) els.push(n);
+  return els;
+}
+function scrollerOf(el) {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement;
+}
+function setupSort(item, e) {
+  const list = item.parentElement;
+  const kind = item.dataset.drop;
+  if (!list || (kind !== 'toprow' && kind !== 'steprow')) return null;
+  let heads;
+  if (kind === 'toprow') heads = [...list.children].filter((n) => n.dataset.drop === 'toprow');
+  else {
+    const t = state.tasks.find((x) => x.id === item.dataset.rowId); if (!t) return null;
+    const d = depthOfEl(item);
+    heads = [...list.children].filter((n) => n.dataset.drop === 'steprow' && depthOfEl(n) === d && (state.tasks.find((x) => x.id === n.dataset.rowId) || {}).parent === t.parent);
+  }
+  if (heads.length < 2) return null;
+  const sc = scrollerOf(list), s0 = sc.scrollTop;
+  const units = heads.map((h) => {
+    const els = unitOf(h); const a = els[0].getBoundingClientRect(), b = els[els.length - 1].getBoundingClientRect();
+    return { id: h.dataset.rowId, els, top: a.top + s0, h: b.bottom - a.top };
+  });
+  const from = units.findIndex((u) => u.id === item.dataset.rowId); if (from < 0) return null;
+  const me = units[from];
+  const gap = Math.max(0, units[1].top - (units[0].top + units[0].h));
+  me.els.forEach((el) => el.classList.add('lifted'));
+  units.forEach((u) => { if (u !== me) u.els.forEach((el) => el.classList.add('sorting')); });
+  list.classList.add('sort-list');
+  const win = list.closest('.win');
+  return { list, sc, s0, units, from, me, shift: me.h + gap, y0: e.clientY, kind, cat: win ? win.dataset.folderId || '' : '' };
+}
+function sortMove(e) {
+  const S = drag.sort;
+  const r = S.list.getBoundingClientRect();
+  const inside = e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 40 && e.clientY < r.bottom + 40;
+  S.list.classList.toggle('sort-away', !inside);
+  drag.ghost.style.opacity = inside ? '0' : '';
+  if (!inside) { S.units.forEach((u) => u.els.forEach((el) => { el.style.transform = ''; })); return false; }
+  const dy = e.clientY - S.y0 + (S.sc.scrollTop - S.s0);
+  S.me.els.forEach((el) => { el.style.transform = `translateY(${dy}px)`; });
+  // a row makes way as soon as the dragged row's leading edge passes its middle
+  const top = S.me.top + dy, bottom = top + S.me.h;
+  const others = S.units.filter((u) => u !== S.me);
+  const idx = others.filter((u) => { const mid = u.top + u.h / 2; return S.units.indexOf(u) < S.from ? top > mid : bottom > mid; }).length;
+  others.forEach((u, i) => {
+    const orig = S.units.indexOf(u);
+    const off = orig < S.from && i >= idx ? S.shift : orig > S.from && i < idx ? -S.shift : 0;
+    u.els.forEach((el) => { el.style.transform = off ? `translateY(${off}px)` : ''; });
+  });
+  drag.target = null;
+  if (idx !== S.from) {
+    const below = idx >= others.length;
+    const row = below ? others[others.length - 1].id : others[idx].id;
+    drag.target = S.kind === 'toprow' ? { kind: 'placelist', row, below, cat: S.cat, ids: S.units.map((u) => u.id) } : { kind: 'place', row, below };
+  }
+  drag.hint.hidden = true;
+  return true;
+}
+function endSort(S, dropped) {
+  S.list.classList.remove('sort-list', 'sort-away');
+  const clean = () => S.units.forEach((u) => u.els.forEach((el) => { el.classList.remove('lifted', 'sorting'); el.style.transform = ''; }));
+  if (!dropped) { clean(); return; }
+  // keep the new arrangement on screen until the list is redrawn in its new order
+  S.me.els.forEach((el) => el.classList.remove('lifted'));
+  setTimeout(clean, 400);
+}
+
 function start(e, item) {
   if (item.dataset.dragFolder) { startFolder(e, item); return; }
   const evId = item.dataset.dragEvent;
@@ -85,6 +162,8 @@ function start(e, item) {
   document.body.append(ghost, hint);
   item.classList.add('dragging-src');
   drag = { id, t, item, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
+  drag.sort = evId ? null : setupSort(item, e);
+  if (drag.sort) item.classList.remove('dragging-src');
   document.body.classList.add('is-dragging');
   try { getSelection().removeAllRanges(); } catch {}
   move(e);
@@ -94,6 +173,7 @@ function move(e) {
   drag.ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY - 14}px) rotate(-2deg)`;
   drag.shift = e.shiftKey;
   clearMarks();
+  if (drag.sort && sortMove(e)) return;
   const tg = targetAt(e.clientX, e.clientY);
   drag.target = null;
   let text = '';
@@ -176,6 +256,7 @@ function end(drop) {
   const d = drag; drag = null;
   d.ghost.remove(); d.hint.remove();
   d.item.classList.remove('dragging-src');
+  if (d.sort) endSort(d.sort, !!(drop && d.target && (d.target.kind === 'place' || d.target.kind === 'placelist')));
   document.body.classList.remove('is-dragging');
   clearMarks();
   justDragged = Date.now();

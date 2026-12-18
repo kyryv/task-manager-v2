@@ -624,7 +624,7 @@ svg[data-i="birthday"] { color: var(--bday); }
 .blk .rz.bot::after { bottom: 2px; }
 body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none !important; }
 
-/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.25) ----------
+/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.26) ----------
    One swipe row of places, the open folder at full width, rows with the title on up to 2 lines and WHEN · INFO under it. */
 .places { display: none; }
 .pill .sh { display: none; }
@@ -665,14 +665,14 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
   .trow .wc:empty + .wi:empty { display: none; }
 }
 
-/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.25) */
+/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.26) */
 .blk.short { align-items: center; padding-top: 0; padding-bottom: 0; }
 .blk.short .bt { display: flex; align-items: baseline; gap: 6px; }
 .blk.short .title { flex: 0 1 auto; min-width: 0; }
 .blk.short .bm { flex: none; white-space: nowrap; }
 .blk.short.ev .eic { height: 100%; }
 
-/* ---------- moving between Calendar and Day (1.0.25) ---------- */
+/* ---------- moving between Calendar and Day (1.0.26) ---------- */
 /* PC: the tapped day presses in (60 ms), then the new selected day springs back */
 .day { transition: transform 60ms cubic-bezier(.2,.8,.2,1), background-color 60ms; }
 .day.tapped { transform: scale(.94); background: rgba(0,87,183,.35); box-shadow: inset 0 0 0 2px var(--accent-text); }
@@ -692,16 +692,16 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
 @keyframes txOutR { to { transform: translateX(calc(100% + 12px)); } }
 @keyframes txInL { from { transform: translateX(calc(-100% - 12px)); } }
 
-/* ---------- Czech public holidays (1.0.25) ---------- */
+/* ---------- Czech public holidays (1.0.26) ---------- */
 .day.holiday:not(.sel) { background: var(--weekend); }
 .day .evc.holiday { background: rgba(199,146,234,.18); color: #E3C6F5; }
 .evchip.holiday { cursor: default; background: rgba(199,146,234,.14); color: #E3C6F5; }
 .evchip.holiday .title { color: var(--text); }
 
-/* touch screens: no resize handles on schedule blocks (1.0.25) */
+/* touch screens: no resize handles on schedule blocks (1.0.26) */
 @media (pointer: coarse) { .blk .rz { display: none; } }
 
-/* ---------- time picker (timepick.js, 1.0.25) ---------- */
+/* ---------- time picker (timepick.js, 1.0.26) ---------- */
 input.tp { width: 88px; text-align: center; font-variant-numeric: tabular-nums; cursor: pointer; }
 input.tp[aria-expanded="true"] { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }
 input.tp:disabled { cursor: default; opacity: .5; }
@@ -716,12 +716,12 @@ input.tp:disabled { cursor: default; opacity: .5; }
 .tpk-grid button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 @media (pointer: coarse) { .tpk-grid button { height: 40px; } }
 
-/* Reminder cards: a round, centred close button big enough to tap (1.0.25) */
+/* Reminder cards: a round, centred close button big enough to tap (1.0.26) */
 .ralert .racts .btn.icon { width: 32px; height: 32px; min-height: 0; padding: 0; justify-content: center; flex: none; }
 .ralert .racts { align-items: center; }
 @media (pointer: coarse) { .ralert .racts .btn.icon { width: 40px; height: 40px; } }
 
-/* Reminder cards (1.0.25): tap the card to open it, Read marks it read, × only hides it (it stays unread under the bell) */
+/* Reminder cards (1.0.26): tap the card to open it, Read marks it read, × only hides it (it stays unread under the bell) */
 .ralert.rcard { grid-template-columns: auto minmax(0, 1fr) auto; cursor: pointer; }
 .ralert.rcard:hover { background: var(--hover, rgba(255,255,255,.04)); }
 .ralert.rcard .racts { grid-column: auto; align-items: center; }
@@ -729,3 +729,10 @@ input.tp:disabled { cursor: default; opacity: .5; }
 .ralert .racts .btn.icon.rx .ic { margin: 0; }
 @media (pointer: coarse) { .ralert .racts .btn.icon.rx { width: 40px; height: 40px; } }
 .btn.bell .badge, .bell .badge { background: var(--overdue-fill); color: #fff; }
+
+/* Reordering in a folder list (1.0.26): the dragged row lifts, the others slide aside */
+.sort-list > .sorting { transition: transform 170ms cubic-bezier(.2,.8,.2,1); }
+.sort-list > .lifted { position: relative; z-index: 5; background: var(--card); box-shadow: 0 10px 26px rgba(0,0,0,.5), 0 0 0 1px var(--accent-text); scale: 1.02; cursor: grabbing; }
+.sort-list > .lifted + .lifted { box-shadow: 0 10px 26px rgba(0,0,0,.5); }
+.sort-list.sort-away > .lifted { opacity: .4; box-shadow: none; scale: 1; background: none; }
+@media (prefers-reduced-motion: reduce) { .sort-list > .sorting { transition: none; } }
