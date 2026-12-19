@@ -1,20 +1,20 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.34';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.34';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.34';
-import { updateShark } from './shark.js?v=1.0.34';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.34';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.34';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.34';
-import { hasReminder } from './reminders.js?v=1.0.34';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.34';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.34';
-import { showToast } from './toast.js?v=1.0.34';
-import { startTour, account } from './help.js?v=1.0.34';
-import { ask } from './ui.js?v=1.0.34';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.34';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.35';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.35';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.35';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.35';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.35';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.35';
+import { hasReminder } from './reminders.js?v=1.0.35';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.35';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.35';
+import { showToast } from './toast.js?v=1.0.35';
+import { startTour, account } from './help.js?v=1.0.35';
+import { ask } from './ui.js?v=1.0.35';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.35';
+import { biteFolder, playShark } from './shark.js?v=1.0.35';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -38,7 +38,7 @@ export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 /* ---------- desktop ---------- */
 function tile(f) {
   const on = state.openFolder === f.id || (state.openFolder && isInside(state.openFolder, f.id));
-  return `<button type="button" class="dicon" data-openfolder="${esc(f.id)}" data-drag-folder="${esc(f.id)}" data-drop="folder" data-folder-id="${esc(f.id)}" aria-pressed="${!!on}" title="${esc(f.name)} · ${openIn(f.id)} open">
+  return `<button type="button" class="dicon" data-openfolder="${esc(f.id)}" data-drag-folder="${esc(f.id)}" data-drop="folder" data-folder-id="${esc(f.id)}" style="--fc:${esc(f.color || 'var(--accent-text)')}"${on ? ' aria-current="true"' : ''} title="${esc(f.name)} · ${openIn(f.id)} open">
     <span style="color:${esc(f.color)}">${deskIcon(f.icon)}</span><span class="nm">${esc(f.name)}</span></button>`;
 }
 // The Folders "PC screen" (Figma, desktop A): folder icons down the left (Inbox, the folders, New folder), Settings /
@@ -47,9 +47,9 @@ const PITCH = 68; // one desktop icon (62) + gap (6)
 function desktop(win) {
   const inbox = state.tasks.filter((t) => isActive(t) && !t.parent && !folderById(t.cat)).length;
   const cur = state.openFolder || 'inbox';
-  const sysBtn = (id, ic, label, extra = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} aria-pressed="${cur === id}"><span>${icon(ic, 32)}</span><span class="nm">${label}</span></button>`;
+  const sysBtn = (id, ic, label, extra = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} style="--fc:var(--accent-text)"${cur === id ? ' aria-current="true"' : ''}><span>${icon(ic, 32)}</span><span class="nm">${label}</span></button>`;
   const left = [
-    `<button type="button" class="dicon" data-openfolder="inbox" data-drop="folder" data-folder-id="" aria-pressed="${cur === 'inbox'}" title="Inbox · ${inbox} open"><span>${icon('inbox', 32)}</span><span class="nm">Inbox</span></button>`,
+    `<button type="button" class="dicon" data-openfolder="inbox" data-drop="folder" data-folder-id="" style="--fc:var(--accent-text)"${cur === 'inbox' ? ' aria-current="true"' : ''} title="Inbox · ${inbox} open"><span>${icon('inbox', 32)}</span><span class="nm">Inbox</span></button>`,
     ...childrenOf('').map(tile),
     `<button type="button" class="dicon" data-newfolder=""><span>${deskIcon('plus', { dashed: true })}</span><span class="nm">New folder</span></button>`,
   ];
@@ -249,7 +249,7 @@ export function renderFolders(s) {
     if (on && (on.offsetLeft < pl.scrollLeft || on.offsetLeft + on.offsetWidth > pl.scrollLeft + pl.clientWidth)) pl.scrollLeft = on.offsetLeft - 8;
   }
   if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
-  updateShark();
+  playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
 }
 
 /* ---------- folder list edits (all with Undo) ---------- */
@@ -394,7 +394,11 @@ export function initFolders() {
     if (!b) return;
     e.stopPropagation();
     if (wasDragging()) return;
-    if (b.dataset.openfolder != null) set({ openFolder: b.dataset.openfolder, showFolderDone: false });
+    if (b.dataset.openfolder != null) {
+      // a new folder chosen in the sidebar columns (mouse, touch or keyboard): the shark bites it (not on load, not again)
+      if (b.matches('.dcol .dicon') && b.getAttribute('aria-current') !== 'true') biteFolder(b.dataset.openfolder);
+      set({ openFolder: b.dataset.openfolder, showFolderDone: false });
+    }
     else if (b.dataset.newfolder != null) openFolderDialog({ parent: b.dataset.newfolder });
     else if (b.dataset.editfolder) openFolderDialog({ id: b.dataset.editfolder });
     else if (b.hasAttribute('data-closefolder')) set({ openFolder: '' });
