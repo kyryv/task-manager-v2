@@ -5,12 +5,13 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.38';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.38';
-import { newHabit } from './goaleditor.js?v=1.0.38';
-import { isQuest } from './goals-model.js?v=1.0.38';
-import { formatHeading } from './model.js?v=1.0.38';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.38';
+import { state } from './state.js?v=1.0.39';
+import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.39';
+import { toggleWithHamster } from './hamster.js?v=1.0.39';
+import { newHabit } from './goaleditor.js?v=1.0.39';
+import { isQuest } from './goals-model.js?v=1.0.39';
+import { formatHeading } from './model.js?v=1.0.39';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.39';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -270,7 +271,7 @@ function end(drop) {
   if (!drop || !d.target) return;
   if (d.isFolder) { if (onFolderDrop) onFolderDrop(d.id, d.target); return; }
   if (d.target.kind === 'folder') { if (d.isEvent) moveEventToFolder(d.id, d.target.cat); else moveToFolder(d.id, d.target.cat); return; }
-  if (d.target.kind === 'done') { toggleDone(d.id); return; }
+  if (d.target.kind === 'done') { toggleWithHamster(d.id); return; }
   if (d.target.kind === 'quest') { makeQuest(d.id); return; }
   if (d.target.kind === 'step') { makeStep(d.id, d.target.parent); return; }
   if (d.target.kind === 'place') { placeStep(d.id, d.target.row, d.target.below); return; }
