@@ -1,4 +1,4 @@
-// "Bite and release" (1.0.37): a shark bites the folder you open, the folder glows, and the shark lets go.
+// "Bite and release" (1.0.38): a shark bites the folder you open, the folder glows, and the shark lets go.
 // The drawing is the two SVG layers from the design brief, unchanged: viewBox 240 × 220, drawn in the BITE pose,
 // 2 SVG units = 1 px at scale 1, made for a folder icon about 33 px wide. We scale it to our icon.
 // It is drawn on a layer of the Folders panel (not inside the tile), so only the panel's own edge cuts it: never a
@@ -20,9 +20,23 @@ export const SHARK = {
   // 0–80 swims in · 80–120 stops, mouth open · 120–160 fast, hard bite · 160–240 freezes at full bite
   // 240–360 icon bounces back (glow fades in 160–300) · 360–500 slow release · 500–560 swims back out
   t: { arrive: 80, bite: 120, close: 160, hold: 240, glow: 300, settle: 360, release: 500, leave: 560,
-    // the new folder's window (its real content, never a blank box) unfolds from the bitten tile's side over the
-    // previous window once the bite has landed and the folder glows fully; the previous window stays until the end
-    grow: 300, grown: 480 },
+  },
+  // TEST PAGE: the new folder's window arrives as a wave from the bitten icon. Ahead of the wave the old folder,
+  // behind it the new one. The edge (one formula, used for the cut and for the line, so they never part), for angle a:
+  //   amp = min(ampMax, r * ampPerPx);  edge = r + amp * (w1 * sin(f1*a + s1*p) + w2 * sin(f2*a + s2*p))
+  wave: {
+    start: 300, end: 700,                     // ms from the click: the wave moves for 400 ms
+    ease: (p) => 1 - (1 - p) ** 1.5,          // soft ease-out (gentle enough that the edge is still crossing at 75%)
+    over: 60,                                 // px past the farthest window corner, so the edge leaves the window
+    points: 360,                              // points on the edge (smooth: about 20 per ripple at full size)
+    ampMax: 10, ampPerPx: 0.04, f1: 12, s1: 5, w1: 0.7, f2: 7, s2: -3, w2: 0.3,
+    line: 2, lineAlpha: 0.9,                  // front edge: 2 px, folder colour
+    tail: 48, tailAlpha: 0.22, tailSteps: 16, // soft band behind the edge: folder colour 22% → transparent over 48 px
+    glow: 10, glowAlpha: 0.10, glowSteps: 6,  // in front of the edge: folder colour 10% → transparent over 10 px
+    fadeFrom: 0.75,                           // the line, tail and glow fade to 0 over the last 25% of the movement
+    edgeFade: 56,                             // px: the line, tail and glow fade out towards the window's side next to the
+                                              // folder, where the circle's edge runs almost along the border
+  },
   ease: {
     arrive: 'cubic-bezier(.2, .8, .3, 1)',   // swims in, mouth open (ease-out)
     close: 'cubic-bezier(.55, 0, 1, .7)',    // jaws snap shut, icon to 0.9 (fast, hard ease-in)
@@ -30,10 +44,10 @@ export const SHARK = {
     glow: 'ease-out',                        // glow fades in
     release: 'cubic-bezier(.45, 0, .25, 1)', // mouth opens slowly, lets go (ease-in-out)
     leave: 'cubic-bezier(.6, 0, .85, .5)',   // swims back out, mouth open (no fade)
-    grow: 'cubic-bezier(.2, .8, .2, 1)',     // the folder window unfolds from the tile (ease-out)
   },
 };
 export const sharkScale = () => SHARK.icon / SHARK.refIcon;
+const TOTAL = Math.max(SHARK.t.leave, SHARK.wave.end); // the layer stays until the shark has left and the wave is done
 
 // Colours: see .shark in app.css — built from the site's palette tokens, so the shark stays quiet and follows the theme.
 
@@ -128,10 +142,13 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A folder was chosen in the sidebar: stop any shark at once and start a new one. The folder opens immediately;
 // the panel re-renders and calls playShark(), which puts the shark on the new tile.
 export function biteFolder(id) {
-  const back = reduced() ? null : snapshotOld(); // before anything changes: the window that is open now, and its folder
+  const from = document.querySelector('#p-folders .dcol .dicon[aria-current="true"]')?.dataset.openfolder;
+  const skip = reduced() || test.quiet;
+  const back = skip ? null : snapshotOld(); // before anything changes: the window that is open now, and its folder
   stopShark();
-  if (reduced()) return;
-  run = { id: String(id), t0: performance.now(), anims: [], back };
+  if (skip) return;
+  test.last = { from, to: String(id) };
+  run = { id: String(id), t0: performance.now(), anims: [], back, pauseAt: null, raf: 0 };
 }
 
 // A copy of the open window and where it is (panel coordinates), so it can stay in place until the new one covers it.
@@ -149,7 +166,7 @@ function snapshotOld() {
 }
 
 export function stopShark() {
-  if (run) run.anims.forEach((a) => a.cancel());
+  if (run) { cancelAnimationFrame(run.raf); run.anims.forEach((a) => a.cancel()); }
   run = null;
   unmountShark();
 }
@@ -157,7 +174,9 @@ export function stopShark() {
 // Called after every render of the Folders panel: (re)mounts the shark at the point of its timeline it has reached.
 export function playShark() {
   if (!run) return;
-  const r = run, T = SHARK.t.leave, at = Math.min(T, performance.now() - r.t0);
+  const r = run, T = TOTAL, prev = r.anims[0];
+  const at = Math.min(T, r.pauseAt != null ? r.pauseAt : prev && prev.currentTime != null ? prev.currentTime : (performance.now() - r.t0) * test.speed);
+  cancelAnimationFrame(r.raf);
   r.anims.forEach((a) => a.cancel());
   r.anims = [];
   const tile = [...document.querySelectorAll('#p-folders .dcol .dicon[data-openfolder]')].find((t) => t.dataset.openfolder === r.id);
@@ -167,7 +186,11 @@ export function playShark() {
   const o = (ms) => ms / T, E = SHARK.ease, t = SHARK.t;
   const dx = (tile.closest('.dsys') ? 1 : -1) * SHARK.away * sharkScale();
   const opts = { duration: T, fill: 'both' };
-  const go = (el, frames, extra = {}) => { const a = el.animate(frames, { ...opts, ...extra }); a.currentTime = at; r.anims.push(a); return a; };
+  const go = (el, frames, extra = {}) => {
+    const a = el.animate(frames, { ...opts, ...extra });
+    a.playbackRate = test.speed; a.currentTime = at; if (r.pauseAt != null) a.pause();
+    r.anims.push(a); return a;
+  };
   const jaw = (deg) => [
     { offset: 0, transform: `rotate(${deg}deg)` },
     { offset: o(t.bite), transform: `rotate(${deg}deg)`, easing: E.close },
@@ -196,12 +219,14 @@ export function playShark() {
     go(tile, [{ offset: 0, opacity: 0 }, { offset: o(t.close), opacity: 0, easing: E.glow }, { offset: o(t.glow), opacity: 1 }, { offset: 1, opacity: 1 }],
       { pseudoElement: '::after', fill: 'none' });
   } catch { /* older browsers: the glow is simply there */ }
-  // Windows: a still copy of the previous window stays underneath until the end; a copy of the new window (its real
-  // content) unfolds over it from the bitten tile's side; the real new window is shown when the shark is done.
-  // Copies only, so nothing on the layer can be clicked.
+  // Windows: the new folder arrives as a wave from the bitten icon (SHARK.wave). Two copies sit on the layer at the
+  // window's place: the previous window below, the new one above, cut by the wave's edge. A canvas draws the edge line,
+  // the tail behind it and the glow in front of it from the same points. Copies only: nothing on the layer can be
+  // clicked and the layer is hidden from screen readers. The real new window is shown when the layer goes.
   const win = document.querySelector('#p-folders .dmid .win');
-  if (win) {
-    const panel = tile.closest('.panel'), pr = panel.getBoundingClientRect(), wr = win.getBoundingClientRect(), tr = tile.getBoundingClientRect();
+  if (win && test.mode === 'wave') {
+    const W = SHARK.wave, panel = tile.closest('.panel'), pr = panel.getBoundingClientRect(), wr = win.getBoundingClientRect();
+    const box = { x: wr.left - pr.left, y: wr.top - pr.top, w: wr.width, h: wr.height };
     const copy = (node, rect, cls) => {
       const wrap = document.createElement('div'), n = node.cloneNode(true);
       n.removeAttribute('id'); n.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
@@ -210,24 +235,131 @@ export function playShark() {
       wrap.append(n);
       return wrap;
     };
-    const fresh = copy(win, { x: wr.left - pr.left, y: wr.top - pr.top, w: wr.width, h: wr.height }, 'shk-new');
+    const fresh = copy(win, box, 'shk-new');
     st.prepend(fresh);
     if (r.back) {
       const old = copy(r.back.node, r.back.win, 'shk-old');
       st.prepend(old); // under the new one
       old.querySelectorAll('.wrows, .sets, .hlist').forEach((n, i) => { n.scrollTop = r.back.scroll[i] || 0; });
     }
-    const R = getComputedStyle(win).borderTopLeftRadius;
-    const top = Math.max(0, tr.top - wr.top), bottom = Math.max(0, wr.bottom - tr.bottom);
-    const strip = tile.closest('.dsys') ? `inset(${top}px 0px ${bottom}px ${wr.width - 2}px round ${R})` : `inset(${top}px ${wr.width - 2}px ${bottom}px 0px round ${R})`;
-    const full = `inset(0px 0px 0px 0px round ${R})`;
-    go(fresh, [
-      { offset: 0, opacity: 0, clipPath: strip },
-      { offset: o(t.grow), opacity: 0, clipPath: strip },
-      { offset: o(t.grow), opacity: 1, clipPath: strip, easing: E.grow },
-      { offset: o(t.grown), opacity: 1, clipPath: full },
-      { offset: 1, opacity: 1, clipPath: full }]);
+    const R = getComputedStyle(win).borderTopLeftRadius, dpr = window.devicePixelRatio || 1;
+    const cvs = document.createElement('canvas');
+    cvs.className = 'shk-wave';
+    cvs.width = Math.ceil(box.w * dpr); cvs.height = Math.ceil(box.h * dpr);
+    Object.assign(cvs.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px`, clipPath: `inset(0px round ${R})` });
+    const fromRight = !!tile.closest('.dsys');
+    cvs.style.maskImage = cvs.style.webkitMaskImage = `linear-gradient(to ${fromRight ? 'left' : 'right'}, transparent 0px, #000 ${W.edgeFade}px)`;
+    fresh.after(cvs);
+    const ctx = cvs.getContext('2d');
+    ctx.scale(dpr, dpr);
+    // the centre: the middle of the icon drawn on the bitten tile (window coordinates)
+    const ic = tile.querySelector(':scope > span:first-child svg'), icr = ic.getBoundingClientRect(), vb = ic.viewBox.baseVal, bb = ic.getBBox(), k = icr.width / vb.width;
+    const cx = icr.left + (bb.x - vb.x + bb.width / 2) * k - wr.left, cy = icr.top + (bb.y - vb.y + bb.height / 2) * k - wr.top;
+    r.centre = { x: cx + wr.left, y: cy + wr.top };
+    const rEnd = Math.max(...[[0, 0], [box.w, 0], [0, box.h], [box.w, box.h]].map(([x, y]) => Math.hypot(x - cx, y - cy))) + W.over;
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--fc, var(--accent-text))';
+    tile.append(probe);
+    const rgb = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).join(', ');
+    probe.remove();
+    const per = (total, n) => 1 - (1 - total) ** (1 / n); // alpha of one of n stacked strokes that add up to total
+    const draw = (ms) => {
+      const q = Math.min(1, Math.max(0, (ms - W.start) / (W.end - W.start)));
+      ctx.clearRect(0, 0, box.w, box.h);
+      if (q >= 1) { fresh.style.clipPath = 'none'; return; }
+      const rad = W.ease(q) * rEnd;
+      if (rad <= 0) { fresh.style.clipPath = 'inset(50%)'; return; }
+      const amp = Math.min(W.ampMax, rad * W.ampPerPx), pts = [];
+      for (let i = 0; i < W.points; i++) {
+        const a = (2 * Math.PI * i) / W.points;
+        const e = rad + amp * (W.w1 * Math.sin(W.f1 * a + W.s1 * q) + W.w2 * Math.sin(W.f2 * a + W.s2 * q));
+        pts.push([cx + e * Math.cos(a), cy + e * Math.sin(a)]);
+      }
+      fresh.style.clipPath = `polygon(${pts.map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`).join(', ')})`;
+      const path = new Path2D();
+      pts.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+      path.closePath();
+      ctx.globalAlpha = q < W.fadeFrom ? 1 : (1 - q) / (1 - W.fadeFrom);
+      ctx.lineJoin = 'round';
+      ctx.save(); ctx.clip(path); // tail: inside the circle, behind the edge
+      ctx.strokeStyle = `rgba(${rgb}, ${per(W.tailAlpha, W.tailSteps)})`;
+      for (let i = W.tailSteps; i >= 1; i--) { ctx.lineWidth = (2 * W.tail * i) / W.tailSteps; ctx.stroke(path); }
+      ctx.restore();
+      const outside = new Path2D(); outside.rect(-2, -2, box.w + 4, box.h + 4); outside.addPath(path);
+      ctx.save(); ctx.clip(outside, 'evenodd'); // glow: outside the circle, in front of the edge
+      ctx.strokeStyle = `rgba(${rgb}, ${per(W.glowAlpha, W.glowSteps)})`;
+      for (let i = W.glowSteps; i >= 1; i--) { ctx.lineWidth = (2 * W.glow * i) / W.glowSteps; ctx.stroke(path); }
+      ctx.restore();
+      ctx.strokeStyle = `rgba(${rgb}, ${W.lineAlpha})`; ctx.lineWidth = W.line; ctx.stroke(path); // the edge itself
+    };
+    const clock = r.anims[0];
+    draw(at);
+    const frame = () => { if (run !== r || !cvs.isConnected) return; draw(clock.currentTime ?? T); r.raf = requestAnimationFrame(frame); };
+    r.raf = requestAnimationFrame(frame);
     go(win, [{ opacity: 0 }, { opacity: 0 }]); // the real window appears when the layer goes, at the end
   }
   main.onfinish = () => { if (run === r) stopShark(); };
+}
+
+/* ---------- TEST PAGE ONLY (local server): Replay, 1× / 0.25×, progress slider, Wave / Immediate change ---------- */
+const ls = typeof localStorage !== 'undefined' ? localStorage : { getItem: () => null };
+const test = { speed: Number(ls.getItem('tm2.waveSpeed')) || 1, mode: ls.getItem('tm2.waveMode') || 'wave', quiet: false, last: null };
+
+async function replay(pauseAt = null) {
+  const L = test.last, P = document.getElementById('p-folders');
+  if (!L || !L.from || !P) return false;
+  const tileFor = (id) => P.querySelector(`.dcol .dicon[data-openfolder="${CSS.escape(id)}"]`);
+  stopShark();
+  if (tileFor(L.from)?.getAttribute('aria-current') !== 'true') {
+    test.quiet = true; tileFor(L.from)?.click(); test.quiet = false; // back to the old folder, no animation
+    for (let i = 0; i < 60 && tileFor(L.from)?.getAttribute('aria-current') !== 'true'; i++) await new Promise((ok) => requestAnimationFrame(ok));
+  }
+  tileFor(L.to)?.click();
+  if (run && pauseAt != null) { run.pauseAt = pauseAt; run.anims.forEach((a) => { a.pause(); a.currentTime = pauseAt; }); }
+  return true;
+}
+
+function initTest() {
+  if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || document.getElementById('shkTest')) return;
+  const el = document.createElement('div');
+  el.id = 'shkTest'; el.className = 'shk-test'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Wave test controls');
+  el.innerHTML = `<button type="button" data-t="replay">↻ Replay</button>
+    <span class="seg"><button type="button" data-speed="1">1×</button><button type="button" data-speed="0.25">0.25×</button></span>
+    <label>Wave <input type="range" min="0" max="100" step="1" value="0" data-t="seek"></label><output data-t="out">click a folder</output>
+    <span class="seg"><button type="button" data-mode="wave">Wave</button><button type="button" data-mode="instant">Immediate change</button></span>`;
+  document.body.append(el);
+  const seek = el.querySelector('[data-t="seek"]'), out = el.querySelector('[data-t="out"]'), W = SHARK.wave;
+  const sync = () => {
+    el.querySelectorAll('[data-speed]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === test.speed)));
+    el.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === test.mode)));
+  };
+  sync();
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.t === 'replay' && !(await replay())) out.textContent = 'click a folder first';
+    if (b.dataset.speed) { test.speed = Number(b.dataset.speed); localStorage.setItem('tm2.waveSpeed', b.dataset.speed); if (run) run.anims.forEach((a) => { a.playbackRate = test.speed; }); }
+    if (b.dataset.mode) { test.mode = b.dataset.mode; localStorage.setItem('tm2.waveMode', test.mode); }
+    sync();
+  });
+  let dragging = false;
+  seek.addEventListener('pointerdown', () => { dragging = true; });
+  addEventListener('pointerup', () => { dragging = false; });
+  seek.addEventListener('input', async () => {
+    const ms = W.start + ((W.end - W.start) * Number(seek.value)) / 100;
+    if (run) { run.pauseAt = ms; run.anims.forEach((a) => { a.pause(); a.currentTime = ms; }); } else if (!(await replay(ms))) out.textContent = 'click a folder first';
+  });
+  const tick = () => {
+    const a = run && run.anims[0], ms = a ? a.currentTime : null;
+    if (ms != null) {
+      const q = Math.min(1, Math.max(0, (ms - W.start) / (W.end - W.start)));
+      if (!dragging) seek.value = String(Math.round(q * 100));
+      out.textContent = `${Math.round(ms)} ms · wave ${Math.round(q * 100)}%${run.pauseAt != null ? ' · paused' : ''}`;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+if (typeof document !== 'undefined' && typeof location !== 'undefined') {
+  if (document.body) initTest(); else addEventListener('DOMContentLoaded', initTest);
 }
