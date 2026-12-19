@@ -1,4 +1,4 @@
-// "Bite and release" (1.0.35): a shark bites the folder you open, the folder glows, and the shark lets go.
+// "Bite and release" (1.0.36): a shark bites the folder you open, the folder glows, and the shark lets go.
 // The drawing is the two SVG layers from the design brief, unchanged: viewBox 240 × 220, drawn in the BITE pose,
 // 2 SVG units = 1 px at scale 1, made for a folder icon about 33 px wide. We scale it to our icon.
 // It is drawn on a layer of the Folders panel (not inside the tile), so only the panel's own edge cuts it: never a
@@ -90,7 +90,11 @@ export function mountShark(tile, pose = 'bite') {
   const name = document.createElement('div'), lr = at(label.getBoundingClientRect()), cs = getComputedStyle(label);
   name.className = 'shk-label';
   name.textContent = label.textContent;
-  Object.assign(name.style, { left: `${lr.x}px`, top: `${lr.y}px`, width: `${lr.w}px`, height: `${lr.h}px`, color: cs.color,
+  // A name that fits is given room to spare (fonts and rounding differ by a fraction of a pixel, which would add "…");
+  // only a name the tile itself cuts short is cut at exactly the same width.
+  const cut = label.scrollWidth > label.clientWidth + 0.5, pad = cut ? 0 : 12;
+  if (!cut) name.style.textOverflow = 'clip';
+  Object.assign(name.style, { left: `${lr.x - pad}px`, top: `${lr.y}px`, width: `${lr.w + 2 * pad}px`, height: `${lr.h}px`, color: cs.color,
     fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontStyle: cs.fontStyle, lineHeight: cs.lineHeight,
     letterSpacing: cs.letterSpacing, textAlign: cs.textAlign });
   st.querySelector('.shark-back').after(icon);
