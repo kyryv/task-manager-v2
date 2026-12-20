@@ -1,5 +1,5 @@
 // Text decode: when a folder opens its subfolder (or goes back up), the window's
-// texts scramble and then settle letter by letter, left to right (1.0.48).
+// texts scramble and then settle letter by letter, left to right (1.0.49).
 // Vanilla take on the "DecryptedText" idea: each letter keeps its own width
 // (a hidden copy of the real letter), so nothing in the layout moves.
 
@@ -11,7 +11,7 @@ export const DECODE = {
   swap: 35,          // ms between two random glyphs on a scrambled letter
   scrambledOpacity: 0.55,
   pool: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#%&*+?<>/',
-  targets: ['.dmid .win .whead h3', '.dmid .win .wsum', '.dmid .win .wrows .title'],
+  targets: ['.dmid .win .whead h3', '.dmid .win .whead .wn', '.dmid .win .wsum', '.dmid .win .wrows .title'],
 };
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -74,3 +74,22 @@ function frame(now) {
 
 function restore(el) { el.textContent = el.dataset.dc; delete el.dataset.dc; }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Hover on a folder's name: the text decodes into another word (e.g. "Edit") and back (1.0.49).
+export const SWAP = { every: 30, steps: 5 };
+export function swapText(el, to) {
+  if (!el || to == null) return;
+  clearInterval(el._sw);
+  if (reduced()) { el.textContent = to; return; }
+  const from = el.textContent, len = Math.max(from.length, to.length);
+  let k = 0;
+  el._sw = setInterval(() => {
+    k++;
+    const keep = Math.round(to.length * k / SWAP.steps);
+    if (k >= SWAP.steps) { clearInterval(el._sw); el.textContent = to; return; }
+    const n = Math.round(len + (to.length - len) * k / SWAP.steps);
+    let out = to.slice(0, keep);
+    for (let i = keep; i < n; i++) out += DECODE.pool[(Math.random() * DECODE.pool.length) | 0];
+    el.textContent = out;
+  }, SWAP.every);
+}
