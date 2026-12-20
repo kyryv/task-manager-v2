@@ -1,4 +1,4 @@
-// "Bite and release" (1.0.40): a shark bites the folder you open, the folder glows, and the shark lets go.
+// "Bite and release" (1.0.41): a shark bites the folder you open, the folder glows, and the shark lets go.
 // The drawing is the two SVG layers from the design brief, unchanged: viewBox 240 × 220, drawn in the BITE pose,
 // 2 SVG units = 1 px at scale 1, made for a folder icon about 33 px wide. We scale it to our icon.
 // It is drawn on a layer of the Folders panel (not inside the tile), so only the panel's own edge cuts it: never a
