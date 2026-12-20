@@ -1,15 +1,15 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state, loadPrefs } from './state.js?v=1.0.43';
+import { state, loadPrefs } from './state.js?v=1.0.44';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn,
-} from './model.js?v=1.0.43';
-import { icon } from './icons.js?v=1.0.43';
-import { folderDisplay } from './folders.js?v=1.0.43';
-import { habitsForDay } from './goals.js?v=1.0.43';
-import { hasReminder } from './reminders.js?v=1.0.43';
-import { openEditor } from './editor.js?v=1.0.43';
+} from './model.js?v=1.0.44';
+import { icon } from './icons.js?v=1.0.44';
+import { folderDisplay } from './folders.js?v=1.0.44';
+import { habitsForDay } from './goals.js?v=1.0.44';
+import { hasReminder } from './reminders.js?v=1.0.44';
+import { openEditor } from './editor.js?v=1.0.44';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -153,7 +153,7 @@ export function renderDay(s, tasks, events = []) {
         <button type="button" class="btn icon" data-act="day-prev" aria-label="Previous day">${icon('left', 16)}</button>
         <button type="button" class="btn icon" data-act="day-next" aria-label="Next day">${icon('right', 16)}</button></div>
       <span class="grow"></span>
-      <span class="chip dl7" title="Deadlines after today, up to 7 days ahead">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</span>
+      <button type="button" class="chip dl7" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlPop" title="Show deadlines in the next 7 days">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</button>
     </div>
     <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${lists(tasks)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
   renderDlBtn(deadlinesNext7(tasks, s.today), s.today);
@@ -164,7 +164,7 @@ export function renderDay(s, tasks, events = []) {
   lastVisible = tl.clientHeight > 0;
 }
 
-/* ---------- header "deadlines in the next 7 days" (phones, 1.0.43) ---------- */
+/* ---------- header "deadlines in the next 7 days" (phones, 1.0.44) ---------- */
 let dlList = [], dlToday = '';
 function renderDlBtn(list, today) {
   const b = document.getElementById('dlBtn'); if (!b) return;
@@ -189,12 +189,16 @@ function paintDl() {
         return `<li><button type="button" class="dlrow" data-dl="${esc(t.id)}"><span class="dot" style="background:${esc(f ? f.color : 'var(--accent)')}"></span><span class="t">${esc(t.title)}</span><span class="d ${t.due <= addDays(dlToday, 1) ? 'soon' : ''}">${formatDay(t.due, dlToday)}</span></button></li>`; }).join('')}</ul>`
     : '<p class="empty">Nothing due in the next 7 days.</p>');
 }
-function toggleDl(force) {
-  const p = dlPop(), b = document.getElementById('dlBtn');
+let dlAnchor = null;
+function toggleDl(force, anchor) {
+  const p = dlPop();
+  if (anchor) dlAnchor = anchor;
+  const b = dlAnchor && dlAnchor.isConnected && dlAnchor.getClientRects().length ? dlAnchor : document.getElementById('dlBtn');
   const show = force ?? p.hidden;
   p.hidden = !show; b.setAttribute('aria-expanded', String(show));
   if (show) { const r = b.getBoundingClientRect(); p.style.top = Math.round(r.bottom + 6) + 'px'; paintDl(); p.style.left = Math.max(8, Math.min(Math.round(r.left), innerWidth - p.offsetWidth - 8)) + 'px'; p.focus(); }
 }
-document.getElementById('dlBtn')?.addEventListener('click', () => toggleDl());
-document.addEventListener('click', (e) => { const p = document.getElementById('dlPop'); if (p && !p.hidden && !e.target.closest('#dlPop, #dlBtn')) toggleDl(false); });
-document.addEventListener('keydown', (e) => { const p = document.getElementById('dlPop'); if (e.key === 'Escape' && p && !p.hidden) { toggleDl(false); document.getElementById('dlBtn').focus(); } });
+document.getElementById('dlBtn')?.addEventListener('click', (e) => toggleDl(undefined, e.currentTarget));
+document.getElementById('p-day')?.addEventListener('click', (e) => { const c = e.target.closest('.dl7'); if (c) toggleDl(undefined, c); });
+document.addEventListener('click', (e) => { const p = document.getElementById('dlPop'); if (p && !p.hidden && !e.target.closest('#dlPop, #dlBtn, .dl7')) toggleDl(false); });
+document.addEventListener('keydown', (e) => { const p = document.getElementById('dlPop'); if (e.key === 'Escape' && p && !p.hidden) { toggleDl(false); (dlAnchor && dlAnchor.isConnected ? dlAnchor : document.getElementById('dlBtn')).focus(); } });
