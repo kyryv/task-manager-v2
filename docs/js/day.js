@@ -1,15 +1,15 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state, loadPrefs } from './state.js?v=1.0.42';
+import { state, loadPrefs } from './state.js?v=1.0.43';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn,
-} from './model.js?v=1.0.42';
-import { icon } from './icons.js?v=1.0.42';
-import { folderDisplay } from './folders.js?v=1.0.42';
-import { habitsForDay } from './goals.js?v=1.0.42';
-import { hasReminder } from './reminders.js?v=1.0.42';
-import { openEditor } from './editor.js?v=1.0.42';
+} from './model.js?v=1.0.43';
+import { icon } from './icons.js?v=1.0.43';
+import { folderDisplay } from './folders.js?v=1.0.43';
+import { habitsForDay } from './goals.js?v=1.0.43';
+import { hasReminder } from './reminders.js?v=1.0.43';
+import { openEditor } from './editor.js?v=1.0.43';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -164,7 +164,7 @@ export function renderDay(s, tasks, events = []) {
   lastVisible = tl.clientHeight > 0;
 }
 
-/* ---------- header "deadlines in the next 7 days" (phones, 1.0.42) ---------- */
+/* ---------- header "deadlines in the next 7 days" (phones, 1.0.43) ---------- */
 let dlList = [], dlToday = '';
 function renderDlBtn(list, today) {
   const b = document.getElementById('dlBtn'); if (!b) return;

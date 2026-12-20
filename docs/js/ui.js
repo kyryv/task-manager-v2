@@ -121,7 +121,7 @@ export function initAutoGrow() {
   new MutationObserver(() => sheet.querySelectorAll('textarea.edtitle').forEach(fitTextarea)).observe(sheet, { childList: true });
 }
 
-// The editor grows out of the task / event / habit that opened it (1.0.42).
+// The editor grows out of the task / event / habit that opened it (1.0.43).
 export function initSheetGrow() {
   const sheet = document.getElementById('editor'); if (!sheet) return;
   const SRC = 'li, .blk, .evc, .evchip, .card, [data-open], [data-editquest], [data-edithabit], [data-kbclick]';
