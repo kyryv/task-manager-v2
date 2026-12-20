@@ -1,14 +1,14 @@
 // Text decode: when a folder opens its subfolder (or goes back up), the window's
-// texts scramble and then settle letter by letter, left to right (1.0.41).
+// texts scramble and then settle letter by letter, left to right (1.0.42).
 // Vanilla take on the "DecryptedText" idea: each letter keeps its own width
 // (a hidden copy of the real letter), so nothing in the layout moves.
 
 export const DECODE = {
-  lead: 90,          // ms every letter is scrambled before the first one settles
-  step: 26,          // ms between two letters settling
-  rowDelay: 35,      // extra delay per row, so rows settle one after another
-  maxTotal: 700,     // nothing takes longer than this
-  swap: 50,          // ms between two random glyphs on a scrambled letter
+  lead: 40,          // ms every letter is scrambled before the first one settles
+  step: 14,          // ms between two letters settling
+  rowDelay: 18,      // extra delay per row, so rows settle one after another
+  maxTotal: 380,     // nothing takes longer than this
+  swap: 35,          // ms between two random glyphs on a scrambled letter
   scrambledOpacity: 0.55,
   pool: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#%&*+?<>/',
   targets: ['.dmid .win .whead h3', '.dmid .win .wsum', '.dmid .win .wrows .title'],
