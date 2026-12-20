@@ -121,7 +121,7 @@ export function initAutoGrow() {
   new MutationObserver(() => sheet.querySelectorAll('textarea.edtitle').forEach(fitTextarea)).observe(sheet, { childList: true });
 }
 
-// The editor grows out of the task / event / habit that opened it (1.0.60).
+// The editor grows out of the task / event / habit that opened it (1.0.61).
 export function initSheetGrow() {
   const sheet = document.getElementById('editor'); if (!sheet) return;
   const SRC = 'li, .blk, .evc, .evchip, .card, [data-open], [data-editquest], [data-edithabit], [data-kbclick]';
@@ -146,14 +146,19 @@ export function initSheetGrow() {
     document.body.append(g);
     const D = 300, radius = getComputedStyle(sheet).borderTopLeftRadius;
     const box = (q, rad) => ({ left: q.left + 'px', top: q.top + 'px', width: q.width + 'px', height: q.height + 'px', borderRadius: rad });
-    // 1.0.60: grow from the side of the task that faces the editor —
+    // 1.0.61: grow from the side of the task that faces the editor —
     // editor to the right → the task's right edge, to the left → its left edge, over the task → the middle
     // of where they overlap; task above the editor's middle → its bottom edge, below → its top edge.
     const x = r.left >= o.right - 4 ? o.right : r.right <= o.left + 4 ? o.left
       : (Math.max(o.left, r.left) + Math.min(o.right, r.right)) / 2;
     const y = (o.top + o.bottom) / 2 < (r.top + r.bottom) / 2 ? o.bottom : o.top;
-    const S = 12, start = { left: x - S / 2, top: y - S / 2, width: S, height: S };
-    g.animate([box(start, S / 2 + 'px'), box(r, radius)], { duration: D, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' })
+    // 1.0.61: start as a thin rectangle on that edge (not a dot): beside the task → a bar down the
+    // facing side (its upper or lower half, toward the editor); over the task → a bar along the top/bottom edge.
+    const T = 4, side = x === o.right || x === o.left;
+    const start = side
+      ? { left: x - T / 2, top: y === o.bottom ? o.top + o.height / 2 : o.top, width: T, height: o.height / 2 }
+      : { left: Math.max(o.left, r.left), top: y - T / 2, width: Math.min(o.right, r.right) - Math.max(o.left, r.left), height: T };
+    g.animate([box(start, '3px'), box(r, radius)], { duration: D, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' })
       .finished.then(() => g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished)
       .then(() => g.remove(), () => g.remove());
     sheet.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: D + 80, easing: 'ease-out' });
