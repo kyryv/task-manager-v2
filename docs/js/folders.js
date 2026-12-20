@@ -1,21 +1,21 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.47';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.47';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.47';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.47';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.47';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.47';
-import { hasReminder } from './reminders.js?v=1.0.47';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.47';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.47';
-import { showToast } from './toast.js?v=1.0.47';
-import { startTour, account } from './help.js?v=1.0.47';
-import { ask } from './ui.js?v=1.0.47';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.47';
-import { biteFolder, playShark } from './shark.js?v=1.0.47';
-import { decodeWindow, keepDecode, stopDecode } from './decode.js?v=1.0.47';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.48';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.48';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.48';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.48';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.48';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.48';
+import { hasReminder } from './reminders.js?v=1.0.48';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.48';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.48';
+import { showToast } from './toast.js?v=1.0.48';
+import { startTour, account } from './help.js?v=1.0.48';
+import { ask } from './ui.js?v=1.0.48';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.48';
+import { biteFolder, playShark } from './shark.js?v=1.0.48';
+import { decodeWindow, keepDecode, stopDecode } from './decode.js?v=1.0.48';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -79,7 +79,7 @@ const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').lengt
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
 // Window header (Figma): icon + name, then Up · + Folder · Show done (n) · Edit.
 function head(title, ic, color, { up = true, back = false, actions = '' } = {}) {
-  // 1.0.47: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
+  // 1.0.48: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
   const st = color ? ` style="color:${esc(color)}"` : '';
   const here = up
     ? `<button type="button" class="here hereup" data-up aria-label="${back ? 'Back to the last folder' : 'Back: up one level'}" title="Back"${st}><span class="hic">${icon(ic, 16)}</span><span class="hbk">${icon('back', 16)}</span></button>`
@@ -255,20 +255,24 @@ export function renderFolders(s) {
   }
   if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
   playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
-  // Folder ⇄ subfolder: the window's texts decode (1.0.47)
+  // Folder ⇄ subfolder: the window's texts decode (1.0.48)
   const was = lastOpen; lastOpen = o;
   const hb = el.querySelector('.dmid .whead .hereup');
   if (hb) {
     const cur = folderById(o);
     let dest = cur && cur.parent ? cur.parent : null;
-    if (!dest) { const k = o || 'inbox'; const h = history.filter((x) => (x || 'inbox') !== k); dest = h.length ? (h[h.length - 1] || 'inbox') : null; }
-    // (history is updated just below for this very change, so peek at what it will hold)
-    if (was !== undefined && !goingBack && (was || 'inbox') !== (o || 'inbox') && !(cur && cur.parent)) dest = was || 'inbox';
+    if (!dest) {
+      const k = topOf(o);
+      // (history is updated just below for this very change, so peek at what it will hold)
+      const h = was !== undefined && !goingBack && topOf(was) !== k ? [...history, topOf(was)] : history;
+      const left = h.filter((x) => x !== k);
+      dest = left.length ? left[left.length - 1] : null;
+    }
     const df = dest && dest !== 'inbox' ? folderById(dest) : null;
     hb.style.setProperty('--back', dest == null ? 'var(--overdue)' : dest === 'inbox' ? 'var(--accent-text)' : (df && df.color) || 'var(--text)');
   }
   if (was !== undefined && (was || 'inbox') !== (o || 'inbox')) {
-    if (!goingBack) { history.push(was); if (history.length > HISTORY_MAX) history.shift(); }
+    if (!goingBack && topOf(was) !== topOf(o)) { history.push(topOf(was)); if (history.length > HISTORY_MAX) history.shift(); }
     goingBack = false;
   }
   const nf = folderById(o), pf = folderById(was);
@@ -277,10 +281,17 @@ export function renderFolders(s) {
   else keepDecode(el);
 }
 let lastOpen;
-// Folders you were on, newest last (1.0.47). Back on a top folder or Inbox walks this; it never
+// Folders you were on, newest last (1.0.48). Back on a top folder or Inbox walks this; it never
 // invents Inbox: Inbox comes back only if you really were there.
 const HISTORY_MAX = 5;
-const history = [];
+const history = []; // top folder ids ('inbox' for Inbox)
+// the top folder a folder belongs to (subfolders count as their category)
+function topOf(id) {
+  if (!id || id === 'inbox') return 'inbox';
+  let f = folderById(id), guard = 0;
+  while (f && f.parent && guard++ < 20) f = folderById(f.parent);
+  return f ? f.id : id;
+}
 let goingBack = false;
 function nope(btn) {
   btn.classList.remove('nope'); void btn.offsetWidth; btn.classList.add('nope');
@@ -471,9 +482,9 @@ export function initFolders() {
       if (f && f.parent) set({ openFolder: f.parent, showFolderDone: false });
       else {
         // top folder or Inbox: back to the folder you were on before (last 5 remembered)
-        const cur = state.openFolder || 'inbox';
-        while (history.length && (history[history.length - 1] || 'inbox') === cur) history.pop();
-        if (history.length) { goingBack = true; set({ openFolder: history.pop(), showFolderDone: false }); }
+        const cur = topOf(state.openFolder);
+        while (history.length && history[history.length - 1] === cur) history.pop();
+        if (history.length) { goingBack = true; const to = history.pop(); set({ openFolder: to === 'inbox' ? '' : to, showFolderDone: false }); }
         else nope(b);
       }
     }

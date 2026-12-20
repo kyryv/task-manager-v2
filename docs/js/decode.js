@@ -1,5 +1,5 @@
 // Text decode: when a folder opens its subfolder (or goes back up), the window's
-// texts scramble and then settle letter by letter, left to right (1.0.47).
+// texts scramble and then settle letter by letter, left to right (1.0.48).
 // Vanilla take on the "DecryptedText" idea: each letter keeps its own width
 // (a hidden copy of the real letter), so nothing in the layout moves.
 
