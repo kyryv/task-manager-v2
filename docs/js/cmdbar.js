@@ -1,14 +1,14 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.53';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.53';
-import { icon } from './icons.js?v=1.0.53';
-import { selectDay } from './panels.js?v=1.0.53';
-import { showToast } from './toast.js?v=1.0.53';
-import { parseQuick } from './parse.js?v=1.0.53';
-import { addTask, addEvent } from './actions.js?v=1.0.53';
-import { presetFolder } from './folders.js?v=1.0.53';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.53';
-import { occursOn, addDays } from './model.js?v=1.0.53';
+import { state, set } from './state.js?v=1.0.54';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.54';
+import { icon } from './icons.js?v=1.0.54';
+import { selectDay } from './panels.js?v=1.0.54';
+import { showToast } from './toast.js?v=1.0.54';
+import { parseQuick } from './parse.js?v=1.0.54';
+import { addTask, addEvent } from './actions.js?v=1.0.54';
+import { presetFolder } from './folders.js?v=1.0.54';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.54';
+import { occursOn, addDays } from './model.js?v=1.0.54';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
@@ -22,9 +22,9 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.53';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.53';
-import { isQuest } from './goals-model.js?v=1.0.53';
+import { openEditor } from './editor.js?v=1.0.54';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.54';
+import { isQuest } from './goals-model.js?v=1.0.54';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -141,7 +141,7 @@ function choose(i) {
 }
 export function close() { options = []; active = -1; input.value = ''; paint(); input.blur(); }
 export function focusBar() { openBar(); input.select(); }
-// Phones: the bar is only a search icon until it is tapped (1.0.53).
+// Phones: the bar is only a search icon until it is tapped (1.0.54).
 const bar = document.getElementById('cmdbar');
 const openBtn = document.getElementById('cmdOpen');
 function openBar() { bar.classList.add('open'); openBtn.setAttribute('aria-expanded', 'true'); input.focus(); }
