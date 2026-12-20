@@ -5,13 +5,13 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.62';
-import { setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.62';
-import { toggleWithHamster } from './hamster.js?v=1.0.62';
-import { newHabit } from './goaleditor.js?v=1.0.62';
-import { isQuest } from './goals-model.js?v=1.0.62';
-import { formatHeading } from './model.js?v=1.0.62';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.62';
+import { state } from './state.js?v=1.0.63';
+import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.63';
+import { toggleWithHamster } from './hamster.js?v=1.0.63';
+import { newHabit } from './goaleditor.js?v=1.0.63';
+import { isQuest } from './goals-model.js?v=1.0.63';
+import { formatHeading } from './model.js?v=1.0.63';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.63';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -248,7 +248,10 @@ function move(e) {
       text = `Move to ${formatHeading(tg.dataset.day)}` + (drag.t.repeat ? ' (whole series)' : '');
     } else {
       const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
-      if (drag.t[field] === tg.dataset.day) text = `Already ${field === 'due' ? 'due' : 'planned for'} ${formatHeading(tg.dataset.day)}`;
+      const tm = state.times[drag.t.id];
+      // 1.0.63: a timed task dropped on its own day's list loses its time (stays on that day)
+      if (drag.t[field] === tg.dataset.day && tm) { drag.target = { kind: 'untime' }; text = `Remove time (${tm.start})`; }
+      else if (drag.t[field] === tg.dataset.day) text = `Already ${field === 'due' ? 'due' : 'planned for'} ${formatHeading(tg.dataset.day)}`;
       else {
         drag.target = { kind: 'day', day: tg.dataset.day, field };
         text = `${field === 'due' ? 'Deadline' : 'Do on'} ${formatHeading(tg.dataset.day)}` + (field === 'date' ? ' · Shift = deadline' : '');
@@ -281,6 +284,7 @@ function end(drop) {
   if (d.isEvent) moveEvent(d.id, d.target.day, d.target.kind === 'time' ? d.target.start : '');
   else if (d.target.kind === 'time') setTime(d.id, d.target.day, d.target.start, d.minutes);
   else if (d.target.kind === 'day') setDay(d.id, d.target.field, d.target.day);
+  else if (d.target.kind === 'untime') clearTime(d.id);
 }
 
 // Resize a schedule block by its top or bottom edge: 15-minute steps, at least 15 minutes, live preview.
