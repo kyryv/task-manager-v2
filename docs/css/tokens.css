@@ -41,17 +41,3 @@
   --r-lg: 16px;
 }
 
-/* Optional whole-app theme (Settings → Theme → TASK-OS), Phase 7. */
-:root[data-theme="taskos"] {
-  --shell: #000000;
-  --panel: #050806;
-  --card: #0B1510;
-  --card-2: #0B1510;
-  --line: #1F3A24;
-  --text: #8FD99A;
-  --muted: #7CC487;
-  --weekend: #0F2016;
-  --past: #020403;
-  --accent-text: #8FD99A;
-  --font: 'IBM Plex Mono', ui-monospace, monospace;
-}

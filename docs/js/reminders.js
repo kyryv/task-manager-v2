@@ -1,17 +1,17 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.58';
-import { formatDay, addDays } from './model.js?v=1.0.58';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.58';
-import { isQuest } from './goals-model.js?v=1.0.58';
-import { setReminder, readReminders } from './actions.js?v=1.0.58';
-import { setSetting } from './sync.js?v=1.0.58';
-import { icon } from './icons.js?v=1.0.58';
-import { openEditor } from './editor.js?v=1.0.58';
-import { openEventEditor } from './eventeditor.js?v=1.0.58';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.58';
-import { selectDay } from './panels.js?v=1.0.58';
+import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.59';
+import { formatDay, addDays } from './model.js?v=1.0.59';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.59';
+import { isQuest } from './goals-model.js?v=1.0.59';
+import { setReminder, readReminders } from './actions.js?v=1.0.59';
+import { setSetting } from './sync.js?v=1.0.59';
+import { icon } from './icons.js?v=1.0.59';
+import { openEditor } from './editor.js?v=1.0.59';
+import { openEventEditor } from './eventeditor.js?v=1.0.59';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.59';
+import { selectDay } from './panels.js?v=1.0.59';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
