@@ -1,9 +1,9 @@
 // Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
 // instead of helper sentences inside the panels.
-import { icon } from './icons.js?v=1.0.56';
-import { loadPrefs, savePrefs } from './state.js?v=1.0.56';
-import { showTab } from './layout.js?v=1.0.56';
-import { exportBackup } from './sync.js?v=1.0.56';
+import { icon } from './icons.js?v=1.0.57';
+import { loadPrefs, savePrefs } from './state.js?v=1.0.57';
+import { showTab } from './layout.js?v=1.0.57';
+import { exportBackup } from './sync.js?v=1.0.57';
 
 const pop = document.getElementById('helpPop');
 const btn = document.getElementById('helpBtn');

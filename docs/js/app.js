@@ -1,23 +1,23 @@
 // Task Manager v2 — app start. Phase 3: events (online, offline, birthdays) on top of Phase 2 (tasks).
 // Open with ?demo to try it on the example data from the Figma plan without signing in.
-import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.56';
-import { todayStr, addDays } from './model.js?v=1.0.56';
-import { icon } from './icons.js?v=1.0.56';
-import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=1.0.56';
-import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.56';
-import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=1.0.56';
-import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.56';
-import { undoLast, showToast } from './toast.js?v=1.0.56';
-import { initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.56';
-import { initTimePicker } from './timepick.js?v=1.0.56';
-import { initDnd } from './dnd.js?v=1.0.56';
-import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.56';
-import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, applyTheme } from './sync.js?v=1.0.56';
-import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.56';
-import { initFolders } from './folders.js?v=1.0.56';
-import { initGoals } from './goals.js?v=1.0.56';
-import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.56';
-import { initGoalEditor, goalEditorOpen, closeGoalEditor } from './goaleditor.js?v=1.0.56';
+import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.57';
+import { todayStr, addDays } from './model.js?v=1.0.57';
+import { icon } from './icons.js?v=1.0.57';
+import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=1.0.57';
+import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.57';
+import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=1.0.57';
+import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.57';
+import { undoLast, showToast } from './toast.js?v=1.0.57';
+import { initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.57';
+import { initTimePicker } from './timepick.js?v=1.0.57';
+import { initDnd } from './dnd.js?v=1.0.57';
+import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.57';
+import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, applyTheme } from './sync.js?v=1.0.57';
+import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.57';
+import { initFolders } from './folders.js?v=1.0.57';
+import { initGoals } from './goals.js?v=1.0.57';
+import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.57';
+import { initGoalEditor, goalEditorOpen, closeGoalEditor } from './goaleditor.js?v=1.0.57';
 
 document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
 
@@ -79,13 +79,13 @@ setInterval(() => { const t = todayStr(); set(t !== state.today ? { today: t } :
 function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
 
 if (new URLSearchParams(location.search).has('demo')) {
-  const { demoData } = await import('./demo.js?v=1.0.56');
+  const { demoData } = await import('./demo.js?v=1.0.57');
   const { tasks, folders, events, goals, logs, reminders } = demoData();
   setAccount('Demo — example data, nothing is saved', null);
   set({ demo: true, tasks, folders, events, goals, logs, reminders, sync: 'Demo data', times: { d7: { start: '17:00', minutes: 60 }, d14: { start: '10:00', minutes: 30 } } });
   show();
 } else {
-  const store = await import('./store.js?v=1.0.56');
+  const store = await import('./store.js?v=1.0.57');
   const user = await store.ready; // the sign-in screen stays up until then
   setAccount(user.email, () => store.logOut());
   useBackend({ write: store.write, readAll: store.readAll });
