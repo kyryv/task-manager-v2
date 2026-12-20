@@ -1,10 +1,10 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.55';
-import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=1.0.55';
-import { parseQuick } from './parse.js?v=1.0.55';
-import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=1.0.55';
-import { icon } from './icons.js?v=1.0.55';
-import { reminderField } from './reminders.js?v=1.0.55';
+import { state, set, subscribe } from './state.js?v=1.0.56';
+import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=1.0.56';
+import { parseQuick } from './parse.js?v=1.0.56';
+import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=1.0.56';
+import { icon } from './icons.js?v=1.0.56';
+import { reminderField } from './reminders.js?v=1.0.56';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

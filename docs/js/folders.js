@@ -1,21 +1,21 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.55';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.55';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.55';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.55';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.55';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.55';
-import { hasReminder } from './reminders.js?v=1.0.55';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.55';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.55';
-import { showToast } from './toast.js?v=1.0.55';
-import { startTour, account } from './help.js?v=1.0.55';
-import { ask } from './ui.js?v=1.0.55';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.55';
-import { biteFolder, playShark } from './shark.js?v=1.0.55';
-import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.55';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.56';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.56';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.56';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.56';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.56';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.56';
+import { hasReminder } from './reminders.js?v=1.0.56';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.56';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.56';
+import { showToast } from './toast.js?v=1.0.56';
+import { startTour, account } from './help.js?v=1.0.56';
+import { ask } from './ui.js?v=1.0.56';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.56';
+import { biteFolder, playShark } from './shark.js?v=1.0.56';
+import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.56';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -79,7 +79,7 @@ const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').lengt
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
 // Window header (Figma): icon + name, then Up · + Folder · Show done (n) · Edit.
 function head(title, ic, color, { up = true, back = false, edit = '', actions = '' } = {}) {
-  // 1.0.55: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
+  // 1.0.56: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
   const st = color ? ` style="color:${esc(color)}"` : '';
   const here = up
     ? `<button type="button" class="here hereup" data-up aria-label="${back ? 'Back to the last folder' : 'Back: up one level'}" title="Back"${st}><span class="hic">${icon(ic, 16)}</span><span class="hbk">${icon('back', 16)}</span></button>`
@@ -140,7 +140,7 @@ const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Nam
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
-  const showDone = false; // 1.0.55: no Show done in folder windows (Done has them all)
+  const showDone = false; // 1.0.56: no Show done in folder windows (Done has them all)
   const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && (!t.parent || !state.tasks.some((x) => x.id === t.parent && x.status !== 'deleted'));
   const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
@@ -161,7 +161,7 @@ function folderWindow(id) {
       <span class="check" style="color:${esc(s.color)}">${icon('folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
   const sum = [plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit')].filter(Boolean).join(' · ');
   const actions = `${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="pill" data-newfolder="${esc(f.id)}" aria-label="New folder inside">${icon('plus', 16)}<span class="lbl">Folder</span></button>` : ''}
-      ${manual ? `<button type="button" class="pill quiet" data-sortdate="${f ? esc(f.id) : 'inbox'}" title="Back to: quests, then by date, then the rest"><span class="lbl">Sort by date</span><span class="sh">Sort</span></button>` : ''}
+      ${manual && main.some((t) => t.status === 'active' && when(t)) ? `<button type="button" class="pill quiet" data-sortdate="${f ? esc(f.id) : 'inbox'}" title="Back to: quests, then by date, then the rest"><span class="lbl">Sort by date</span><span class="sh">Sort</span></button>` : ''}
 `;
   // each task stays together with its own steps (quests first, then habits, then tasks)
   const body = subRows + groups.filter((g) => g.quest).map((g) => g.html).join('') + habits.map(habitRow).join('') + groups.filter((g) => !g.quest).map((g) => g.html).join('');
@@ -254,7 +254,7 @@ export function renderFolders(s) {
   }
   if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
   playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
-  // Folder ⇄ subfolder: the window's texts decode (1.0.55)
+  // Folder ⇄ subfolder: the window's texts decode (1.0.56)
   const was = lastOpen; lastOpen = o;
   const hb = el.querySelector('.dmid .whead .hereup');
   if (hb) {
@@ -280,7 +280,7 @@ export function renderFolders(s) {
   else keepDecode(el);
 }
 let lastOpen;
-// Folders you were on, newest last (1.0.55). Back on a top folder or Inbox walks this; it never
+// Folders you were on, newest last (1.0.56). Back on a top folder or Inbox walks this; it never
 // invents Inbox: Inbox comes back only if you really were there.
 const HISTORY_MAX = 5;
 const history = []; // top folder ids ('inbox' for Inbox)
@@ -465,7 +465,7 @@ export function initFolders() {
   applyTheme();
   setFolderDrop((id, target) => { if (target.kind === 'nest') nestFolder(id, target.into); else if (target.kind === 'trash') deleteFolder(id); });
   const panel = document.getElementById('p-folders');
-  // name ⇄ Edit follows where the pointer really is (fast passes used to leave "Edit" behind) (1.0.55)
+  // name ⇄ Edit follows where the pointer really is (fast passes used to leave "Edit" behind) (1.0.56)
   const nameHover = (e) => { const n = e.target.closest('.wname'); if (n && e.pointerType !== 'touch') requestAnimationFrame(() => syncName(n)); };
   panel.addEventListener('pointerover', nameHover);
   panel.addEventListener('pointerout', nameHover);
