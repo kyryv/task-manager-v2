@@ -14,8 +14,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/tokens.css?v=1.0.39">
-<link rel="stylesheet" href="css/app.css?v=1.0.39">
+<link rel="stylesheet" href="css/tokens.css?v=1.0.40">
+<link rel="stylesheet" href="css/app.css?v=1.0.40">
 </head>
 <body>
 
@@ -37,12 +37,14 @@
 
 <div id="app" class="app" hidden>
   <header class="cmdbar" id="cmdbar">
+    <button type="button" class="btn icon cmdopen" id="cmdOpen" aria-label="Add or search" aria-expanded="false" aria-controls="cmdBox"><span data-icon="search"></span></button>
     <div class="cmdfield" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="cmdList" id="cmdBox">
       <span class="cmdicon" data-icon="search"></span>
       <input id="cmd" type="text" autocomplete="off" spellcheck="false" aria-label="Add or search" aria-controls="cmdList"
              placeholder="Add or search…   “Essay due Thu #uni”   “dentist”">
       <span class="chips" id="cmdChips"></span>
     </div>
+    <button type="button" class="btn dlbtn" id="dlBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlPop"></button>
     <div class="legend" id="legend" role="group" aria-label="Filter by folder"></div>
     <button type="button" class="btn" id="helpBtn" aria-haspopup="dialog" aria-expanded="false"><span data-icon="help"></span><span>Help</span></button>
     <div class="pop cmdpop" id="cmdPop" hidden><ul id="cmdList" role="listbox" aria-label="Results"></ul><p class="pophint">Enter adds · ↑↓ pick a match · Esc close</p></div>
@@ -111,6 +113,6 @@
   </div>
 </div>
 
-<script type="module" src="js/app.js?v=1.0.39"></script>
+<script type="module" src="js/app.js?v=1.0.40"></script>
 </body>
 </html>

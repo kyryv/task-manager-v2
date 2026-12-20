@@ -1,20 +1,20 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.39';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.39';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.39';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.39';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.39';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.39';
-import { hasReminder } from './reminders.js?v=1.0.39';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.39';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.39';
-import { showToast } from './toast.js?v=1.0.39';
-import { startTour, account } from './help.js?v=1.0.39';
-import { ask } from './ui.js?v=1.0.39';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.39';
-import { biteFolder, playShark } from './shark.js?v=1.0.39';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.40';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.40';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.40';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.40';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.40';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.40';
+import { hasReminder } from './reminders.js?v=1.0.40';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.40';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.40';
+import { showToast } from './toast.js?v=1.0.40';
+import { startTour, account } from './help.js?v=1.0.40';
+import { ask } from './ui.js?v=1.0.40';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.40';
+import { biteFolder, playShark } from './shark.js?v=1.0.40';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -78,8 +78,12 @@ const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').lengt
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
 // Window header (Figma): icon + name, then Up · + Folder · Show done (n) · Edit.
 function head(title, ic, color, { up = true, actions = '' } = {}) {
-  return `<div class="whead"><span class="here"${color ? ` style="color:${esc(color)}"` : ''}>${icon(ic, 16)}</span><h3>${esc(title)}</h3><span class="grow"></span>
-    ${up ? `<button type="button" class="pill" data-up aria-label="Up one level">${icon('up', 16)}<span class="lbl">Up</span></button>` : ''}${actions}</div>`;
+  // 1.0.40: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
+  const st = color ? ` style="color:${esc(color)}"` : '';
+  const here = up
+    ? `<button type="button" class="here hereup" data-up aria-label="Back: up one level" title="Back"${st}><span class="hic">${icon(ic, 16)}</span><span class="hbk">${icon('back', 16)}</span></button>`
+    : `<span class="here"${st}>${icon(ic, 16)}</span>`;
+  return `<div class="whead">${here}<h3>${esc(title)}</h3><span class="grow"></span>${actions}</div>`;
 }
 function statusIc(t) {
   if (t.status === 'done') return ['done', 'ok'];

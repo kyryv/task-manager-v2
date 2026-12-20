@@ -1,14 +1,14 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.39';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.39';
-import { icon } from './icons.js?v=1.0.39';
-import { selectDay } from './panels.js?v=1.0.39';
-import { showToast } from './toast.js?v=1.0.39';
-import { parseQuick } from './parse.js?v=1.0.39';
-import { addTask, addEvent } from './actions.js?v=1.0.39';
-import { presetFolder } from './folders.js?v=1.0.39';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.39';
-import { occursOn, addDays } from './model.js?v=1.0.39';
+import { state, set } from './state.js?v=1.0.40';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.40';
+import { icon } from './icons.js?v=1.0.40';
+import { selectDay } from './panels.js?v=1.0.40';
+import { showToast } from './toast.js?v=1.0.40';
+import { parseQuick } from './parse.js?v=1.0.40';
+import { addTask, addEvent } from './actions.js?v=1.0.40';
+import { presetFolder } from './folders.js?v=1.0.40';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.40';
+import { occursOn, addDays } from './model.js?v=1.0.40';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
@@ -22,9 +22,9 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.39';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.39';
-import { isQuest } from './goals-model.js?v=1.0.39';
+import { openEditor } from './editor.js?v=1.0.40';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.40';
+import { isQuest } from './goals-model.js?v=1.0.40';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -140,7 +140,12 @@ function choose(i) {
   } else if (o.kind === 'folder') set({ folderFilter: o.folder.id });
 }
 export function close() { options = []; active = -1; input.value = ''; paint(); input.blur(); }
-export function focusBar() { input.focus(); input.select(); }
+export function focusBar() { openBar(); input.select(); }
+// Phones: the bar is only a search icon until it is tapped (1.0.40).
+const bar = document.getElementById('cmdbar');
+const openBtn = document.getElementById('cmdOpen');
+function openBar() { bar.classList.add('open'); openBtn.setAttribute('aria-expanded', 'true'); input.focus(); }
+function foldBar() { if (input.value || document.activeElement === input) return; bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); }
 
 export function renderBar(s) {
   chips.innerHTML = `<button type="button" class="chip" data-nodate aria-pressed="${!noDate}" title="New tasks get this day. Click for no date.">${noDate ? 'no date' : 'for ' + formatHeading(s.selected)}</button>` +
@@ -159,7 +164,10 @@ export function initBar() {
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
   });
   list.addEventListener('mousedown', (e) => { const li = e.target.closest('.opt'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
-  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) { options = []; paint(); } }, 100));
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) { options = []; paint(); foldBar(); } }, 100));
+  openBtn.addEventListener('click', openBar);
+  // a tap anywhere outside the bar folds it back to the icon (when nothing is typed)
+  document.addEventListener('pointerdown', (e) => { if (bar.classList.contains('open') && !input.value && !e.target.closest('#cmdbar')) { input.blur(); options = []; paint(); bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); } });
   chips.addEventListener('click', (e) => {
     if (e.target.closest('[data-clear]')) set({ folderFilter: '' });
     else if (e.target.closest('[data-nodate]')) { noDate = !noDate; renderBar(state); if (input.value) { build(input.value); paint(); } input.focus(); }

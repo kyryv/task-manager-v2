@@ -1,14 +1,15 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state, loadPrefs } from './state.js?v=1.0.39';
+import { state, loadPrefs } from './state.js?v=1.0.40';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn,
-} from './model.js?v=1.0.39';
-import { icon } from './icons.js?v=1.0.39';
-import { folderDisplay } from './folders.js?v=1.0.39';
-import { habitsForDay } from './goals.js?v=1.0.39';
-import { hasReminder } from './reminders.js?v=1.0.39';
+} from './model.js?v=1.0.40';
+import { icon } from './icons.js?v=1.0.40';
+import { folderDisplay } from './folders.js?v=1.0.40';
+import { habitsForDay } from './goals.js?v=1.0.40';
+import { hasReminder } from './reminders.js?v=1.0.40';
+import { openEditor } from './editor.js?v=1.0.40';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -152,12 +153,48 @@ export function renderDay(s, tasks, events = []) {
         <button type="button" class="btn icon" data-act="day-prev" aria-label="Previous day">${icon('left', 16)}</button>
         <button type="button" class="btn icon" data-act="day-next" aria-label="Next day">${icon('right', 16)}</button></div>
       <span class="grow"></span>
-      <span class="chip" title="Deadlines after today, up to 7 days ahead">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</span>
+      <span class="chip dl7" title="Deadlines after today, up to 7 days ahead">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</span>
     </div>
     <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${lists(tasks)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
+  renderDlBtn(deadlinesNext7(tasks, s.today), s.today);
   el.querySelector('.daylist').scrollTop = listScroll;
   const tl = el.querySelector('[data-tl]');
   if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll;
   else scrollToStart(tl, s.selected);
   lastVisible = tl.clientHeight > 0;
 }
+
+/* ---------- header "deadlines in the next 7 days" (phones, 1.0.40) ---------- */
+let dlList = [], dlToday = '';
+function renderDlBtn(list, today) {
+  const b = document.getElementById('dlBtn'); if (!b) return;
+  dlList = list.slice().sort((a, x) => a.due.localeCompare(x.due) || a.title.localeCompare(x.title)); dlToday = today;
+  b.innerHTML = `${icon('deadline', 16)}<span>${plural(list.length, 'deadline', 'deadlines')} in the next 7 days</span>`;
+  b.classList.toggle('none', !list.length);
+  if (!dlPop().hidden) paintDl();
+}
+function dlPop() {
+  let p = document.getElementById('dlPop');
+  if (p) return p;
+  p = document.createElement('div'); p.id = 'dlPop'; p.className = 'pop dlpop'; p.hidden = true; p.tabIndex = -1;
+  p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Deadlines in the next 7 days');
+  document.getElementById('app').appendChild(p);
+  p.addEventListener('click', (e) => { const r = e.target.closest('[data-dl]'); if (r) { toggleDl(false); openEditor(r.dataset.dl); } });
+  return p;
+}
+function paintDl() {
+  const p = dlPop();
+  p.innerHTML = `<p class="dlhead">${icon('deadline', 16)}Deadlines in the next 7 days</p>` + (dlList.length
+    ? `<ul>${dlList.map((t) => { const f = state.folders.find((x) => x.id === t.folder);
+        return `<li><button type="button" class="dlrow" data-dl="${esc(t.id)}"><span class="dot" style="background:${esc(f ? f.color : 'var(--accent)')}"></span><span class="t">${esc(t.title)}</span><span class="d ${t.due <= addDays(dlToday, 1) ? 'soon' : ''}">${formatDay(t.due, dlToday)}</span></button></li>`; }).join('')}</ul>`
+    : '<p class="empty">Nothing due in the next 7 days.</p>');
+}
+function toggleDl(force) {
+  const p = dlPop(), b = document.getElementById('dlBtn');
+  const show = force ?? p.hidden;
+  p.hidden = !show; b.setAttribute('aria-expanded', String(show));
+  if (show) { const r = b.getBoundingClientRect(); p.style.top = Math.round(r.bottom + 6) + 'px'; paintDl(); p.style.left = Math.max(8, Math.min(Math.round(r.left), innerWidth - p.offsetWidth - 8)) + 'px'; p.focus(); }
+}
+document.getElementById('dlBtn')?.addEventListener('click', () => toggleDl());
+document.addEventListener('click', (e) => { const p = document.getElementById('dlPop'); if (p && !p.hidden && !e.target.closest('#dlPop, #dlBtn')) toggleDl(false); });
+document.addEventListener('keydown', (e) => { const p = document.getElementById('dlPop'); if (e.key === 'Escape' && p && !p.hidden) { toggleDl(false); document.getElementById('dlBtn').focus(); } });
