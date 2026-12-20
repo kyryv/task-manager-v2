@@ -1,15 +1,15 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state, loadPrefs } from './state.js?v=1.0.44';
+import { state, loadPrefs } from './state.js?v=1.0.45';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
   progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn,
-} from './model.js?v=1.0.44';
-import { icon } from './icons.js?v=1.0.44';
-import { folderDisplay } from './folders.js?v=1.0.44';
-import { habitsForDay } from './goals.js?v=1.0.44';
-import { hasReminder } from './reminders.js?v=1.0.44';
-import { openEditor } from './editor.js?v=1.0.44';
+} from './model.js?v=1.0.45';
+import { icon } from './icons.js?v=1.0.45';
+import { folderDisplay } from './folders.js?v=1.0.45';
+import { habitsForDay } from './goals.js?v=1.0.45';
+import { hasReminder } from './reminders.js?v=1.0.45';
+import { openEditor } from './editor.js?v=1.0.45';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -164,7 +164,7 @@ export function renderDay(s, tasks, events = []) {
   lastVisible = tl.clientHeight > 0;
 }
 
-/* ---------- header "deadlines in the next 7 days" (phones, 1.0.44) ---------- */
+/* ---------- header "deadlines in the next 7 days" (phones, 1.0.45) ---------- */
 let dlList = [], dlToday = '';
 function renderDlBtn(list, today) {
   const b = document.getElementById('dlBtn'); if (!b) return;
@@ -196,7 +196,15 @@ function toggleDl(force, anchor) {
   const b = dlAnchor && dlAnchor.isConnected && dlAnchor.getClientRects().length ? dlAnchor : document.getElementById('dlBtn');
   const show = force ?? p.hidden;
   p.hidden = !show; b.setAttribute('aria-expanded', String(show));
-  if (show) { const r = b.getBoundingClientRect(); p.style.top = Math.round(r.bottom + 6) + 'px'; paintDl(); p.style.left = Math.max(8, Math.min(Math.round(r.left), innerWidth - p.offsetWidth - 8)) + 'px'; p.focus(); }
+  if (show) { const r = b.getBoundingClientRect(); p.style.top = Math.round(r.bottom + 6) + 'px'; paintDl();
+    // Stay inside the Day panel sideways (it may run down over the calendar); show 4 deadlines, then scroll (1.0.45)
+    const day = b.closest('#p-day')?.getBoundingClientRect();
+    const lo = day ? day.left + 8 : 8, hi = day ? day.right - 8 : innerWidth - 8;
+    p.style.width = Math.min(360, hi - lo) + 'px';
+    p.style.left = Math.round(Math.max(lo, Math.min(r.left, hi - p.offsetWidth))) + 'px';
+    const ul = p.querySelector('ul'), rows = ul ? ul.children : [];
+    if (ul) ul.style.maxHeight = rows.length > 4 ? (rows[4].offsetTop - rows[0].offsetTop - 4) + 'px' : '';
+    p.focus(); }
 }
 document.getElementById('dlBtn')?.addEventListener('click', (e) => toggleDl(undefined, e.currentTarget));
 document.getElementById('p-day')?.addEventListener('click', (e) => { const c = e.target.closest('.dl7'); if (c) toggleDl(undefined, c); });

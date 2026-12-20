@@ -1,21 +1,21 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.44';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.44';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.44';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.44';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.44';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.44';
-import { hasReminder } from './reminders.js?v=1.0.44';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.44';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.44';
-import { showToast } from './toast.js?v=1.0.44';
-import { startTour, account } from './help.js?v=1.0.44';
-import { ask } from './ui.js?v=1.0.44';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.44';
-import { biteFolder, playShark } from './shark.js?v=1.0.44';
-import { decodeWindow, keepDecode, stopDecode } from './decode.js?v=1.0.44';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.45';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.45';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.45';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.45';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.45';
+import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.45';
+import { hasReminder } from './reminders.js?v=1.0.45';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.45';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.45';
+import { showToast } from './toast.js?v=1.0.45';
+import { startTour, account } from './help.js?v=1.0.45';
+import { ask } from './ui.js?v=1.0.45';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.45';
+import { biteFolder, playShark } from './shark.js?v=1.0.45';
+import { decodeWindow, keepDecode, stopDecode } from './decode.js?v=1.0.45';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -79,7 +79,7 @@ const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').lengt
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
 // Window header (Figma): icon + name, then Up · + Folder · Show done (n) · Edit.
 function head(title, ic, color, { up = true, actions = '' } = {}) {
-  // 1.0.44: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
+  // 1.0.45: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
   const st = color ? ` style="color:${esc(color)}"` : '';
   const here = up
     ? `<button type="button" class="here hereup" data-up aria-label="Back: up one level" title="Back"${st}><span class="hic">${icon(ic, 16)}</span><span class="hbk">${icon('back', 16)}</span></button>`
@@ -255,7 +255,7 @@ export function renderFolders(s) {
   }
   if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
   playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
-  // Folder ⇄ subfolder: the window's texts decode (1.0.44)
+  // Folder ⇄ subfolder: the window's texts decode (1.0.45)
   const was = lastOpen; lastOpen = o;
   const nf = folderById(o), pf = folderById(was);
   if (was !== o && ((nf && nf.parent && nf.parent === was) || (pf && pf.parent && pf.parent === o))) decodeWindow(el);
