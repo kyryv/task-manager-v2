@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.64';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.64';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.64';
-import { showToast } from './toast.js?v=1.0.64';
-import { celebrate } from './ui.js?v=1.0.64';
-import { normGoal, isQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.64';
+import { state, savePrefs } from './state.js?v=1.0.65';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.65';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.65';
+import { showToast } from './toast.js?v=1.0.65';
+import { celebrate } from './ui.js?v=1.0.65';
+import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.65';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -252,7 +252,7 @@ export function importData(data, palette) {
 const goalMap = () => new Map(state.goals.map((g) => [g.id, g]));
 const findGoal = (id) => state.goals.find((g) => g.id === id) || null;
 export const FOCUS_MAX = 3;
-const inFocus = () => state.goals.filter((g) => g.type === 'quest' && g.focus && g.state === 'active' && (find(g.id) || {}).status === 'active');
+const inFocus = () => state.goals.filter((g) => g.type === 'quest' && g.focus && g.state === 'active' && (find(g.id) || {}).status === 'active' && !find(g.id).parent);
 
 // A quest is a v1 main task + a v2 goal document with the same id.
 export async function addQuest({ title, cat = '', due = '', measure = 'steps', goal = 10, unit = '', focus } = {}) {
@@ -355,7 +355,10 @@ export async function readReminders(list, { snoozeFor = 0 } = {}) {
 export function makeQuest(id) {
   const t = find(id); if (!t || t.status !== 'active') return;
   const now = Date.now();
-  const g = normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', focus: inFocus().length < FOCUS_MAX, start: state.today });
+  const focus = inFocus().length < FOCUS_MAX;
+  const old = goalMap().get(id); // a sub-goal pulled out again keeps its details (why, plan, unit, start…)
+  const g = old && old.type === 'quest' && old.state !== 'deleted' ? { ...old, focus, updated: now }
+    : normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', focus, start: state.today });
   return change(() => ({ tasks: t.parent ? [{ ...t, parent: '', updated: now }] : [], goals: [g] }), `“${short(t.title)}” is now a quest${g.focus ? ' · in Focus' : ''}`);
 }
 // Drag a task onto a quest card → it becomes one of the quest's steps (and moves to the quest's folder, v1 rule).
@@ -366,7 +369,10 @@ export function makeStep(id, parentId) {
   const out = [{ ...t, parent: q.id, cat: q.cat, updated: now }];
   const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: q.cat, updated: now }); walk(k.id); });
   walk(id);
-  return change(() => ({ tasks: out }), `Added “${short(t.title)}” as a step of “${short(q.title)}”`);
+  const sub = isQuest(t, goalMap()) || isSubQuest(t, goalMap());
+  const g = goalMap().get(id);
+  return change(() => ({ tasks: out, goals: sub && g && g.focus ? [{ ...g, focus: false, updated: now }] : [] }), // Focus holds main quests only
+    `Added “${short(t.title)}” as a ${sub ? 'sub-goal' : 'step'} of “${short(q.title)}”`);
 }
 
 // Drag a step onto another step: put it above or below that step (and, from another list, make it a step of

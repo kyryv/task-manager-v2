@@ -1,14 +1,14 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.64';
-import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.64';
-import { icon } from './icons.js?v=1.0.64';
-import { selectDay } from './panels.js?v=1.0.64';
-import { showToast } from './toast.js?v=1.0.64';
-import { parseQuick } from './parse.js?v=1.0.64';
-import { addTask, addEvent } from './actions.js?v=1.0.64';
-import { presetFolder } from './folders.js?v=1.0.64';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.64';
-import { occursOn, addDays } from './model.js?v=1.0.64';
+import { state, set } from './state.js?v=1.0.65';
+import { formatHeading, formatDay, isOverdue, isDueSoon } from './model.js?v=1.0.65';
+import { icon } from './icons.js?v=1.0.65';
+import { selectDay } from './panels.js?v=1.0.65';
+import { showToast } from './toast.js?v=1.0.65';
+import { parseQuick } from './parse.js?v=1.0.65';
+import { addTask, addEvent } from './actions.js?v=1.0.65';
+import { presetFolder } from './folders.js?v=1.0.65';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.65';
+import { occursOn, addDays } from './model.js?v=1.0.65';
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
@@ -22,9 +22,9 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.64';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.64';
-import { isQuest } from './goals-model.js?v=1.0.64';
+import { openEditor } from './editor.js?v=1.0.65';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.65';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.65';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -131,7 +131,7 @@ function choose(i) {
   if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, date: p.date || p.due || state.selected, start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '' }); return; }
   if (o.kind === 'newhabit') { newHabit(o.title); return; }
   if (o.kind === 'habit') { set({ openFolder: 'habits' }); openHabitEditor(o.goal.id); return; }
-  if (o.kind === 'task' && isQuest(o.task, new Map(state.goals.map((g) => [g.id, g])))) { set({ openFolder: 'quests' }); openQuestEditor(o.task.id); return; }
+  if (o.kind === 'task' && [isQuest, isSubQuest].some((is) => is(o.task, new Map(state.goals.map((g) => [g.id, g]))))) { set({ openFolder: 'quests' }); openQuestEditor(o.task.id); return; }
   if (o.kind === 'event') { selectDay(o.day); openEventEditor(o.event.id); return; }
   if (o.kind === 'task') {
     const t = o.task, when = t.date || t.due;
@@ -141,7 +141,7 @@ function choose(i) {
 }
 export function close() { options = []; active = -1; input.value = ''; paint(); input.blur(); }
 export function focusBar() { openBar(); input.select(); }
-// Phones: the bar is only a search icon until it is tapped (1.0.64).
+// Phones: the bar is only a search icon until it is tapped (1.0.65).
 const bar = document.getElementById('cmdbar');
 const openBtn = document.getElementById('cmdOpen');
 function openBar() { bar.classList.add('open'); openBtn.setAttribute('aria-expanded', 'true'); input.focus(); }

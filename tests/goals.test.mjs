@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { norm } from '../docs/js/model.js';
 import {
-  normGoal, weekday, weekStart, weekDays, isQuest, questProgress, questPace, nextStep,
+  normGoal, weekday, weekStart, weekDays, isQuest, isSubQuest, questProgress, questPace, nextStep,
   dayStatus, weekHit, streakWeeks, consistency, habitLabel, stepFor, logKey,
 } from '../docs/js/goals-model.js';
 
@@ -26,6 +26,8 @@ test('quests: v1 count goals and tasks with a quest document', () => {
   assert.ok(isQuest(steps, goals));
   assert.ok(!isQuest(plain, goals));
   assert.ok(!isQuest(step, goals), 'a step is never a quest');
+  assert.ok(isSubQuest(step, goals), 'a count goal under a quest is a sub-goal');
+  assert.ok(!isSubQuest(steps, goals) && !isSubQuest(norm({ id: 'y', title: 'Y', parent: 'q2' }), goals));
   assert.deepEqual(questProgress(count, []).ratio, 0.6);
   const tasks = [steps, norm({ id: 'a', title: 'A', parent: 'q2', status: 'done' }), norm({ id: 'b', title: 'B', parent: 'q2', order: 2 }), norm({ id: 'c', title: 'C', parent: 'q2', order: 1 })];
   assert.equal(questProgress(steps, tasks).done, 1);

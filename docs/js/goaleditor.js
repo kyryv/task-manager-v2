@@ -3,17 +3,17 @@
 //   then the side sheet for the rest (steps, done-when, deadline, folder, Focus, reminder).
 //   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
 // Both save as you go, like the task and event editors.
-import { state, subscribe } from './state.js?v=1.0.64';
+import { state, subscribe } from './state.js?v=1.0.65';
 import {
   addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, FOCUS_MAX,
-} from './actions.js?v=1.0.64';
-import { formatHeading, formatDay, addDays, stepsOf } from './model.js?v=1.0.64';
-import { normGoal, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.64';
-import { icon } from './icons.js?v=1.0.64';
-import { reminderField } from './reminders.js?v=1.0.64';
-import { habitChart, habitStats } from './goals.js?v=1.0.64';
-import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.64';
-import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.64';
+} from './actions.js?v=1.0.65';
+import { formatHeading, formatDay, addDays, stepsOf } from './model.js?v=1.0.65';
+import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.65';
+import { icon } from './icons.js?v=1.0.65';
+import { reminderField } from './reminders.js?v=1.0.65';
+import { habitChart, habitStats } from './goals.js?v=1.0.65';
+import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.65';
+import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.65';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,7 +71,7 @@ function renderQuest() {
   const steps = stepsOf(t.id, state.tasks).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.order - b.order);
   const action = state.goals.find((h) => h.type === 'habit' && h.state !== 'deleted' && h.quest === t.id);
   const won = t.status === 'done';
-  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} Quest</span><span class="muted small">saves automatically</span><span class="grow"></span>
+  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} ${t.parent && task(t.parent) ? `Sub-goal of “${esc(task(t.parent).title)}”` : 'Quest'}</span><span class="muted small">saves automatically</span><span class="grow"></span>
       <button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
     <div class="sbody">
       <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" maxlength="300">${esc(t.title)}</textarea></label>
@@ -91,7 +91,7 @@ function renderQuest() {
       ${won ? '' : reminderField('task', t.id)}
       <div class="frow2"><label class="fld"><span>Folder</span><select id="qFolder">${folderOptions(t.cat)}</select></label>
         <label class="fld"><span>Started</span><input type="date" id="qStart" value="${g.start || ''}" title="The pace runs from this day to the deadline"></label></div>
-      ${!won ? `<label class="ckopt"><input type="checkbox" id="qFocus" ${g.focus ? 'checked' : ''}> In Focus (${FOCUS_MAX} at most)</label>` : ''}
+      ${!won && !t.parent ? `<label class="ckopt"><input type="checkbox" id="qFocus" ${g.focus ? 'checked' : ''}> In Focus (${FOCUS_MAX} at most)</label>` : ''}
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-qdelete>${icon('trash', 16)}Delete</button>
       ${won ? '' : `<button type="button" class="btn" data-qpause>${g.state === 'paused' ? 'Resume' : 'Pause'}</button>`}<span class="grow"></span>
@@ -173,7 +173,7 @@ export function newQuest(title = '') {
     d.hidden = true;
     const id = await addQuest({ title: t.value, measure, goal: +d.querySelector('#nqGoal').value || 10, unit: d.querySelector('#nqUnit').value.trim(),
       due: d.querySelector('#nqDue').value, cat: d.querySelector('#nqFolder').value });
-    if (id) { const { set } = await import('./state.js?v=1.0.64'); set({ openFolder: 'quests' }); openQuestEditor(id); }
+    if (id) { const { set } = await import('./state.js?v=1.0.65'); set({ openFolder: 'quests' }); openQuestEditor(id); }
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
@@ -205,7 +205,7 @@ export function newHabit(title = '', quest = '') {
     const days = [...d.querySelectorAll('[data-d][aria-pressed="true"]')].map((b) => +b.dataset.d);
     d.hidden = true;
     addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: d.querySelector('#nhFolder').value, quest });
-    const { set } = await import('./state.js?v=1.0.64'); set({ openFolder: 'habits' });
+    const { set } = await import('./state.js?v=1.0.65'); set({ openFolder: 'habits' });
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
@@ -260,7 +260,7 @@ export function initGoalEditor() {
     const b = ev.target.closest('button');
     if (!b) {
       const row = ev.target.closest('[data-open]');
-      if (row) { const id = row.dataset.open; closeGoalEditor(); openEditor(id); }
+      if (row) { const id = row.dataset.open; closeGoalEditor(); if (isSubQuest(task(id), new Map(state.goals.map((g) => [g.id, g])))) openQuestEditor(id); else openEditor(id); }
       return;
     }
     const id = open.id;
@@ -271,7 +271,7 @@ export function initGoalEditor() {
       else if (b.hasAttribute('data-addstep')) {
         const inp = sheet.querySelector('#qNewStep');
         if (!inp.value.trim()) { inp.focus(); return; }
-        const { parseQuick } = await import('./parse.js?v=1.0.64');
+        const { parseQuick } = await import('./parse.js?v=1.0.65');
         const p = parseQuick(inp.value, { today: state.today, folders: state.folders });
         inp.value = '';
         await addTask(p, { parent: id, date: '' });

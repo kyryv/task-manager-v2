@@ -5,18 +5,18 @@
 //   Habits: a card per habit with today's amount, + / done buttons, and a Mon→Sun chart of last week and this
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
-import { state, set } from './state.js?v=1.0.64';
-import { formatDay, daysBetween, addDays, stepsOf } from './model.js?v=1.0.64';
+import { state, set } from './state.js?v=1.0.65';
+import { formatDay, daysBetween, addDays, stepsOf } from './model.js?v=1.0.65';
 import {
-  isQuest, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
+  isQuest, isSubQuest, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit,
-} from './goals-model.js?v=1.0.64';
-import { icon } from './icons.js?v=1.0.64';
-import { folderDisplay } from './folders.js?v=1.0.64';
-import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.64';
-import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.64';
-import { setSetting } from './sync.js?v=1.0.64';
-import { loadPrefs } from './state.js?v=1.0.64';
+} from './goals-model.js?v=1.0.65';
+import { icon } from './icons.js?v=1.0.65';
+import { folderDisplay } from './folders.js?v=1.0.65';
+import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.65';
+import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.65';
+import { setSetting } from './sync.js?v=1.0.65';
+import { loadPrefs } from './state.js?v=1.0.65';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -64,8 +64,9 @@ function dotIcon(st) {
 }
 const whead = (ic, title, actions) => `<div class="whead"><span class="here">${icon(ic, 16)}</span><h3>${title}</h3><span class="grow"></span>${actions}</div>`;
 const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Name</span><span>When</span><span>Info</span></div>';
-// One quest = one row (Figma table style), its open steps right under it.
-function questRow({ t, g }) {
+// One quest = one row (Figma table style), its open steps right under it. A step that is itself a quest
+// (a sub-goal) gets the same row, indented, with its own progress, "+1" and steps.
+function questRow({ t, g }, depth = 0) {
   const p = questProgress(t, state.tasks);
   const pace = questPace(t, g, state.tasks, state.today);
   const [pic, pcls] = PACE_IC[pace.status];
@@ -76,14 +77,17 @@ function questRow({ t, g }) {
   const num = t.kind === 'count' ? `${t.count}/${t.goal}${g.unit ? ' ' + esc(g.unit) : ''}` : p.all ? `${p.done}/${p.all}` : '0 steps';
   const info = paused ? `${num} · paused` : `${num} · ${PACE_LABEL[pace.status].replace(/^./, (c) => c.toUpperCase())}`;
   const bump = !won && !paused && t.kind === 'count' ? `<button type="button" class="mini" data-bump="1" data-q="${esc(t.id)}" aria-label="One more: ${esc(t.title)}">${icon('plus', 12)}1</button>` : '';
-  const rows = [`<li class="trow strong${paused ? ' muted' : ''}${won ? ' won' : ''}" data-editquest="${esc(t.id)}" data-drag-id="${esc(t.id)}"${!won && t.kind !== 'count' ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : ''} tabindex="0" data-kbclick>
+  const drop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"${t.kind !== 'count' ? ` data-quest-id="${esc(t.id)}"` : ''}`
+    : !won && t.kind !== 'count' ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '';
+  const rows = [`<li class="trow strong${depth ? ' step' : ''}${paused ? ' muted' : ''}${won ? ' won' : ''}" data-editquest="${esc(t.id)}" data-drag-id="${esc(t.id)}"${drop} style="--depth:${depth}" tabindex="0" data-kbclick>
     <span class="check ${won ? 'ok' : pcls}" title="${PACE_LABEL[pace.status]}">${icon(won ? 'trophy' : 'quest', 16)}</span>
     <span class="title">${fmark(t.cat)}${esc(t.title)}</span><span class="wc ${pace.status === 'overdue' ? 'overdue' : ''}">${when}</span>
-    <span class="wi ${paused ? '' : pcls}">${info}${bump}</span></li>`];
-  if (!won && t.kind !== 'count') {
+    <span class="wi ${paused ? '' : pcls}"><span class="wt">${info}</span>${bump}</span></li>`];
+  if (!won && t.kind !== 'count' && depth < 4) {
     stepsOf(t.id, state.tasks).filter((x) => x.status === 'active').sort((x, y) => x.order - y.order).forEach((st) => {
+      if (isSubQuest(st, goalsById())) { rows.push(questRow({ t: st, g: questGoal(st, goalsById()) }, depth + 1)); return; }
       const d = st.due || st.date;
-      rows.push(`<li class="trow step" style="--depth:1" data-open="${esc(st.id)}" data-drag-id="${esc(st.id)}" data-drop="steprow" data-row-id="${esc(st.id)}" tabindex="0" data-kbclick>
+      rows.push(`<li class="trow step" style="--depth:${depth + 1}" data-open="${esc(st.id)}" data-drag-id="${esc(st.id)}" data-drop="steprow" data-row-id="${esc(st.id)}" tabindex="0" data-kbclick>
         <button type="button" class="check ${st.due ? 'soon' : 'muted'}" data-toggle="${esc(st.id)}" aria-label="Complete step “${esc(st.title)}”">${icon(st.due ? 'deadline' : 'task', 16)}</button>
         <span class="title">${esc(st.title)}</span><span class="wc">${d ? formatDay(d, state.today) : ''}</span><span class="wi"></span></li>`);
     });
@@ -97,12 +101,12 @@ export function questsWindow(s = state) {
     .map(([k, l]) => `<button type="button" class="pill quiet" data-qtab="${k}" aria-pressed="${tab === k}">${k === 'trophies' ? icon('trophy', 16) : ''}${l}</button>`).join('')
     + '<button type="button" class="pill" data-newquest>' + icon('plus', 16) + 'Quest</button>';
   let list = tab === 'focus' ? L.focus : tab === 'all' ? [...L.active, ...L.paused] : L.trophies;
-  const body = list.map(questRow).join('');
+  const body = list.map((x) => questRow(x)).join('');
   const empty = tab === 'focus'
     ? (L.active.length ? `No quest in Focus. Pick up to ${FOCUS_MAX} under All (in the quest’s editor), or drag a task onto Quests.` : 'No quests yet. A quest is something you achieve once — drag a task onto Quests, or add one.')
     : tab === 'all' ? 'No active quests.' : 'Achieved quests land here — never lost.';
   const sum = [plural(L.focus.length, 'in Focus', 'in Focus'), plural(L.active.length, 'active quest'), L.paused.length && plural(L.paused.length, 'paused', 'paused')].filter(Boolean).join(' · ');
-  return `<div class="win" data-drop="goals" data-goal-kind="quests">${whead('quest', 'Quests', pills)}${checkinBanner(s)}<p class="wsum">${sum}</p>
+  return `<div class="win qwin" data-drop="goals" data-goal-kind="quests">${whead('quest', 'Quests', pills)}${checkinBanner(s)}<p class="wsum">${sum}</p>
     ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${empty}</p>`}</div>`;
 }
 // Habits: one compact row each — name, this week Mon→Sun, today's amount, + and Done. The chart is in the editor.
@@ -194,7 +198,7 @@ function openCheckin() {
   dlg.onclick = async (e) => {
     if (e.target.closest('[data-ckcancel]') || e.target === dlg) { dlg.hidden = true; return; }
     if (!e.target.closest('[data-ckdone]')) return;
-    const { addTask } = await import('./actions.js?v=1.0.64');
+    const { addTask } = await import('./actions.js?v=1.0.65');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim()) await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' });
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);

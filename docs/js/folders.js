@@ -1,21 +1,21 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.64';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.64';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.64';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.64';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.64';
-import { isQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.64';
-import { hasReminder } from './reminders.js?v=1.0.64';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.64';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.64';
-import { showToast } from './toast.js?v=1.0.64';
-import { startTour, account } from './help.js?v=1.0.64';
-import { ask } from './ui.js?v=1.0.64';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.64';
-import { biteFolder, playShark } from './shark.js?v=1.0.64';
-import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.64';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.65';
+import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.65';
+import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.65';
+import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.65';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.65';
+import { isQuest, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.65';
+import { hasReminder } from './reminders.js?v=1.0.65';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.65';
+import { questsWindow, habitsWindow } from './goals.js?v=1.0.65';
+import { showToast } from './toast.js?v=1.0.65';
+import { startTour, account } from './help.js?v=1.0.65';
+import { ask } from './ui.js?v=1.0.65';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.65';
+import { biteFolder, playShark } from './shark.js?v=1.0.65';
+import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.65';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -79,7 +79,7 @@ const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').lengt
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
 // Window header (Figma): icon + name, then Up · + Folder · Show done (n) · Edit.
 function head(title, ic, color, { up = true, back = false, edit = '', actions = '' } = {}) {
-  // 1.0.64: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
+  // 1.0.65: no Up button — the folder's icon turns into a back arrow on hover and goes up a level.
   const st = color ? ` style="color:${esc(color)}"` : '';
   const here = up
     ? `<button type="button" class="here hereup" data-up aria-label="${back ? 'Back to the last folder' : 'Back: up one level'}" title="Back"${st}><span class="hic">${icon(ic, 16)}</span><span class="hbk">${icon('back', 16)}</span></button>`
@@ -97,7 +97,8 @@ const PACE_CLS = { ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 
 // One table row: icon · NAME · WHEN · INFO (Figma window). depth > 0 = a step, indented with a guide line.
 function taskRow(t, depth = 0, { when } = {}) {
   const day = t.due || t.date;
-  const quest = !depth && isQuest(t, gm());
+  const sub = !!depth && isSubQuest(t, gm()); // a sub-goal keeps its goal look under its parent
+  const quest = sub || (!depth && isQuest(t, gm()));
   const [ic, cls] = quest && t.status !== 'done' ? ['quest', ''] : statusIc(t);
   const over = isOverdue(t, state.today);
   const time = state.times[t.id];
@@ -119,7 +120,7 @@ function taskRow(t, depth = 0, { when } = {}) {
   if (info && !info.startsWith('<')) info = `<span class="wt">${info}</span>`; // long labels shorten with "…"; the bell stays visible
   if (t.status === 'active' && hasReminder('task', t)) info += `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`;
   const open = (quest ? `data-editquest="${esc(t.id)}"` : `data-open="${esc(t.id)}"`)
-    + (quest && t.kind !== 'count' && t.status === 'active' ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '');
+    + (quest && t.kind !== 'count' && t.status === 'active' ? `${sub ? '' : ' data-drop="quest"'} data-quest-id="${esc(t.id)}"` : '');
   const stepDrop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"` : !quest && t.status === 'active' ? ` data-drop="toprow" data-row-id="${esc(t.id)}"` : '';
   return `<li${stepDrop} class="trow${t.status === 'done' ? ' done' : ''}${quest || depth === 0 && progressOf(t, state.tasks).all ? '' : ''}${depth ? ' step' : ''}${quest ? ' strong' : ''}" data-drag-id="${esc(t.id)}" ${open} style="--depth:${depth}" tabindex="0" data-kbclick>
     <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>
@@ -140,7 +141,7 @@ const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Nam
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
-  const showDone = false; // 1.0.64: no Show done in folder windows (Done has them all)
+  const showDone = false; // 1.0.65: no Show done in folder windows (Done has them all)
   const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && (!t.parent || !state.tasks.some((x) => x.id === t.parent && x.status !== 'deleted'));
   const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
@@ -253,7 +254,7 @@ export function renderFolders(s) {
   }
   if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
   playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
-  // Folder ⇄ subfolder: the window's texts decode (1.0.64)
+  // Folder ⇄ subfolder: the window's texts decode (1.0.65)
   const was = lastOpen; lastOpen = o;
   const hb = el.querySelector('.dmid .whead .hereup');
   if (hb) {
@@ -279,7 +280,7 @@ export function renderFolders(s) {
   else keepDecode(el);
 }
 let lastOpen;
-// Folders you were on, newest last (1.0.64). Back on a top folder or Inbox walks this; it never
+// Folders you were on, newest last (1.0.65). Back on a top folder or Inbox walks this; it never
 // invents Inbox: Inbox comes back only if you really were there.
 const HISTORY_MAX = 5;
 const history = []; // top folder ids ('inbox' for Inbox)
@@ -297,7 +298,7 @@ function nope(btn) {
   if (navigator.vibrate) navigator.vibrate(60);
 }
 // Hover on the window's folder icon: it decodes into the back arrow (and back again) in a few quick frames.
-// Where the pointer really is (1.0.64): ':hover' can lag behind a fast pass, so ask the page what is under the last pointer position.
+// Where the pointer really is (1.0.65): ':hover' can lag behind a fast pass, so ask the page what is under the last pointer position.
 let lastPt = null;
 addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') lastPt = { x: e.clientX, y: e.clientY }; }, { passive: true });
 addEventListener('pointerout', (e) => { if (!e.relatedTarget) { lastPt = null; document.querySelectorAll('.wname').forEach((n) => syncName(n)); } }); // pointer left the window
@@ -474,7 +475,7 @@ export function initFolders() {
   applyTheme();
   setFolderDrop((id, target) => { if (target.kind === 'nest') nestFolder(id, target.into); else if (target.kind === 'trash') deleteFolder(id); });
   const panel = document.getElementById('p-folders');
-  // name ⇄ Edit follows where the pointer really is (fast passes used to leave "Edit" behind) (1.0.64)
+  // name ⇄ Edit follows where the pointer really is (fast passes used to leave "Edit" behind) (1.0.65)
   const nameHover = (e) => { const n = e.target.closest('.wname'); if (n && e.pointerType !== 'touch') requestAnimationFrame(() => syncName(n)); };
   panel.addEventListener('pointerover', nameHover);
   panel.addEventListener('pointerout', nameHover);

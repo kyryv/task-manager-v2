@@ -6,7 +6,7 @@
 //   Habit — keep doing: an amount (+ unit) per day or per week. v2 only: users/{uid}/goals/{id} { type: 'habit' }.
 // Daily amounts: users/{uid}/goallog/{goalId}_{YYYY-MM-DD} { goal, date, amount } (habits; for count quests the
 // net change of that day, as history — the total stays on the v1 task).
-import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.64';
+import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.65';
 
 const okDate = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
 const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
@@ -51,6 +51,11 @@ export function isQuest(t, goalsById) {
   if (!t || t.parent || t.status === 'deleted') return false;
   const g = goalsById.get(t.id);
   return (g && g.type === 'quest' && g.state !== 'deleted') || t.kind === 'count';
+}
+// A sub-goal: a quest that is a step of another quest or task. It keeps its own progress, pace and steps,
+// and counts as one step of its parent. It is not a quest of its own (Focus, "All n", trophies).
+export function isSubQuest(t, goalsById) {
+  return !!t && !!t.parent && isQuest({ ...t, parent: '' }, goalsById);
 }
 // The quest's goal document, or the defaults for a v1 count goal that has none yet.
 export const questGoal = (t, goalsById) => goalsById.get(t.id) || normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps' });
