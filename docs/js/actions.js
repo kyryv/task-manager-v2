@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.65';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.65';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.65';
-import { showToast } from './toast.js?v=1.0.65';
-import { celebrate } from './ui.js?v=1.0.65';
-import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.65';
+import { state, savePrefs } from './state.js?v=1.0.66';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.66';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.66';
+import { showToast } from './toast.js?v=1.0.66';
+import { celebrate } from './ui.js?v=1.0.66';
+import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.66';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
