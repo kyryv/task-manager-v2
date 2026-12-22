@@ -621,7 +621,7 @@ svg[data-i="birthday"] { color: var(--bday); }
 .blk .rz.bot::after { bottom: 2px; }
 body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none !important; }
 
-/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.75) ----------
+/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.76) ----------
    One swipe row of places, the open folder at full width, rows with the title on up to 2 lines and WHEN · INFO under it. */
 .places { display: none; }
 .pill .sh { display: none; }
@@ -662,14 +662,14 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
   .trow .wc:empty + .wi:empty { display: none; }
 }
 
-/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.75) */
+/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.76) */
 .blk.short { align-items: center; padding-top: 0; padding-bottom: 0; }
 .blk.short .bt { display: flex; align-items: baseline; gap: 6px; }
 .blk.short .title { flex: 0 1 auto; min-width: 0; }
 .blk.short .bm { flex: none; white-space: nowrap; }
 .blk.short.ev .eic { height: 100%; }
 
-/* ---------- moving between Calendar and Day (1.0.75) ---------- */
+/* ---------- moving between Calendar and Day (1.0.76) ---------- */
 /* PC: the tapped day presses in (60 ms), then the new selected day springs back */
 .day { transition: transform 60ms cubic-bezier(.2,.8,.2,1), background-color 60ms; }
 .day.tapped { transform: scale(.94); background: rgba(0,87,183,.35); box-shadow: inset 0 0 0 2px var(--accent-text); }
@@ -689,26 +689,26 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
 @keyframes txOutR { to { transform: translateX(calc(100% + 12px)); } }
 @keyframes txInL { from { transform: translateX(calc(-100% - 12px)); } }
 
-/* ---------- Czech public holidays (1.0.75) ---------- */
+/* ---------- Czech public holidays (1.0.76) ---------- */
 .day.holiday:not(.sel) { background: var(--weekend); }
 .day .evc.holiday { background: rgba(199,146,234,.18); color: #E3C6F5; }
 .evchip.holiday { cursor: default; background: rgba(199,146,234,.14); color: #E3C6F5; }
 .evchip.holiday .title { color: var(--text); }
 
-/* touch screens: no resize handles on schedule blocks (1.0.75) */
+/* touch screens: no resize handles on schedule blocks (1.0.76) */
 @media (pointer: coarse) { .blk .rz { display: none; } }
 
-/* ---------- time picker (timepick.js, 1.0.75) ---------- */
+/* ---------- time picker (timepick.js, 1.0.76) ---------- */
 input.tp { width: 88px; text-align: center; font-variant-numeric: tabular-nums; cursor: text; }
 input.tp:focus { touch-action: none; }
 input.tp:disabled { cursor: default; opacity: .5; }
 
-/* Reminder cards: a round, centred close button big enough to tap (1.0.75) */
+/* Reminder cards: a round, centred close button big enough to tap (1.0.76) */
 .ralert .racts .btn.icon { width: 32px; height: 32px; min-height: 0; padding: 0; justify-content: center; flex: none; }
 .ralert .racts { align-items: center; }
 @media (pointer: coarse) { .ralert .racts .btn.icon { width: 40px; height: 40px; } }
 
-/* Reminder cards (1.0.75): tap the card to open it, Read marks it read, × only hides it (it stays unread under the bell) */
+/* Reminder cards (1.0.76): tap the card to open it, Read marks it read, × only hides it (it stays unread under the bell) */
 .ralert.rcard { grid-template-columns: auto minmax(0, 1fr) auto; cursor: pointer; }
 .ralert.rcard:hover { background: var(--hover, rgba(255,255,255,.04)); }
 .ralert.rcard .racts { grid-column: auto; align-items: center; }
@@ -717,20 +717,20 @@ input.tp:disabled { cursor: default; opacity: .5; }
 @media (pointer: coarse) { .ralert .racts .btn.icon.rx { width: 40px; height: 40px; } }
 .btn.bell .badge, .bell .badge { background: var(--overdue-fill); color: #fff; }
 
-/* Reordering in a folder list (1.0.75): the dragged row lifts, the others slide aside */
+/* Reordering in a folder list (1.0.76): the dragged row lifts, the others slide aside */
 .sort-list > .sorting { transition: transform 170ms cubic-bezier(.2,.8,.2,1); }
 .sort-list > .lifted { position: relative; z-index: 5; background: var(--card); box-shadow: 0 10px 26px rgba(0,0,0,.5), 0 0 0 1px var(--accent-text); scale: 1.02; cursor: grabbing; }
 .sort-list > .lifted + .lifted { box-shadow: 0 10px 26px rgba(0,0,0,.5); }
 .sort-list.sort-away > .lifted { opacity: .4; box-shadow: none; scale: 1; background: none; }
 @media (prefers-reduced-motion: reduce) { .sort-list > .sorting { transition: none; } }
 
-/* 1.0.75: while reordering, the dragged task floats as a card; its row stays as a faded placeholder in the gap */
+/* 1.0.76: while reordering, the dragged task floats as a card; its row stays as a faded placeholder in the gap */
 .sort-list > .lifted, .sort-list > .lifted + .lifted { background: none; box-shadow: none; scale: 1; opacity: .35; transition: transform 170ms cubic-bezier(.2,.8,.2,1); }
 
-/* Editor opening (1.0.75): a box grows from the task row to the editor's place, then the editor fades in */
+/* Editor opening (1.0.76): a box grows from the task row to the editor's place, then the editor fades in */
 .sheet-ghost { position: fixed; left: 0; top: 0; z-index: 34; pointer-events: none; background: var(--panel); border: 1px solid var(--accent-text); box-shadow: 0 18px 50px rgba(0,0,0,.5); }
 
-/* ---------- Folder sidebar: default / hover / active (1.0.75) ----------
+/* ---------- Folder sidebar: default / hover / active (1.0.76) ----------
    One tile size and radius for every state. Layers, back to front: tile (::before), glow (::after), icon, label.
    Hover is always weaker than active. The shark is drawn on a layer of the panel (below), not in the tile. */
 .dcol .dicon { position: relative; isolation: isolate; }
@@ -752,7 +752,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
    or the tiles lose their left (and right) round corners. */
 @container panel (width > 560px) { #p-folders .pbody { overflow: visible; } }
 
-/* The shark (1.0.75): drawn on a layer of the Folders panel, so only the panel's own edge cuts it, never a tile or
+/* The shark (1.0.76): drawn on a layer of the Folders panel, so only the panel's own edge cuts it, never a tile or
    the scrolling list. Back to front: tile + glow (in the list), shark-back, a copy of the icon, shark-front, a copy
    of the label. The copies stand exactly over the real icon and label, which are hidden while the shark is on. */
 #p-folders:not(.tx-out) { position: relative; } /* the shark layer is placed against the panel (not during the phone slide) */
@@ -808,7 +808,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
 .hamster-confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25; }
 .ham-test { bottom: 60px; }
 
-/* ---------- 1.0.75: phone header = search icon + deadlines button ---------- */
+/* ---------- 1.0.76: phone header = search icon + deadlines button ---------- */
 .cmdopen, .dlbtn { display: none; }
 .dlbtn.none { color: var(--muted); }
 .dlbtn svg { color: var(--soon); flex: none; }
@@ -834,7 +834,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
   #p-day .phead .dl7 { display: none; }
 }
 
-/* ---------- 1.0.75: folder icon is the way back (no Up button) ---------- */
+/* ---------- 1.0.76: folder icon is the way back (no Up button) ---------- */
 .whead .hereup { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -5px 0 -5px -6px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; flex: none; }
 .whead .hereup > span { grid-area: 1 / 1; display: inline-flex; transition: opacity 120ms, transform 120ms; }
 .whead .hereup .hbk { opacity: 0; transform: translateX(4px); color: var(--text); }
@@ -846,16 +846,16 @@ input.tp:disabled { cursor: default; opacity: .5; }
   .whead .hereup .hbk { opacity: 1; transform: none; }
 }
 
-/* ---------- 1.0.75: text decode between a folder and its subfolder ---------- */
+/* ---------- 1.0.76: text decode between a folder and its subfolder ---------- */
 .dc { position: relative; display: inline-block; }
 .dc .dcg { visibility: hidden; }
 .dc .dcs { position: absolute; top: 0; left: 50%; transform: translateX(-50%); color: var(--muted); opacity: .55; }
 .dc.in .dcg { visibility: visible; }
 .dc.in .dcs { display: none; }
-/* 1.0.75: the folder icon keeps its folder colour inside the back button */
+/* 1.0.76: the folder icon keeps its folder colour inside the back button */
 .whead .hereup .hic, .whead .hereup .hic svg.ic { color: inherit; stroke: currentColor; }
 
-/* ---------- 1.0.75: phone header — centred deadlines, search extends from the icon ---------- */
+/* ---------- 1.0.76: phone header — centred deadlines, search extends from the icon ---------- */
 @media (max-width: 899px) {
   .cmdbar:not(.open) .dlbtn { margin-inline: auto; }
   .cmdbar:not(.open) #helpBtn { margin-left: 0; }
@@ -865,55 +865,55 @@ input.tp:disabled { cursor: default; opacity: .5; }
 @keyframes cmdExtend { from { clip-path: inset(0 calc(100% - 38px) 0 0 round 19px); } to { clip-path: inset(0 0 0 0 round 0); } }
 @keyframes cmdIconIn { from { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .cmdbar.open .cmdfield, .cmdbar.open .cmdfield .cmdicon { animation: none; } }
-/* 1.0.75: the Day header deadline count opens the list on PC too */
+/* 1.0.76: the Day header deadline count opens the list on PC too */
 button.chip.dl7 { cursor: pointer; color: inherit; }
 button.chip.dl7 svg { color: var(--soon); }
 button.chip.dl7:hover { border-color: var(--accent); }
-/* 1.0.75: the list itself scrolls after 4 deadlines */
+/* 1.0.76: the list itself scrolls after 4 deadlines */
 .dlpop { max-height: none; overflow: visible; }
 .dlpop ul { overflow-y: auto; overscroll-behavior: contain; }
 
-/* ---------- 1.0.75: back button — icon decodes on hover (JS), shakes when there is nowhere to go ---------- */
+/* ---------- 1.0.76: back button — icon decodes on hover (JS), shakes when there is nowhere to go ---------- */
 .whead .hereup > span { transition: none; transform: none !important; }
 .whead .hereup:hover .hic, .whead .hereup:focus-visible .hic { opacity: 1; }
 .whead .hereup:hover .hbk, .whead .hereup:focus-visible .hbk { opacity: 0; }
 .whead .hereup.nope { animation: backNope 400ms cubic-bezier(.36,.07,.19,.97) both; background: #000 !important; }
 @keyframes backNope { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(2px); } 30%, 50%, 70% { transform: translateX(-4px); } 40%, 60% { transform: translateX(4px); } }
 @media (hover: none) { .whead .hereup .hic { opacity: 0 !important; } .whead .hereup .hbk { opacity: 1 !important; } }
-/* 1.0.75: the arrow takes the colour of where back leads (red: nowhere) */
+/* 1.0.76: the arrow takes the colour of where back leads (red: nowhere) */
 .whead .hereup .hbk { color: var(--back, var(--text)); }
 .whead .hereup .hbk svg.ic { stroke: currentColor; }
-/* 1.0.75: the folder name is the Edit button (decodes into "Edit" on hover) */
+/* 1.0.76: the folder name is the Edit button (decodes into "Edit" on hover) */
 .whead .wname { background: none; border: 0; padding: 0 4px; margin: 0 -4px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .whead .wname:hover, .whead .wname:focus-visible { background: rgba(255,255,255,.08); color: var(--accent-text); }
 .whead h3:has(.wname) { min-width: 0; display: flex; }
-/* 1.0.75: no negative margins (they made the heading narrower than the name → "Pers…") */
+/* 1.0.76: no negative margins (they made the heading narrower than the name → "Pers…") */
 .whead .wname { padding: 0; margin: 0; }
 .whead .wname:hover, .whead .wname:focus-visible { box-shadow: 0 0 0 4px rgba(255,255,255,.08); }
-/* 1.0.75: roomier, rounder highlight on the folder name (the heading no longer clips it) */
+/* 1.0.76: roomier, rounder highlight on the folder name (the heading no longer clips it) */
 .whead h3:has(.wname) { overflow: visible; }
 .whead .wname { border-radius: 10px; }
 .whead .wname:hover, .whead .wname:focus-visible { box-shadow: 0 0 0 7px rgba(255,255,255,.08); background: rgba(255,255,255,.08); }
-/* 1.0.75: "Edit" sits centred in a highlight as wide as the folder's name (short names still grow) */
+/* 1.0.76: "Edit" sits centred in a highlight as wide as the folder's name (short names still grow) */
 .whead .wname { text-align: center; justify-content: center; }
-/* 1.0.75: no highlight box on the folder name — "Edit" gets a small glow in the folder's colour */
+/* 1.0.76: no highlight box on the folder name — "Edit" gets a small glow in the folder's colour */
 .whead .wname:hover, .whead .wname:focus-visible { background: none; box-shadow: none; color: var(--text);
   text-shadow: 0 0 6px color-mix(in srgb, var(--fc, var(--accent)) 85%, transparent), 0 0 12px color-mix(in srgb, var(--fc, var(--accent)) 45%, transparent); }
 .whead .wname:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-/* 1.0.75: the glow behind "Edit" is a soft oval (was cut square by the button's edges) */
+/* 1.0.76: the glow behind "Edit" is a soft oval (was cut square by the button's edges) */
 .whead .wname { position: relative; isolation: isolate; }
 .whead .wname:hover, .whead .wname:focus-visible { overflow: visible; text-shadow: none; }
 .whead .wname::before { content: ''; position: absolute; left: 50%; top: 50%; width: calc(100% + 28px); height: 200%; transform: translate(-50%, -50%) scale(.6);
   border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--fc, var(--accent)) 45%, transparent), transparent);
   opacity: 0; transition: opacity 160ms, transform 160ms; z-index: -1; pointer-events: none; }
 .whead .wname:hover::before, .whead .wname:focus-visible::before { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-/* 1.0.75: softer, tighter glow behind "Edit" */
+/* 1.0.76: softer, tighter glow behind "Edit" */
 .whead .wname::before { width: calc(100% + 16px); height: 160%; background: radial-gradient(closest-side, color-mix(in srgb, var(--fc, var(--accent)) 22%, transparent), transparent); }
-/* 1.0.75: square hit area for the folder name, so its corners count as "on the name" (rounded corners made name/Edit flip back and forth) */
+/* 1.0.76: square hit area for the folder name, so its corners count as "on the name" (rounded corners made name/Edit flip back and forth) */
 .whead .wname { border-radius: 0; }
 .whead .wname:focus-visible { border-radius: 6px; }
 
-/* ---------- 1.0.75: Quests window — room for "2000/6000 · On track" and its +1; the +1 is never cut off ---------- */
+/* ---------- 1.0.76: Quests window — room for "2000/6000 · On track" and its +1; the +1 is never cut off ---------- */
 .trow .wi .mini { flex: none; margin-left: auto; }
 @media (min-width: 900px) {
   @container panel (min-width: 521px) {
@@ -953,34 +953,28 @@ button.chip.dl7:hover { border-color: var(--accent); }
 @media (max-width: 420px) { .whenrow { gap: 8px; } .wfields { gap: 4px; } .fld .wfields input.tp { width: 60px; } }
 .edmenu-at .small { display: block; margin-top: 6px; }
 @media (max-width: 420px) { .sfoot { gap: 6px; } .sfoot .btn { padding-left: 11px; padding-right: 11px; } }
-/* ---------- "Quest achieved!": the trophy window ---------- */
-.modal.soft .modalcard.trophycard { position: relative; overflow: hidden; width: min(420px, 100%); gap: 6px; justify-items: center; padding: 18px 22px 22px; border-radius: 22px; border-color: #6B5A22; text-align: center;
-  background: radial-gradient(130% 75% at 50% 0, rgba(255,201,60,.17), transparent 68%) var(--panel); animation: tpCard .34s cubic-bezier(.2,.9,.3,1.15); }
+/* ---------- "Quest achieved": the trophy window (plain app card, line icon with the folder glow) ---------- */
+.modal.soft .modalcard.trophycard { width: min(380px, 100%); gap: 8px; justify-items: center; text-align: center; animation: tpCard .22s ease-out; }
 .trophycard > * { min-width: 0; }
-.tpart { position: relative; display: grid; place-items: center; width: 210px; height: 142px; }
-.tpart svg { position: relative; animation: tpCup .6s .08s cubic-bezier(.2,.9,.3,1.35) backwards; }
-.tprays { position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; margin: -170px 0 0 -165px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,201,60,.2) 0 9deg, transparent 9deg 24deg);
-  -webkit-mask: radial-gradient(closest-side, #000 20%, transparent 92%); mask: radial-gradient(closest-side, #000 20%, transparent 92%); animation: tpRays 40s linear infinite; }
-.tpshine { transform: skewX(-16deg) translateX(-30px); animation: tpShine 3.4s .7s ease-in-out infinite; }
-.tpstar { position: absolute; width: 12px; height: 12px; background: #FFE98A; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: tpTwinkle 2.4s ease-in-out infinite; }
-.tpstar.s1 { left: 16px; top: 22px; } .tpstar.s2 { right: 12px; top: 34px; width: 16px; height: 16px; animation-delay: .5s; } .tpstar.s3 { left: 4px; top: 88px; width: 9px; height: 9px; animation-delay: 1s; }
-.tpstar.s4 { right: 24px; top: 104px; width: 9px; height: 9px; animation-delay: 1.4s; } .tpstar.s5 { left: 44px; top: 4px; width: 8px; height: 8px; animation-delay: 1.8s; }
-.modalcard .tpkick { position: relative; font-size: var(--fs-md); font-weight: 700; color: #FFD25A; }
-.modalcard.trophycard h2 { position: relative; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; font-size: 22px; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
-.tpfacts { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
-.tpfacts span { padding: 2px 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); font-size: var(--fs-sm); font-weight: 600; }
-.modalcard .tpq { margin-top: 12px; color: var(--muted); font-size: var(--fs-md); }
-.trophycard .modalbtns { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 4px; }
-.trophycard .btn.tpplace { display: flex; align-items: center; justify-content: flex-start; gap: 10px; height: auto; min-height: 60px; padding: 10px 12px; border-radius: 14px; text-align: left; white-space: normal; transition: transform .15s, background .15s; }
-.trophycard .tpplace:hover { transform: translateY(-2px); }
-.tpplace span { min-width: 0; } .tpplace .tpic { display: inline-flex; flex: none; }
-.tpplace b { display: block; font-size: var(--fs-lg); line-height: 1.25; } .tpplace small { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.35; opacity: .85; }
-.trophycard .tpplace.gold { border-color: #A9842A; background: rgba(255,201,60,.1); } .trophycard .tpplace.gold:hover { background: rgba(255,201,60,.2); } .tpplace.gold .tpic { color: #FFD25A; }
-@keyframes tpCard { from { opacity: 0; transform: translateY(14px) scale(.94); } }
-@keyframes tpCup { from { opacity: 0; transform: translateY(-34px) scale(.7) rotate(-9deg); } }
-@keyframes tpRays { to { transform: rotate(360deg); } }
-@keyframes tpShine { 0%, 45% { transform: skewX(-16deg) translateX(-30px); } 85%, 100% { transform: skewX(-16deg) translateX(110px); } }
-@keyframes tpTwinkle { 0%, 100% { opacity: .25; transform: scale(.6); } 50% { opacity: 1; transform: scale(1); } }
-@media (max-width: 420px) { .modal.soft .modalcard.trophycard { padding: 14px 16px 16px; } .trophycard .btn.tpplace { gap: 8px; padding: 10px; } .tpplace b { font-size: var(--fs-md); } }
+.tpart { position: relative; display: grid; place-items: center; width: 132px; height: 104px; color: var(--soon); }
+.tpart::before { content: ''; position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--soon) 26%, transparent), color-mix(in srgb, var(--soon) 8%, transparent) 60%, transparent); animation: tpGlow .5s .15s ease-out backwards; }
+.tpart svg, .tpfly svg { position: relative; stroke-width: .6; }
+.tpart svg { animation: tpCup .36s .06s cubic-bezier(.2,.9,.3,1.3) backwards; }
+.modalcard .tpkick { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .04em; color: var(--ok); }
+.modalcard.trophycard h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
+.tpfacts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.tpfacts span { padding: 1px 10px; border: 1px solid var(--line); border-radius: 99px; font-size: var(--fs-sm); font-weight: 600; }
+.modalcard .tpq { margin-top: 6px; color: var(--muted); font-size: var(--fs-md); }
+.trophycard .modalbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.trophycard .modalbtns .btn { justify-content: center; min-height: 38px; }
+.trophycard .tpshelf svg { color: var(--soon); }
+.tpfly { position: fixed; z-index: 80; pointer-events: none; color: var(--soon); }
+.tpfly span { display: block; } .tpfly svg { display: block; width: 100%; height: 100%; }
+.tpland { position: fixed; z-index: 80; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--soon) 55%, transparent), color-mix(in srgb, var(--soon) 16%, transparent) 60%, transparent); }
+@keyframes tpCard { from { opacity: 0; transform: translateY(8px); } }
+@keyframes tpCup { from { opacity: 0; transform: translateY(-14px) scale(.8); } }
+@keyframes tpGlow { from { opacity: 0; transform: scale(.6); } }
 /* time fields open the number keyboard: iPhones zoom in on fields with smaller text */
 @media (pointer: coarse) { .fld input.tp, .fld .wfields input.tp, .modalcard input.tp, .edmenu-at input.tp { font-size: 16px; padding-left: 4px; padding-right: 4px; } }

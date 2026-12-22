@@ -1,8 +1,8 @@
 // A styled question dialog (replaces the browser's confirm()). Resolves with the chosen value, or null.
 //   ask({ title, text, buttons: [{ label, value, kind: 'primary' | 'danger' | '' }], cancel: 'Cancel' | null, soft: true → the app stays visible behind it })
-import { icon } from './icons.js?v=1.0.75';
+import { icon } from './icons.js?v=1.0.76';
 let box = null;
-export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false, html = '', card = '' }) {
+export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false, html = '', card = '', onPick = null }) {
   if (!box) {
     box = document.createElement('div');
     box.className = 'modal';
@@ -21,7 +21,7 @@ export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false
   const prev = document.activeElement;
   (box.querySelector('.btn.primary') || box.querySelector('[data-ask="1"]')).focus();
   return new Promise((resolve) => {
-    const done = (v) => { box.hidden = true; box.onclick = null; box.onkeydown = null; if (prev && document.contains(prev)) prev.focus(); resolve(v); };
+    const done = (v) => { if (onPick) onPick(v, box); box.hidden = true; box.onclick = null; box.onkeydown = null; if (prev && document.contains(prev)) prev.focus(); resolve(v); };
     box.onclick = (e) => {
       const b = e.target.closest('[data-ask]');
       if (b) done(b.dataset.ask ? buttons[+b.dataset.ask - 1].value : null);
@@ -33,25 +33,59 @@ export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false
 export const isAsking = () => !!box && !box.hidden;
 
 // "Quest achieved!": a trophy, the goal, what it took, and where to keep it. Resolves true for the Trophy shelf; Done is the default.
-const TROPHY = `<svg viewBox="0 0 120 108" width="132" height="119" aria-hidden="true">
-  <defs><linearGradient id="tpG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE98A"/><stop offset=".5" stop-color="#FFC93C"/><stop offset="1" stop-color="#DE9A1F"/></linearGradient>
-    <clipPath id="tpC"><path d="M32 14h56v22c0 20-11 34-28 34S32 56 32 36z"/></clipPath></defs>
-  <path d="M34 25H20c0 18 7 28 21 30M86 25h14c0 18-7 28-21 30" fill="none" stroke="url(#tpG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M55 68h10l3 15H52z" fill="#C98516"/><path d="M32 14h56v22c0 20-11 34-28 34S32 56 32 36z" fill="url(#tpG)"/>
-  <path d="M60 28.500l3.200 7 7.600.8-5.700 5.100 1.600 7.500-6.700-3.800-6.700 3.800 1.600-7.500-5.700-5.100 7.600-.8z" fill="#FFF8DC"/>
-  <g clip-path="url(#tpC)"><rect class="tpshine" x="20" y="4" width="13" height="76" fill="#fff" opacity=".55" transform="skewX(-16)"/></g>
-  <rect x="28" y="10" width="64" height="8" rx="4" fill="#FFE98A"/><rect x="43" y="82" width="34" height="7" rx="3" fill="url(#tpG)"/>
-  <rect x="35" y="89" width="50" height="14" rx="4" fill="#24485A"/><rect x="48" y="94" width="24" height="4" rx="2" fill="#FFC93C"/></svg>`;
 export function askTrophyPlace(title, facts) {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const place = (ic, name, note) => `<span class="tpic">${icon(ic, 20)}</span><span><b>${name}</b><small>${note}</small></span>`;
   return ask({
     card: 'trophycard', soft: true, cancel: null,
-    html: `<div class="tpart"><span class="tprays"></span>${TROPHY}${[1, 2, 3, 4, 5].map((n) => `<i class="tpstar s${n}"></i>`).join('')}</div>
-      <p class="tpkick">Quest achieved!</p><h2 id="askTitle">${esc(title)}</h2>
+    html: `<div class="tpart">${icon('trophy', TROPHY_SIZE)}</div>
+      <p class="tpkick">${icon('done', 16)}QUEST ACHIEVED</p><h2 id="askTitle">${esc(title)}</h2>
       ${facts.length ? `<p class="tpfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>` : ''}<p class="tpq">Where should it go?</p>`,
-    buttons: [{ html: place('trophy', 'Trophy shelf', 'Keep it on show'), value: true, kind: 'tpplace gold' }, { html: place('done', 'Done', 'With finished tasks'), value: false, kind: 'tpplace primary' }],
+    buttons: [{ html: icon('trophy', 16) + 'Trophy shelf', value: true, kind: 'tpshelf' }, { html: icon('done', 16) + 'Done', value: false, kind: 'primary' }],
+    onPick: (v, dlg) => { if (v === true) flyTrophy(dlg.querySelector('.tpart svg').getBoundingClientRect()); },
   }).then((v) => v === true);
+}
+
+// Trophy shelf chosen: the trophy leaves the window and flies in an arc into Quests, which lights up when it lands.
+const TROPHY_SIZE = 72;
+const FLY = { ms: 850, lift: 90, end: 20, glow: 700 };
+const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
+// Quests in the Folders panel, or that panel's tab when Folders isn't on screen (phones).
+function questsPlace() {
+  const all = [...document.querySelectorAll('#p-folders [data-openfolder="quests"]')].filter((el) => el.offsetParent);
+  const chip = all.find((el) => el.closest('.places'));
+  if (chip) { const row = chip.closest('.places'); row.scrollLeft = chip.offsetLeft - row.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2; }
+  const el = all.find(seen) || [...document.querySelectorAll('#tabs [data-tab="folders"]')].find((t) => t.offsetParent && seen(t));
+  return el && (el.querySelector('svg') || el);
+}
+function flyTrophy(from) {
+  const to = questsPlace();
+  if (!to || !from.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = to.getBoundingClientRect();
+  const dx = r.left + r.width / 2 - (from.left + from.width / 2), dy = r.top + r.height / 2 - (from.top + from.height / 2);
+  const fly = document.createElement('div');
+  fly.className = 'tpfly';
+  fly.setAttribute('aria-hidden', 'true');
+  fly.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px`;
+  fly.innerHTML = `<span>${icon('trophy', TROPHY_SIZE)}</span>`;
+  document.getElementById('app').appendChild(fly);
+  const time = { duration: FLY.ms, fill: 'forwards' };
+  // sideways on the box, up and down on the trophy inside: together they make the arc
+  fly.animate([{ transform: 'none', easing: 'cubic-bezier(.45,0,.6,1)' }, { transform: `translateX(${dx}px)` }], time);
+  const top = Math.min(0, dy) - FLY.lift, k = FLY.end / from.width;
+  fly.firstChild.animate([
+    { transform: 'none', easing: 'cubic-bezier(.2,.7,.4,1)' },
+    { transform: `translateY(${Math.max(top, 8 - from.top)}px) scale(.8) rotate(${dx < 0 ? -10 : 10}deg)`, offset: .5, easing: 'cubic-bezier(.6,0,.8,.4)' },
+    { transform: `translateY(${dy}px) scale(${k})` }], time);
+  setTimeout(() => {
+    fly.className = 'tpland';
+    fly.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px`;
+    fly.getAnimations().forEach((x) => x.cancel());
+    fly.innerHTML = '';
+    fly.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)', offset: .25 }, { opacity: 0, transform: 'scale(1.3)' }], { duration: FLY.glow, easing: 'ease-out', fill: 'forwards' });
+    setTimeout(() => fly.remove(), FLY.glow);
+    const now = questsPlace(); // the panel may have been redrawn during the flight
+    if (now) now.animate([{ transform: 'none' }, { transform: 'scale(1.3)', offset: .3 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+  }, FLY.ms);
 }
 
 // The editor side sheet can be moved: drag its header (double-click it to put it back). Remembered per device.
@@ -123,7 +157,7 @@ export function initAutoGrow() {
   new MutationObserver(() => sheet.querySelectorAll('textarea.edtitle').forEach(fitTextarea)).observe(sheet, { childList: true });
 }
 
-// The editor grows out of the task / event / habit that opened it (1.0.75).
+// The editor grows out of the task / event / habit that opened it (1.0.76).
 export function initSheetGrow() {
   const sheet = document.getElementById('editor'); if (!sheet) return;
   const SRC = 'li, .blk, .evc, .evchip, .card, [data-open], [data-editquest], [data-edithabit], [data-kbclick]';
@@ -148,13 +182,13 @@ export function initSheetGrow() {
     document.body.append(g);
     const D = 300, radius = getComputedStyle(sheet).borderTopLeftRadius;
     const box = (q, rad) => ({ left: q.left + 'px', top: q.top + 'px', width: q.width + 'px', height: q.height + 'px', borderRadius: rad });
-    // 1.0.75: grow from the side of the task that faces the editor —
+    // 1.0.76: grow from the side of the task that faces the editor —
     // editor to the right → the task's right edge, to the left → its left edge, over the task → the middle
     // of where they overlap; task above the editor's middle → its bottom edge, below → its top edge.
     const x = r.left >= o.right - 4 ? o.right : r.right <= o.left + 4 ? o.left
       : (Math.max(o.left, r.left) + Math.min(o.right, r.right)) / 2;
     const y = (o.top + o.bottom) / 2 < (r.top + r.bottom) / 2 ? o.bottom : o.top;
-    // 1.0.75: start as a thin rectangle on that edge (not a dot): beside the task → a bar down the
+    // 1.0.76: start as a thin rectangle on that edge (not a dot): beside the task → a bar down the
     // facing side (its upper or lower half, toward the editor); over the task → a bar along the top/bottom edge.
     const T = 4, side = x === o.right || x === o.left;
     const start = side
@@ -164,7 +198,7 @@ export function initSheetGrow() {
       .finished.then(() => g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished)
       .then(() => g.remove(), () => g.remove());
     sheet.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: D + 80, easing: 'ease-out' });
-    // 1.0.75: the tiny bordered bar at the very start is not shown — the box fades in as it leaves the task
+    // 1.0.76: the tiny bordered bar at the very start is not shown — the box fades in as it leaves the task
     g.animate([{ opacity: 0 }, { opacity: 0, offset: 0.12 }, { opacity: 1, offset: 0.35 }], { duration: D, composite: 'replace' });
   }).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
 }
