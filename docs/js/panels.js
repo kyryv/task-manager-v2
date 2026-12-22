@@ -1,18 +1,18 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set, loadPrefs } from './state.js?v=1.0.73';
+import { state, set, loadPrefs } from './state.js?v=1.0.74';
 import {
   formatHeading, addDays, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
-} from './model.js?v=1.0.73';
-import { icon } from './icons.js?v=1.0.73';
-import { renderDay } from './day.js?v=1.0.73';
-import { renderFolders } from './folders.js?v=1.0.73';
-import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.73';
-import { openEditor } from './editor.js?v=1.0.73';
-import { wasDragging } from './dnd.js?v=1.0.73';
-import { showTab } from './layout.js?v=1.0.73';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.73';
-import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.73';
+} from './model.js?v=1.0.74';
+import { icon } from './icons.js?v=1.0.74';
+import { renderDay } from './day.js?v=1.0.74';
+import { renderFolders } from './folders.js?v=1.0.74';
+import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.74';
+import { openEditor } from './editor.js?v=1.0.74';
+import { wasDragging } from './dnd.js?v=1.0.74';
+import { showTab } from './layout.js?v=1.0.74';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.74';
+import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.74';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

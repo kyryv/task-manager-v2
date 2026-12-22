@@ -1,11 +1,11 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.73';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.73';
-import { parseQuick } from './parse.js?v=1.0.73';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.73';
-import { icon } from './icons.js?v=1.0.73';
-import { showToast } from './toast.js?v=1.0.73';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange } from './edmenu.js?v=1.0.73';
+import { state, set, subscribe } from './state.js?v=1.0.74';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.74';
+import { parseQuick } from './parse.js?v=1.0.74';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.74';
+import { icon } from './icons.js?v=1.0.74';
+import { showToast } from './toast.js?v=1.0.74';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange } from './edmenu.js?v=1.0.74';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,7 +49,7 @@ async function setClock(which, v) {
   const cur = state.times[id];
   if (!v) { if (cur) updateTime(id, null); return; }
   const next = clockChange(which, v, cur);
-  if (next.error) { showToast(next.error); render(); return; }
+  if (next.error) { showToast(next.error); const at = document.activeElement?.id; render(); if (at) sheet.querySelector('#' + at)?.focus(); return; }
   if (!t.date && !t.due) await update(id, { date: state.today }); // a time needs a day
   updateTime(id, next);
 }
@@ -122,6 +122,7 @@ function flushText() {
 }
 
 export function initEditor() {
+  sheet.addEventListener('focusout', (e) => { if (openId && ['edTitle', 'edDesc'].includes(e.target.id)) flushText(); });
   sheet.addEventListener('input', (e) => {
     if (e.target.id === 'edTitle' || e.target.id === 'edDesc') { clearTimeout(timer); timer = setTimeout(flushText, 500); }
   });

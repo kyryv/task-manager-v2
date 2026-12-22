@@ -1,14 +1,18 @@
-// Time picker (1.0.73): one picker for every time field, on phones and PCs, instead of the browser's own
-// (Chrome's hour/minute columns on PC, the round clock on Android).
+// Time fields, on phones and PCs: type the numbers, or move the time in 15-minute steps.
 // Every <input type="time"> in the app is turned into a small text field (same name, same "HH:MM" value), so the
-// editors keep working unchanged. Clicking it opens a panel right under the field: the 24 hours in a grid, then the
-// minutes in 5-minute steps. Picking a minute (or Done) saves; Esc puts the old value back.
-// PC: you can also type — 9 · 930 · 9:30 · 9.30 · 21 — Enter or leaving the field saves.
-// Phone: the field does not open the keyboard; the panel is all you need.
+// editors keep working unchanged.
+//   Type:   9 · 930 · 1730 · 9:30 (the colon comes by itself). Empty = no time.
+//   Arrows: ↑ later, ↓ earlier. Scroll over the field: up = later. Phone: tap the field, then swipe up or down on it.
+//   Steps start from the time shown (17:05 → 17:20); an empty field starts at the next quarter of an hour.
+// Saved shortly after the last step, on Enter, or on leaving the field. Esc puts an unsaved change back.
 // The editors only ever see a finished value: one `input` + `change` pair, sent when the time is set.
 const pad = (n) => String(n).padStart(2, '0');
-const coarse = () => matchMedia('(pointer: coarse)').matches;
 const MARK = Symbol('timepick');
+const STEP = 15;          // minutes per step
+const SAVE_AFTER = 450;   // ms after the last step (a finished typed time waits a little longer)
+const WHEEL = 50;         // wheel distance per step
+const SWIPE = 16;         // px per step
+const DAY = 24 * 60;
 
 // "9" → 09:00 · "930" / "0930" → 09:30 · "9:30" / "9.30" / "9 30" / "9h30" → 09:30. '' = empty, null = not a time.
 export function parseTime(s) {
@@ -23,7 +27,24 @@ export function parseTime(s) {
   return `${pad(h)}:${pad(m)}`;
 }
 
-let cur = null; // { input, panel, before }
+// While typing: "1730" → 17:30, "930" → 9:30, "245" → 2:45.
+export function formatTyping(s) {
+  s = s.replace(/[^\d:.,h ]/gi, '');
+  if (!/^\d{3,4}$/.test(s)) return s;
+  const one = s.length === 3 && +s.slice(0, 2) > 23;
+  return one ? s[0] + ':' + s.slice(1) : s.slice(0, 2) + ':' + s.slice(2);
+}
+// One step from "HH:MM" (or from `now` when empty). Stays within the day.
+export function stepTime(v, dir, now = new Date()) {
+  if (!v) { const q = Math.ceil((now.getHours() * 60 + now.getMinutes()) / STEP) * STEP; return toHM(Math.min(q, DAY - STEP)); }
+  const m = +v.slice(0, 2) * 60 + +v.slice(3) + dir * STEP;
+  return m < 0 || m >= DAY ? v : toHM(m);
+}
+const toHM = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+
+const field = (n) => (n && n.dataset && n.dataset.tp && !n.disabled ? n : null);
+const active = () => field(document.activeElement);
+let timer = 0, drag = null, wheelSum = 0, wheelElsewhere = 0;
 
 function send(input) {
   const v = input.value;
@@ -31,51 +52,19 @@ function send(input) {
   input.dataset.prev = v;
   for (const type of ['input', 'change']) { const ev = new Event(type, { bubbles: true }); ev[MARK] = true; input.dispatchEvent(ev); }
 }
-function close(save = true) {
-  if (!cur) return;
-  const { input, panel, before } = cur;
-  cur = null;
-  panel.remove();
-  input.removeAttribute('aria-expanded');
-  if (!save) { input.value = before; return; }
+// Tidy up what is in the field ("930" → 09:30; not a time → the last good value) and save it.
+function commit(input) {
+  clearTimeout(timer);
+  const p = parseTime(input.value);
+  input.value = p === null ? input.dataset.prev || '' : p;
   send(input);
 }
-function paint() {
-  const { input, panel } = cur;
-  const [h, m] = input.value ? input.value.split(':').map(Number) : [null, null];
-  panel.querySelectorAll('[data-h]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
-  panel.querySelectorAll('[data-m]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.m === m)));
-  panel.querySelector('.tpk-now').textContent = input.value || '--:--';
-}
-function open(input) {
-  if (input.disabled) return;
-  if (cur && cur.input === input) return;
-  close();
-  const panel = document.createElement('div');
-  panel.className = 'tpk';
-  panel.setAttribute('role', 'group');
-  panel.setAttribute('aria-label', 'Pick a time');
-  const hours = Array.from({ length: 24 }, (_, h) => `<button type="button" data-h="${h}"${h < 6 ? ' class="night"' : ''}>${pad(h)}</button>`).join('');
-  const mins = Array.from({ length: 12 }, (_, i) => `<button type="button" data-m="${i * 5}">:${pad(i * 5)}</button>`).join('');
-  panel.innerHTML = `<div class="tpk-top"><span class="tpk-now"></span><span class="grow"></span>
-      <button type="button" class="linkbtn" data-tclear>Clear</button><button type="button" class="btn primary" data-tdone>Done</button></div>
-    <div class="tpk-lbl">Hour</div><div class="tpk-grid">${hours}</div>
-    <div class="tpk-lbl">Minutes</div><div class="tpk-grid">${mins}</div>`;
-  (input.closest('.fld') || input.parentElement).after(panel);
-  input.setAttribute('aria-expanded', 'true');
-  cur = { input, panel, before: input.value };
-  paint();
-  panel.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus (and the PC caret) where it is
-  panel.addEventListener('click', (e) => {
-    e.preventDefault(); e.stopPropagation();
-    const b = e.target.closest('button'); if (!b || !cur) return;
-    const v = input.value ? input.value.split(':').map(Number) : [null, null];
-    if (b.dataset.h != null) { input.value = `${pad(+b.dataset.h)}:${pad(v[1] ?? 0)}`; paint(); }
-    else if (b.dataset.m != null) { input.value = `${pad(v[0] ?? 9)}:${pad(+b.dataset.m)}`; close(); }
-    else if (b.hasAttribute('data-tclear')) { input.value = ''; close(); }
-    else if (b.hasAttribute('data-tdone')) close();
-  });
-  panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+const commitSoon = (input, ms) => { clearTimeout(timer); timer = setTimeout(() => commit(input), ms); };
+function step(input, dir) {
+  const p = parseTime(input.value);
+  input.value = stepTime(p === null ? input.dataset.prev : p, dir);
+  if (document.activeElement === input) input.select();
+  if (drag) clearTimeout(timer); else commitSoon(input, SAVE_AFTER); // a swipe saves when the finger lifts
 }
 function enhance(input) {
   input.type = 'text';
@@ -86,14 +75,9 @@ function enhance(input) {
   input.placeholder = '--:--';
   input.maxLength = 5;
   input.spellcheck = false;
-  if (coarse()) input.readOnly = true; // phones: no keyboard, the panel is the picker
+  input.setAttribute('aria-description', 'Type a time, or use the up and down arrows for 15 minutes');
   input.dataset.prev = input.value;
-}
-// Typed on PC: tidy it up ("930" → 09:30), or put the last good value back.
-function typed(input) {
-  const p = parseTime(input.value);
-  input.value = p === null ? input.dataset.prev || '' : p;
-  if (cur && cur.input === input) paint();
+  if (document.activeElement === input) input.select(); // an editor redrew itself and put the focus back
 }
 
 export function initTimePicker() {
@@ -102,21 +86,55 @@ export function initTimePicker() {
   new MutationObserver((list) => list.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches('input[type="time"]')) enhance(n); else scan(n); } })))
     .observe(document.body, { childList: true, subtree: true });
   // The editors must not see half-typed text: hold back the field's own input/change events, send our own.
-  window.addEventListener('input', (e) => { if (e.target.dataset?.tp && !e[MARK]) e.stopImmediatePropagation(); }, true);
-  window.addEventListener('change', (e) => {
-    if (!e.target.dataset?.tp || e[MARK]) return;
+  window.addEventListener('input', (e) => {
+    const i = field(e.target); if (!i || e[MARK]) return;
     e.stopImmediatePropagation();
-    typed(e.target);
-    if (!cur || cur.input !== e.target) send(e.target);
+    clearTimeout(timer);
+    if (!String(e.inputType).startsWith('delete') && i.selectionStart === i.value.length) i.value = formatTyping(i.value);
+    if (/^\d{1,2}:\d{2}$/.test(i.value) && parseTime(i.value)) commitSoon(i, SAVE_AFTER * 2);
   }, true);
-  document.addEventListener('click', (e) => { const i = e.target.closest?.('input[data-tp]'); if (i) open(i); });
-  document.addEventListener('focusin', (e) => { const i = e.target.closest?.('input[data-tp]'); if (i && !coarse()) open(i); });
-  // tap or click anywhere else: keep what was picked and close
-  document.addEventListener('pointerdown', (e) => { if (cur && !cur.panel.contains(e.target) && e.target !== cur.input) { typed(cur.input); close(); } }, true);
+  window.addEventListener('change', (e) => {
+    if (!field(e.target) || e[MARK]) return;
+    e.stopImmediatePropagation();
+    commit(e.target);
+  }, true);
+  // Entering or clicking the field selects the time, so typing replaces it.
+  for (const type of ['focusin', 'click']) document.addEventListener(type, (e) => { const i = field(e.target); if (i) i.select(); });
+  document.addEventListener('focusout', (e) => { const i = field(e.target); if (i) commit(i); }, true);
   document.addEventListener('keydown', (e) => {
-    if (!cur) return;
-    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(false); }
-    else if (e.key === 'Enter' && e.target === cur.input) { e.preventDefault(); typed(cur.input); close(); }
-    else if (e.key === 'Tab' && e.target === cur.input) { typed(cur.input); close(); }
+    const i = field(e.target); if (!i) return;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); step(i, e.key === 'ArrowUp' ? 1 : -1); }
+    else if (e.key === 'Enter') { commit(i); i.select(); }
+    else if (e.key === 'Escape' && i.value !== i.dataset.prev) { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); i.value = i.dataset.prev; i.select(); }
   }, true);
+  // Scrolling over a field moves its time, but a page scroll that only passes over the field does not.
+  document.addEventListener('wheel', (e) => {
+    const i = field(e.target);
+    if (!i || e.ctrlKey) { wheelElsewhere = Date.now(); return; }
+    if (active() !== i) {
+      if (Date.now() - wheelElsewhere < 400) { wheelElsewhere = Date.now(); return; }
+      i.focus({ preventScroll: true });
+      wheelSum = 0;
+    }
+    e.preventDefault();
+    const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    if (Math.sign(d) !== Math.sign(wheelSum)) wheelSum = 0;
+    wheelSum += d;
+    if (Math.abs(wheelSum) >= WHEEL) { step(i, wheelSum < 0 ? 1 : -1); wheelSum = 0; }
+  }, { passive: false, capture: true });
+  document.addEventListener('pointerdown', (e) => {
+    const a = active();
+    if (a && e.target !== a) commit(a); // a button does not always take the focus
+    if (a && e.target === a && e.pointerType === 'touch') { drag = { input: a, y: e.clientY }; a.setPointerCapture?.(e.pointerId); }
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const n = Math.trunc((drag.y - e.clientY) / SWIPE);
+    if (!n) return;
+    drag.y -= n * SWIPE;
+    for (let k = 0; k < Math.abs(n); k++) step(drag.input, Math.sign(n));
+  }, true);
+  const lift = () => { if (!drag) return; const i = drag.input; drag = null; if (i.value !== i.dataset.prev) commitSoon(i, SAVE_AFTER); };
+  document.addEventListener('pointerup', lift, true);
+  document.addEventListener('pointercancel', lift, true);
 }

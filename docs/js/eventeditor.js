@@ -1,11 +1,11 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.73';
-import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.73';
-import { icon } from './icons.js?v=1.0.73';
-import { showToast } from './toast.js?v=1.0.73';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween } from './edmenu.js?v=1.0.73';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.73';
+import { state, subscribe } from './state.js?v=1.0.74';
+import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.74';
+import { icon } from './icons.js?v=1.0.74';
+import { showToast } from './toast.js?v=1.0.74';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween } from './edmenu.js?v=1.0.74';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.74';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -85,7 +85,7 @@ function setClock(which, v) {
   const e = find(openId);
   if (!v) { updateEvent(openId, { start: '', end: '' }); return; }
   const next = clockChange(which, v, e.start ? { start: e.start, minutes: e.end ? minutesBetween(e.start, e.end) : 60 } : null);
-  if (next.error) { showToast(next.error); render(); return; }
+  if (next.error) { showToast(next.error); const at = document.activeElement?.id; render(); if (at) sheet.querySelector('#' + at)?.focus(); return; }
   updateEvent(openId, { start: next.start, end: addMinutes(next.start, next.minutes) });
 }
 function flushText() {
@@ -102,6 +102,7 @@ function flushText() {
 
 export function initEventEditor() {
   sheet.addEventListener('sheet-open', (ev) => { if (ev.detail === 'task') { clearTimeout(timer); openId = ''; } });
+  sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) flushText(); });
   sheet.addEventListener('input', (ev) => {
     if (!openId) return;
     if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }
