@@ -1,16 +1,16 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.70';
-import { update, updateTime, toggleDone, remove, addTask, setDay } from './actions.js?v=1.0.70';
-import { parseQuick } from './parse.js?v=1.0.70';
-import { formatDay, formatHeading, addDays, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=1.0.70';
-import { icon } from './icons.js?v=1.0.70';
-import { reminderField } from './reminders.js?v=1.0.70';
+import { state, set, subscribe } from './state.js?v=1.0.71';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.71';
+import { parseQuick } from './parse.js?v=1.0.71';
+import { formatDay, formatHeading, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=1.0.71';
+import { icon } from './icons.js?v=1.0.71';
+import { showToast } from './toast.js?v=1.0.71';
+import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.71';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const find = (id) => state.tasks.find((t) => t.id === id);
 const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];
-const DURATIONS = [15, 30, 45, 60, 90, 120, 180];
 let openId = '', lastFocus = null, timer = 0;
 
 export function openEditor(id) {
@@ -26,6 +26,7 @@ export function openEditor(id) {
 export function closeEditor() {
   if (!openId) return;
   flushText();
+  closeMenu();
   openId = '';
   set({ editing: '' });
   sheet.hidden = true;
@@ -34,55 +35,145 @@ export function closeEditor() {
 }
 export const editorOpen = () => !!openId;
 
-function folderOptions(sel) {
-  const out = [`<option value=""${!sel ? ' selected' : ''}>Inbox (no folder)</option>`];
+/* ---------- the menus: reminder (bell), repeat, folder ---------- */
+const kindOf = (t) => (t.due && !t.date ? 'due' : 'date');
+let menu = null; // { name, anchor, el }
+function folderChoices(sel) {
+  const out = [{ v: '', label: 'Inbox (no folder)', ic: icon('inbox', 16), color: '', depth: 0 }];
   const add = (parent, depth) => state.folders.filter((f) => (f.parent || '') === parent).forEach((f) => {
-    out.push(`<option value="${esc(f.id)}"${f.id === sel ? ' selected' : ''}>${'— '.repeat(depth)}${esc(f.name)}</option>`);
+    out.push({ v: f.id, label: f.name, ic: icon(f.icon || 'folder', 16), color: f.color, depth });
     add(f.id, depth + 1);
   });
   add('', 0);
-  if (sel && !state.folders.some((f) => f.id === sel)) out.push(`<option value="${esc(sel)}" selected>(unknown folder)</option>`);
-  return out.join('');
+  return out.map((o) => ({ ...o, on: o.v === (state.folders.some((f) => f.id === sel) ? sel : '') }));
+}
+function menuItems(name, t) {
+  if (name === 'folder') return { title: 'Folder', items: folderChoices(t.cat) };
+  if (name === 'repeat') {
+    const opts = REPEATS.some(([v]) => v === t.repeat) ? REPEATS : [...REPEATS, [t.repeat, repeatLabel(t.repeat)]];
+    return { title: 'Repeat', items: opts.map(([v, label]) => ({ v, label, on: v === t.repeat })) };
+  }
+  const c = reminderChoices('task', t.id);
+  return { title: 'Reminder', items: c.opts.map(([v, label]) => ({ v, label, on: v === c.cur })), at: c };
+}
+function openMenu(name, anchor) {
+  const again = menu && menu.name === name;
+  closeMenu();
+  const t = find(openId); if (again || !t) return;
+  const { title, items, at } = menuItems(name, t);
+  const el = document.createElement('div');
+  el.className = 'edmenu'; el.setAttribute('role', 'menu'); el.setAttribute('aria-label', title);
+  el.innerHTML = `<div class="edmenu-t">${title}</div>` + items.map((o) => `<button type="button" role="menuitemradio" aria-checked="${!!o.on}" data-pick="${esc(o.v)}" style="--depth:${o.depth || 0}">
+      ${o.ic ? `<span class="mi"${o.color ? ` style="color:${esc(o.color)}"` : ''}>${o.ic}</span>` : ''}<span class="ml">${esc(o.label)}</span>${o.on ? icon('check', 16) : ''}</button>`).join('')
+    + (at ? `<div class="edmenu-at"${at.cur === 'at' ? '' : ' hidden'}><input type="datetime-local" data-remat="task:${esc(t.id)}" value="${esc(at.atVal)}" aria-label="Remind me on"></div>` : '');
+  sheet.append(el);
+  const s = sheet.getBoundingClientRect(), r = anchor.getBoundingClientRect();
+  const top = r.bottom - s.top + 6;
+  el.style.top = top + 'px';
+  el.style.maxHeight = Math.max(160, s.height - top - 16) + 'px';
+  if (name === 'folder') el.style.left = r.left - s.left + 'px'; else el.style.right = s.right - r.right + 'px';
+  anchor.setAttribute('aria-expanded', 'true');
+  menu = { name, anchor, el };
+  (el.querySelector('[aria-checked="true"]') || el.querySelector('button')).focus({ preventScroll: false });
+}
+function closeMenu(refocus) {
+  if (!menu) return;
+  const m = menu; menu = null;
+  m.el.remove();
+  m.anchor.setAttribute('aria-expanded', 'false');
+  if (refocus && m.anchor.isConnected) m.anchor.focus();
+}
+async function pick(v) {
+  const id = openId, name = menu.name;
+  if (name === 'reminder') {
+    if (v === 'at') { // stays open to set the moment
+      const box = menu.el.querySelector('.edmenu-at'), inp = box.querySelector('input');
+      box.hidden = false;
+      menu.el.querySelectorAll('[data-pick]').forEach((b) => { const on = b.dataset.pick === 'at'; b.setAttribute('aria-checked', String(on)); b.querySelector(':scope > svg')?.remove(); if (on) b.insertAdjacentHTML('beforeend', icon('check', 16)); });
+      chooseReminder('task', id, 'at', inp.value);
+      inp.focus(); inp.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    closeMenu(true);
+    chooseReminder('task', id, v);
+    return;
+  }
+  closeMenu(true);
+  await flushText(); // keep a title that is still being typed
+  const t = find(id); if (!t) return;
+  if (name === 'folder') { if (v !== t.cat) update(id, { cat: v }); }
+  else if (v !== t.repeat) update(id, { repeat: parseSpec(v) ? v : '', ...(v && !t.date && !t.due ? { date: state.today } : {}) });
+}
+// The bell and the repeat icon light up when something is set; the tooltip says what.
+function paintTools(t) {
+  const rem = t.status === 'active' ? reminderChoices('task', t.id) : null;
+  for (const [name, label, val] of [['reminder', 'Reminder', rem && rem.label], ['repeat', 'Repeat', t.repeat ? repeatLabel(t.repeat) : '']]) {
+    const b = sheet.querySelector(`.shead [data-menu="${name}"]`); if (!b) continue;
+    b.classList.toggle('on', !!val);
+    b.title = `${label}: ${val || 'none'}`;
+    b.setAttribute('aria-label', b.title);
+  }
+}
+
+/* ---------- start and end time ---------- */
+const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
+const fromMin = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+const LAST = 23 * 60 + 59, SHORTEST = 15;
+// which = 'start' keeps the length; 'end' changes it. Clearing either one removes the time.
+async function setClock(which, v) {
+  const id = openId, t = find(id); if (!t) return;
+  const cur = state.times[id];
+  if (!v) { if (cur) updateTime(id, null); return; }
+  let start, minutes;
+  if (which === 'start') {
+    start = Math.min(toMin(v), LAST - SHORTEST);
+    minutes = Math.min((cur && cur.minutes) || 60, LAST - start);
+  } else {
+    const end = toMin(v);
+    start = cur ? toMin(cur.start) : Math.max(0, end - 60);
+    if (end <= start) { showToast(cur ? `The end must be after ${cur.start}` : 'The end must be after the start'); render(); return; }
+    minutes = Math.max(SHORTEST, end - start);
+  }
+  if (!t.date && !t.due) await update(id, { date: state.today }); // a time needs a day
+  updateTime(id, { start: fromMin(start), minutes });
 }
 
 function render() {
   const t = find(openId);
   if (!t) { closeEditor(); return; }
-  const kind = t.due && !t.date ? 'due' : 'date';
+  closeMenu();
+  const kind = kindOf(t);
   const day = t[kind] || '';
   const other = kind === 'due' ? t.date : t.due;
   const time = state.times[t.id];
   const f = state.folders.find((x) => x.id === t.cat);
   const parent = t.parent ? find(t.parent) : null;
-  const repeatOpts = REPEATS.some(([v]) => v === t.repeat) ? REPEATS : [...REPEATS, [t.repeat, repeatLabel(t.repeat)]];
+  const tool = (name) => `<button type="button" class="btn icon tool" data-menu="${name}" id="edTool-${name}" aria-haspopup="menu" aria-expanded="false">${icon(name, 16)}</button>`;
+  const chip = f ? `<span style="color:${esc(f.color)}">${icon(f.icon, 16)}</span>${esc(f.name)}` : `${icon('inbox', 16)}Inbox`;
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">Task</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      <button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+      ${t.status === 'active' ? tool('reminder') : ''}${tool('repeat')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
     <div class="sbody">
-      <div class="crumbs">${f ? `<span class="chip"><span style="color:${esc(f.color)}">${icon(f.icon, 16)}</span>${esc(f.name)}</span>` : '<span class="chip">Inbox</span>'}
+      <div class="crumbs">${parent ? `<span class="chip" title="Steps live in their main task’s folder">${chip}</span>`
+          : `<button type="button" class="chip pickfolder" id="edFolderChip" data-menu="folder" aria-haspopup="menu" aria-expanded="false" title="Change folder">${chip}<span class="caret" aria-hidden="true"></span></button>`}
         ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}</div>
       <textarea id="edTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(t.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind">
         <button type="button" role="radio" data-kind="date" aria-checked="${kind === 'date'}" aria-selected="${kind === 'date'}">${icon('task', 16)}Task</button>
         <button type="button" role="radio" data-kind="due" aria-checked="${kind === 'due'}" aria-selected="${kind === 'due'}">${icon('deadline', 16)}Deadline</button>
       </div>
-      <label class="fld"><span>${kind === 'due' ? 'Due' : 'Do on'}</span>
-        <span class="frow"><input type="date" id="edDay" value="${day}">
-          <button type="button" class="chip" data-quick="0">Today</button><button type="button" class="chip" data-quick="1">Tomorrow</button>
-          <button type="button" class="chip" data-quick="7">In a week</button>${day ? '<button type="button" class="chip" data-quick="none">No date</button>' : ''}</span></label>
+      <div class="fld"><div class="whenrow">
+        <div class="wcol whenday"><label for="edDay">${kind === 'due' ? 'Due' : 'Do on'}</label><span class="wfields"><input type="date" id="edDay" value="${day}">${day ? `<button type="button" class="clr" data-noday aria-label="No date" title="No date">${icon('close', 12)}</button>` : ''}</span></div>
+        <div class="wcol"><label for="edStart">Time</label><span class="wfields"><input type="time" id="edStart" value="${time ? time.start : ''}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="edEnd" value="${time ? addMinutes(time.start, time.minutes) : ''}" aria-label="End time"></span></div>
+      </div></div>
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
-      ${day ? `<label class="fld"><span>Time</span><span class="frow"><input type="time" id="edTime" step="900" value="${time ? time.start : ''}">
-        <select id="edDur" aria-label="Duration" ${time ? '' : 'disabled'}>${DURATIONS.map((m) => `<option value="${m}"${time && time.minutes === m ? ' selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}</select>
-        ${time ? '<button type="button" class="chip" data-notime>No time</button>' : ''}</span></label>` : ''}
-      ${t.status === 'active' ? reminderField('task', t.id) : ''}
       ${warnHtml(t, parent)}
-      <label class="fld"><span>Repeat</span><select id="edRepeat">${repeatOpts.map(([v, l]) => `<option value="${v}"${v === t.repeat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label class="fld"><span>Folder</span><select id="edFolder" ${parent ? 'disabled title="Steps live in their main task’s folder"' : ''}>${folderOptions(t.cat)}</select></label>
       <div class="fld"><span id="stepsLbl">Steps</span><div id="edSteps"></div>
         <input type="text" id="edNewStep" placeholder="Add a step… (Enter; “due fri” works)" aria-labelledby="stepsLbl" autocomplete="off"></div>
       <label class="fld"><span>Notes</span><textarea id="edDesc" rows="4" maxlength="5000">${esc(t.desc)}</textarea></label>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
       <button type="button" class="btn primary" data-close>${icon('check', 16)}Done</button></div>`;
+  paintTools(t);
   renderSteps();
 }
 function warnHtml(t, parent) {
@@ -108,7 +199,15 @@ function flushText() {
   const patch = {};
   if (title && title.value.trim() && title.value.trim() !== t.title) patch.title = title.value.trim().slice(0, 300);
   if (desc && desc.value !== t.desc) patch.desc = desc.value.slice(0, 5000);
-  if (Object.keys(patch).length) update(openId, patch);
+  return Object.keys(patch).length ? update(openId, patch) : undefined;
+}
+
+// Using another control ends typing: while a text field has the focus the sheet is not redrawn (see subscribe below),
+// and not every browser moves the focus to a clicked button.
+// Returns a promise while the text is being saved: wait for it, or the next change would put the old title back.
+function endTyping(target) {
+  const a = document.activeElement;
+  if (a && a !== target && ['edTitle', 'edDesc', 'edNewStep'].includes(a.id)) { const saved = flushText(); a.blur(); return saved; }
 }
 
 export function initEditor() {
@@ -116,6 +215,12 @@ export function initEditor() {
     if (e.target.id === 'edTitle' || e.target.id === 'edDesc') { clearTimeout(timer); timer = setTimeout(flushText, 500); }
   });
   sheet.addEventListener('keydown', (e) => {
+    if (menu && menu.el.contains(e.target) || menu && e.key === 'Escape') {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step && e.target.dataset.pick !== undefined) { e.preventDefault(); const all = [...menu.el.querySelectorAll('[data-pick]')]; all[(all.indexOf(e.target) + step + all.length) % all.length].focus(); }
+      return;
+    }
     if (e.target.id === 'edTitle' && e.key === 'Enter') { e.preventDefault(); flushText(); }
     if (e.target.id === 'edNewStep' && e.key === 'Enter') {
       e.preventDefault();
@@ -125,40 +230,42 @@ export function initEditor() {
       e.target.value = '';
     }
   });
-  sheet.addEventListener('change', (e) => {
+  sheet.addEventListener('change', async (e) => {
+    const saving = endTyping(e.target); if (saving) await saving;
     const t = find(openId); if (!t) return;
     const kind = t.due && !t.date ? 'due' : 'date';
     if (e.target.id === 'edDay') setDay(openId, kind, e.target.value || '');
-    else if (e.target.id === 'edTime') {
-      if (!e.target.value) updateTime(openId, null);
-      else updateTime(openId, { start: e.target.value, minutes: (state.times[openId] && state.times[openId].minutes) || 60 });
-    } else if (e.target.id === 'edDur') { const cur = state.times[openId]; if (cur) updateTime(openId, { ...cur, minutes: +e.target.value }); }
-    else if (e.target.id === 'edRepeat') update(openId, { repeat: parseSpec(e.target.value) ? e.target.value : '', ...(e.target.value && !t.date && !t.due ? { date: state.today } : {}) });
-    else if (e.target.id === 'edFolder') update(openId, { cat: e.target.value });
+    else if (e.target.id === 'edStart') setClock('start', e.target.value);
+    else if (e.target.id === 'edEnd') setClock('end', e.target.value);
   });
-  sheet.addEventListener('click', (e) => {
+  sheet.addEventListener('click', async (e) => {
     const b = e.target.closest('button, [data-goto]'); if (!b) return;
+    const saving = endTyping(b); if (saving) await saving;
     const t = find(openId); if (!t) return;
     const kind = t.due && !t.date ? 'due' : 'date';
-    if (b.hasAttribute('data-close')) closeEditor();
+    if (b.dataset.menu) openMenu(b.dataset.menu, b);
+    else if (b.dataset.pick !== undefined) pick(b.dataset.pick);
+    else if (b.hasAttribute('data-close')) closeEditor();
     else if (b.dataset.kind && b.dataset.kind !== kind) {
       const day = t[kind];
       update(openId, kind === 'date' ? { due: day || t.due, date: '' } : { date: day || t.date, due: '' });
-    } else if (b.dataset.quick) setDay(openId, kind, b.dataset.quick === 'none' ? '' : addDays(state.today, +b.dataset.quick));
+    } else if (b.hasAttribute('data-noday')) setDay(openId, kind, '');
     else if (b.hasAttribute('data-dropother')) update(openId, kind === 'due' ? { date: '' } : { due: '' });
-    else if (b.hasAttribute('data-notime')) updateTime(openId, null);
     else if (b.dataset.fixdue) update(openId, { due: b.dataset.fixdue });
     else if (b.dataset.stepdone) toggleDone(b.dataset.stepdone);
     else if (b.dataset.goto && !e.target.closest('[data-stepdone]')) { flushText(); openEditor(b.dataset.goto); }
     else if (b.hasAttribute('data-delete')) { remove(openId); closeEditor(); }
     else if (b.hasAttribute('data-done')) { flushText(); toggleDone(openId); }
   });
+  // a click anywhere else closes an open menu
+  document.addEventListener('pointerdown', (e) => { if (menu && !menu.el.contains(e.target) && !menu.anchor.contains(e.target)) closeMenu(); }, true);
   // Keep the sheet in step with changes from elsewhere (other device, v1, Undo) without disturbing typing.
   let lastSig = '';
   subscribe((s) => {
     if (!openId) return;
     const t = find(openId);
     if (!t) { closeEditor(); return; }
+    paintTools(t);
     const kids = stepsOf(openId, s.tasks).map((k) => k.id + k.status + k.title + k.date + k.due).join('|');
     const sig = [t.date, t.due, t.repeat, t.cat, t.status, t.parent, JSON.stringify(s.times[openId] || null), kids, s.folders.length].join('·');
     if (sig === lastSig) return;
