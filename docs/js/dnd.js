@@ -5,13 +5,13 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.68';
-import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.68';
-import { toggleWithHamster } from './hamster.js?v=1.0.68';
-import { newHabit } from './goaleditor.js?v=1.0.68';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.68';
-import { formatHeading } from './model.js?v=1.0.68';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.68';
+import { state } from './state.js?v=1.0.69';
+import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.69';
+import { toggleWithHamster } from './hamster.js?v=1.0.69';
+import { newHabit } from './goaleditor.js?v=1.0.69';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.69';
+import { formatHeading } from './model.js?v=1.0.69';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.69';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -114,10 +114,21 @@ function setupSort(item, e) {
   const win = list.closest('.win');
   return { list, sc, s0, units, from, me, shift: me.h + gap, y0: e.clientY, kind, cat: win ? win.dataset.folderId || '' : '' };
 }
+// While reordering: is the pointer on another row of the list that takes drops itself (a subfolder, a goal, a step of
+// another goal)? Then it is a drop onto that row, not a reorder. The dragged step's own parent row does not count, and
+// neither does the last strip of a row right above the reordered ones, so "to the very top" stays easy to hit.
+function rowTarget(S, e) {
+  const tg = targetAt(e.clientX, e.clientY);
+  if (!tg || tg.parentElement !== S.list || S.units.some((u) => u.els.includes(tg))) return false;
+  if (drag.t.parent && tg.dataset.dragId === drag.t.parent) return false;
+  const next = tg.nextElementSibling;
+  if (next && S.units[0].els[0] === next && e.clientY > tg.getBoundingClientRect().bottom - 6) return false;
+  return true;
+}
 function sortMove(e) {
   const S = drag.sort;
   const r = S.list.getBoundingClientRect();
-  const inside = e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 40 && e.clientY < r.bottom + 40;
+  const inside = e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 40 && e.clientY < r.bottom + 40 && !rowTarget(S, e);
   S.list.classList.toggle('sort-away', !inside);
   if (!inside) { S.units.forEach((u) => u.els.forEach((el) => { el.style.transform = ''; })); return false; }
   const dy = e.clientY - S.y0 + (S.sc.scrollTop - S.s0);
@@ -259,7 +270,7 @@ function move(e) {
     } else {
       const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
       const tm = state.times[drag.t.id];
-      // 1.0.68: a timed task dropped on its own day's list loses its time (stays on that day)
+      // 1.0.69: a timed task dropped on its own day's list loses its time (stays on that day)
       if (drag.t[field] === tg.dataset.day && tm) { drag.target = { kind: 'untime' }; text = `Remove time (${tm.start})`; }
       else if (drag.t[field] === tg.dataset.day) text = `Already ${field === 'due' ? 'due' : 'planned for'} ${formatHeading(tg.dataset.day)}`;
       else {
