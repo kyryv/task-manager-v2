@@ -1,12 +1,12 @@
 // Goals (Phase 5): pure rules, no DOM. Two kinds:
-//   Quest — achieve once, then it goes to the trophy shelf. A quest IS a v1 main task (title, folder, deadline,
+//   Quest — achieve once, then it goes to Done, or to the trophy shelf if the user says so. A quest IS a v1 main task (title, folder, deadline,
 //           steps = its v1 sub-tasks, or a v1 count goal: kind 'count', goal, count), so v1 keeps showing it.
 //           Extra v2 details live in users/{uid}/goals/{taskId} { type: 'quest', ... }, which v1 never reads.
 //           A v1 count goal without such a document is a quest too.
 //   Habit — keep doing: an amount (+ unit) per day or per week. v2 only: users/{uid}/goals/{id} { type: 'habit' }.
 // Daily amounts: users/{uid}/goallog/{goalId}_{YYYY-MM-DD} { goal, date, amount } (habits; for count quests the
 // net change of that day, as history — the total stays on the v1 task).
-import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.69';
+import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.70';
 
 const okDate = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
 const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
@@ -22,6 +22,7 @@ export function normGoal(g, now = Date.now()) {
       unit: str(g.unit, 30),
       doneWhen: str(g.doneWhen, 300), why: str(g.why, 1000), obstacle: str(g.obstacle, 1000), plan: str(g.plan, 1000),
       focus: !!g.focus,
+      ...(typeof g.trophy === 'boolean' ? { trophy: g.trophy } : {}),
       start: okDate(g.start),
     };
   }
@@ -56,6 +57,15 @@ export function isQuest(t, goalsById) {
 // and counts as one step of its parent. It is not a quest of its own (Focus, "All n", trophies).
 export function isSubQuest(t, goalsById) {
   return !!t && !!t.parent && isQuest({ ...t, parent: '' }, goalsById);
+}
+// Where an achieved quest is kept: the trophy shelf if the user chose it (trophy: true), else Done.
+// Quests achieved before the app asked were all on the shelf, so without an answer those stay there.
+export const TROPHY_ASK_SINCE = 1797931606507;
+export function isTrophy(t, goalsById) {
+  if (!t || t.status !== 'done' || !isQuest(t, goalsById)) return false;
+  const g = goalsById.get(t.id);
+  if (g && g.state !== 'deleted' && typeof g.trophy === 'boolean') return g.trophy;
+  return t.closedAt < TROPHY_ASK_SINCE;
 }
 // The quest's goal document, or the defaults for a v1 count goal that has none yet.
 export const questGoal = (t, goalsById) => goalsById.get(t.id) || normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps' });

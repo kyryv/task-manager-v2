@@ -1,9 +1,9 @@
 // Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
 // instead of helper sentences inside the panels.
-import { icon } from './icons.js?v=1.0.69';
-import { loadPrefs, savePrefs } from './state.js?v=1.0.69';
-import { showTab } from './layout.js?v=1.0.69';
-import { exportBackup } from './sync.js?v=1.0.69';
+import { icon } from './icons.js?v=1.0.70';
+import { loadPrefs, savePrefs } from './state.js?v=1.0.70';
+import { showTab } from './layout.js?v=1.0.70';
+import { exportBackup } from './sync.js?v=1.0.70';
 
 const pop = document.getElementById('helpPop');
 const btn = document.getElementById('helpBtn');
@@ -26,7 +26,7 @@ function renderHelp() {
     <h3>DATES</h3><p>today · tomorrow · Thu (this week) · 17 Dec</p>
     <h3>LAYOUT</h3><p>Drag the borders between panels (or the dot where they meet). Double-click a border to reset it. Double-click a panel title to maximise it; Esc returns.</p>
     <h3>ADDING</h3><p>Type in the bar: “Essay due fri #uni”, “Gym tomorrow 17:00”. A time range, “online”, “offline”, a link or “bday” makes an event (“Team call 10:00-11:00 online”); press ↓ to add it as a task instead.</p>
-    <h3>QUESTS AND HABITS</h3><p>Both live in Folders (right column). <b>Quests</b> are achieved once, then go to the Trophy shelf. Progress is steps done or a number (+1). The white mark on the bar is where you should be by today: on track (green), behind (yellow), overdue (red). Keep at most 3 in Focus. <b>Habits</b> are kept up: an amount per day or per week. The chart shows last week and this week, Monday to Sunday; the dashed line is the target. Missing one day in a week still counts as a good week. On Sundays a 2-minute check-in helps you pick the next steps.</p>
+    <h3>QUESTS AND HABITS</h3><p>Both live in Folders (right column). <b>Quests</b> are achieved once; then the app asks whether to place them on the Trophy shelf or in Done. Progress is steps done or a number (+1). The white mark on the bar is where you should be by today: on track (green), behind (yellow), overdue (red). Keep at most 3 in Focus. <b>Habits</b> are kept up: an amount per day or per week. The chart shows last week and this week, Monday to Sunday; the dashed line is the target. Missing one day in a week still counts as a good week. On Sundays a 2-minute check-in helps you pick the next steps.</p>
     <h3>EVENTS</h3><p>Add one with <b>+ Event</b> in the Calendar, by clicking an empty time in the Day schedule, or by typing in the bar (“Team call 10:00-11:00 online”, or pick “New event…”). Online events can hold a link, offline ones a place; birthdays repeat every year and have no folder.</p>
     <h3>REMINDERS</h3><p>Set a reminder in any editor: before a task, deadline or event, on a date and time, or daily for a habit (skipped once it is done). Deadlines get one by default (Settings). The bell lists Unread, Upcoming and Read; read on one device is read on all. Reminders go off while v2 is open in a tab — anything that went off while it was closed shows as missed.</p>
     <h3>DRAG AND DROP</h3><p>Drag a task onto the schedule to give it a time, or onto a calendar day to plan it (hold Shift: deadline). Drag it onto a folder (on the Folders desktop, in a folder window, or a folder chip in the bar) to move it, onto Done to complete it, onto Trash to delete it. Drop it on Quests to make it a quest (on Habits: a habit), on a quest to make it one of its steps, or between steps to put it in that place — steps can be reordered the same way. In a folder, quests come first, then tasks with a date (earliest first), then the rest. Drag any task to another place: from then on that folder keeps your order (“Sort by date” in its header switches back). Drag a folder onto another folder to put it inside (3 levels at most), onto “Folders” in the path to bring it back to the top. On phones, hold a moment before dragging, or use the editor.</p>

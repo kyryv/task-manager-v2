@@ -1,10 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.69';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.69';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.69';
-import { showToast } from './toast.js?v=1.0.69';
-import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.69';
+import { state, savePrefs } from './state.js?v=1.0.70';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.70';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.70';
+import { showToast } from './toast.js?v=1.0.70';
+import { ask, isAsking } from './ui.js?v=1.0.70';
+import { normGoal, isQuest, isSubQuest, isTrophy, questGoal, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.70';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -79,7 +80,7 @@ export async function toggleDone(id, { withSteps } = {}) {
   if (withSteps) open.forEach((s) => changes.push({ ...s, status: 'done', closedAt: now, updated: now }));
   let msg = `Completed “${short(t.title)}”`;
   if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)})`; }
-  else if (isQuest(t, goalMap())) { msg = `Quest achieved: “${short(t.title)}” · on the trophy shelf`; }
+  else if (isQuest(t, goalMap())) { msg = `Quest achieved: “${short(t.title)}” · in Done`; }
   // Last open step of a main task: offer to complete the main task too.
   let extra = null;
   const parent = t.parent ? find(t.parent) : null;
@@ -87,9 +88,29 @@ export async function toggleDone(id, { withSteps } = {}) {
     const left = stepsOf(parent.id, state.tasks).filter((s) => s.status === 'active' && s.id !== id);
     if (!left.length) extra = { label: `Complete “${short(parent.title)}”`, fn: () => toggleDone(parent.id) };
   }
-  const res = await change(() => ({ tasks: changes, added: t.repeat ? [changes[1].id] : [] }), msg, extra);
+  // Done is the default place, also when a trophy was reopened and is achieved again
+  const g = goalMap().get(id);
+  const goals = g && g.trophy ? [{ ...g, trophy: false, updated: now }] : [];
+  const res = await change(() => ({ tasks: changes, goals, added: t.repeat ? [changes[1].id] : [] }), msg, extra);
   if (res && (isQuest(t, goalMap()) || isSubQuest(t, goalMap()))) goalDone(t);
+  if (res && !t.repeat && isQuest(t, goalMap())) trophyAsk = trophyAsk.then(() => askTrophy(id)).catch(() => {});
   return res;
+}
+// "Trophy shelf or Done?" in the middle of the screen, one goal at a time. The goal is already in Done; only a yes moves
+// it. It opens a moment later, so a double click on the checkbox cannot answer it.
+let trophyAsk = Promise.resolve();
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function askTrophy(id) {
+  await pause(400);
+  while (isAsking()) await pause(200);
+  const won = () => { const t = find(id); return t && t.status === 'done' ? t : null; };
+  const t = won(); if (!t) return; // undone meanwhile
+  const yes = await ask({ title: 'Quest achieved!', text: `Place “${short(t.title)}” on the Trophy shelf?\nIf not, it goes to Done.`, soft: true, cancel: null,
+    buttons: [{ label: 'Trophy shelf', value: true }, { label: 'Move to Done', value: false, kind: 'primary' }] });
+  const now = won();
+  if (!yes || !now || isTrophy(now, goalMap())) return;
+  const g = questGoal(now, goalMap());
+  await change(() => ({ goals: [{ ...g, state: g.state === 'deleted' ? 'active' : g.state, trophy: true, updated: Date.now() }] }), `“${short(now.title)}” is on the Trophy shelf`);
 }
 function askSteps(t, n) {
   const dlg = document.getElementById('stepsDlg');

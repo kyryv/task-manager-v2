@@ -5,18 +5,18 @@
 //   Habits: a card per habit with today's amount, + / done buttons, and a Mon→Sun chart of last week and this
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
-import { state, set } from './state.js?v=1.0.69';
-import { formatDay, daysBetween, addDays, stepsOf } from './model.js?v=1.0.69';
+import { state, set } from './state.js?v=1.0.70';
+import { formatDay, daysBetween, addDays, stepsOf } from './model.js?v=1.0.70';
 import {
-  isQuest, isSubQuest, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
+  isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit,
-} from './goals-model.js?v=1.0.69';
-import { icon } from './icons.js?v=1.0.69';
-import { folderDisplay } from './folders.js?v=1.0.69';
-import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.69';
-import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.69';
-import { setSetting } from './sync.js?v=1.0.69';
-import { loadPrefs } from './state.js?v=1.0.69';
+} from './goals-model.js?v=1.0.70';
+import { icon } from './icons.js?v=1.0.70';
+import { folderDisplay } from './folders.js?v=1.0.70';
+import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.70';
+import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.70';
+import { setSetting } from './sync.js?v=1.0.70';
+import { loadPrefs } from './state.js?v=1.0.70';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -45,7 +45,7 @@ export function questLists(s = state) {
     focus: open.filter((x) => x.g.focus && x.g.state === 'active').sort((a, b) => (a.t.due || '9999').localeCompare(b.t.due || '9999')),
     active: open.filter((x) => x.g.state === 'active').sort((a, b) => (a.t.due || '9999').localeCompare(b.t.due || '9999')),
     paused: open.filter((x) => x.g.state === 'paused'),
-    trophies: all.filter((x) => x.t.status === 'done').sort((a, b) => b.t.closedAt - a.t.closedAt),
+    trophies: all.filter((x) => isTrophy(x.t, gm)).sort((a, b) => b.t.closedAt - a.t.closedAt),
   };
 }
 // A quest's weekly action ends with its quest (achieved or deleted).
@@ -104,7 +104,7 @@ export function questsWindow(s = state) {
   const body = list.map((x) => questRow(x)).join('');
   const empty = tab === 'focus'
     ? (L.active.length ? `No quest in Focus. Pick up to ${FOCUS_MAX} under All (in the quest’s editor), or drag a task onto Quests.` : 'No quests yet. A quest is something you achieve once — drag a task onto Quests, or add one.')
-    : tab === 'all' ? 'No active quests.' : 'Achieved quests land here — never lost.';
+    : tab === 'all' ? 'No active quests.' : 'When you achieve a quest, you can place it here.';
   const sum = [plural(L.focus.length, 'in Focus', 'in Focus'), plural(L.active.length, 'active quest'), L.paused.length && plural(L.paused.length, 'paused', 'paused')].filter(Boolean).join(' · ');
   return `<div class="win qwin" data-drop="goals" data-goal-kind="quests">${whead('quest', 'Quests', pills)}${checkinBanner(s)}<p class="wsum">${sum}</p>
     ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${empty}</p>`}</div>`;
@@ -198,7 +198,7 @@ function openCheckin() {
   dlg.onclick = async (e) => {
     if (e.target.closest('[data-ckcancel]') || e.target === dlg) { dlg.hidden = true; return; }
     if (!e.target.closest('[data-ckdone]')) return;
-    const { addTask } = await import('./actions.js?v=1.0.69');
+    const { addTask } = await import('./actions.js?v=1.0.70');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim()) await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' });
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);

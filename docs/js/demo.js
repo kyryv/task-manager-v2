@@ -1,8 +1,8 @@
 // Demo data (open the app with ?demo): the example dataset from the Figma plan (board 10),
 // placed around the real today so it always looks current. No sign-in, nothing is saved.
-import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=1.0.69';
-import { normGoal, logKey, weekday } from './goals-model.js?v=1.0.69';
-import { normReminder, fromMs } from './reminders-model.js?v=1.0.69';
+import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=1.0.70';
+import { normGoal, logKey, weekday } from './goals-model.js?v=1.0.70';
+import { normReminder, fromMs } from './reminders-model.js?v=1.0.70';
 
 export function demoData() {
   const T = todayStr();
@@ -56,7 +56,7 @@ export function demoData() {
     { id: 'q1', type: 'quest', measure: 'count', unit: 'clients', focus: true, start: d(-25), doneWhen: 'Signed contract with the 20th client', why: 'Enough income to go full-time' },
     { id: 'q2', type: 'quest', measure: 'steps', focus: true, start: d(-40) },
     { id: 'q3', type: 'quest', measure: 'steps', focus: false, start: d(-50) },
-    { id: 'q4', type: 'quest', measure: 'steps', start: d(-60) },
+    { id: 'q4', type: 'quest', measure: 'steps', trophy: true, start: d(-60) },
     { id: 'q5', type: 'quest', measure: 'count', unit: 'km', state: 'paused', start: d(-30) },
     { id: 'h1', type: 'habit', title: 'Read', target: 20, unit: 'minutes', per: 'day', cat: 'personal', start: d(-80) },
     { id: 'h2', type: 'habit', title: 'Gym', target: 3, unit: 'times', per: 'week', cat: 'personal', start: d(-40) },
