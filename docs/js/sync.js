@@ -1,10 +1,10 @@
 // Saving. Changes apply to the in-memory store at once and are written to Firestore 250 ms later in one batch
 // (like v1). Incoming snapshots never overwrite a change that has not been saved yet ("your own edits win").
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.76';
-import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.76';
-import { normGoal } from './goals-model.js?v=1.0.76';
-import { normReminder } from './reminders-model.js?v=1.0.76';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.77';
+import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.77';
+import { normGoal } from './goals-model.js?v=1.0.77';
+import { normReminder } from './reminders-model.js?v=1.0.77';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 const dirty = new Set();         // task ids changed locally, not yet saved
@@ -15,6 +15,7 @@ let dirtyCats = false;           // folders changed locally
 const removedEvents = new Set(); // event ids to delete for good (Trash → Delete forever)
 let dirtySettings = false;       // synced settings changed locally
 const dirtyGoals = new Set();    // goal ids changed locally
+const removedGoals = new Set();  // habit ids to delete for good (Trash → Delete forever)
 const dirtyLogs = new Set();     // log keys changed locally
 const dirtyRems = new Set();     // reminder ids changed locally
 let timer = 0, saving = false;
@@ -58,6 +59,7 @@ export function receiveEvents(list) {
   set({ events: out });
 }
 export function receiveGoals(list) {
+  if (removedGoals.size) list = list.filter((g) => !removedGoals.has(g.id));
   if (!dirtyGoals.size) { set({ goals: list }); return; }
   const local = new Map(state.goals.map((g) => [g.id, g]));
   const out = list.map((g) => (dirtyGoals.has(g.id) && local.has(g.id) ? local.get(g.id) : g));
@@ -93,7 +95,7 @@ export function apply({ tasks = [], times = {}, events = [], goals = [], logs = 
   }
   if (goals.length) {
     const byId = new Map(state.goals.map((g) => [g.id, g]));
-    goals.forEach((g) => { const n = normGoal(g); byId.set(n.id, n); dirtyGoals.add(n.id); });
+    goals.forEach((g) => { const n = normGoal(g); byId.set(n.id, n); dirtyGoals.add(n.id); removedGoals.delete(n.id); });
     state.goals = [...byId.values()];
   }
   const lkeys = Object.keys(logs);
@@ -134,6 +136,15 @@ export function purgeEvents(ids) {
   queue();
 }
 
+// Habits, with their daily amounts.
+export function purgeGoals(ids) {
+  ids.forEach((id) => { dirtyGoals.delete(id); removedGoals.add(id); });
+  const logs = { ...state.logs };
+  Object.keys(logs).forEach((k) => { if (ids.includes(k.slice(0, k.lastIndexOf('_')))) { delete logs[k]; dirtyLogs.add(k); } });
+  set({ goals: state.goals.filter((g) => !ids.includes(g.id)), logs });
+  queue();
+}
+
 function queue() {
   if (!backend) return; // demo: memory only
   setSync('Saving…');
@@ -142,12 +153,12 @@ function queue() {
 }
 async function flush() {
   if (saving) { queue(); return; }
-  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents], erem = [...removedEvents], gids = [...dirtyGoals], lks = [...dirtyLogs], rids = [...dirtyRems];
+  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents], erem = [...removedEvents], gids = [...dirtyGoals], lks = [...dirtyLogs], rids = [...dirtyRems], grem = [...removedGoals];
   const cats = dirtyCats ? state.folders.map((f) => ({ ...f })) : null;
   const prefs = loadPrefs();
   const settings = dirtySettings ? Object.fromEntries(SYNCED.filter((k) => prefs[k]).map((k) => [k, prefs[k]])) : null;
-  if (!ids.length && !rem.length && !tids.length && !eids.length && !erem.length && !gids.length && !lks.length && !rids.length && !cats && !settings) return;
-  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); removedEvents.clear(); dirtyGoals.clear(); dirtyLogs.clear(); dirtyRems.clear(); dirtyCats = false; dirtySettings = false;
+  if (!ids.length && !rem.length && !tids.length && !eids.length && !erem.length && !gids.length && !grem.length && !lks.length && !rids.length && !cats && !settings) return;
+  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); removedEvents.clear(); dirtyGoals.clear(); removedGoals.clear(); dirtyLogs.clear(); dirtyRems.clear(); dirtyCats = false; dirtySettings = false;
   const events = eids.map((id) => state.events.find((e) => e.id === id)).filter(Boolean);
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const tasks = ids.map((id) => byId.get(id)).filter(Boolean);
@@ -155,20 +166,20 @@ async function flush() {
   const removedTimes = tids.filter((id) => !state.times[id]);
   saving = true;
   // Firestore applies the write to the offline cache at once; the promise waits for the server.
-  const done = backend.write({ tasks, removed: rem, times, removedTimes, events, removedEvents: erem, categories: cats, settings,
+  const done = backend.write({ tasks, removed: rem, times, removedTimes, events, removedEvents: erem, removedGoals: grem, categories: cats, settings,
     goals: gids.map((id) => state.goals.find((g) => g.id === id)).filter(Boolean), logs: lks.map((k) => [k, state.logs[k] || 0]),
     reminders: rids.map((id) => state.reminders.find((r) => r.id === id)).filter(Boolean) });
   saving = false;
   setSync(navigator.onLine ? 'Saving…' : 'Offline · saved here');
   try { await done; setSync('All saved'); }
   catch (e) {
-    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); gids.forEach((id) => dirtyGoals.add(id)); lks.forEach((k) => dirtyLogs.add(k)); rids.forEach((id) => dirtyRems.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
+    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); gids.forEach((id) => dirtyGoals.add(id)); grem.forEach((id) => removedGoals.add(id)); lks.forEach((k) => dirtyLogs.add(k)); rids.forEach((id) => dirtyRems.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
     setSync('Not saved yet — retrying');
     setTimeout(queue, 5000);
   }
 }
 const setSync = (s) => set({ sync: s });
-export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size + removedEvents.size + dirtyGoals.size + dirtyLogs.size + dirtyRems.size > 0 || dirtyCats || dirtySettings || saving;
+export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size + removedEvents.size + dirtyGoals.size + removedGoals.size + dirtyLogs.size + dirtyRems.size > 0 || dirtyCats || dirtySettings || saving;
 addEventListener('beforeunload', (e) => { if (backend && pendingSave()) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- backups (v1's export format, which v1 can import) ---------- */
@@ -182,9 +193,10 @@ export async function exportBackup() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   const data = backend ? await backend.readAll() : { tasks: state.tasks, categories: state.folders, events: state.events, goals: state.goals, reminders: state.reminders,
+    times: Object.entries(state.times).map(([id, v]) => ({ id, start: v.start, minutes: v.minutes })),
     goallog: Object.entries(state.logs).map(([id, amount]) => ({ id, goal: id.slice(0, id.lastIndexOf('_')), date: id.slice(id.lastIndexOf('_') + 1), amount })) };
   download(`tasks-${ymd(d)}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`,
-    { app: 'task-manager', version: 2, exported: d.toISOString(), categories: data.categories || [], tasks: data.tasks, events: data.events || [], goals: data.goals || [], goallog: data.goallog || [], reminders: data.reminders || [] });
+    { app: 'task-manager', version: 2, exported: d.toISOString(), categories: data.categories || [], tasks: data.tasks, events: data.events || [], goals: data.goals || [], goallog: data.goallog || [], reminders: data.reminders || [], times: data.times || [] });
 }
 
 // The first time v2 is about to change an account, ask once for a backup. Resolves when it is OK to go on.

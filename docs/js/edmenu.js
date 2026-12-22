@@ -1,8 +1,8 @@
 // Shared by the task, event, quest and habit editors: the bell, repeat and folder menus, and the start – end time rules.
-import { state } from './state.js?v=1.0.76';
-import { repeatLabel, parseSpec } from './model.js?v=1.0.76';
-import { icon } from './icons.js?v=1.0.76';
-import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.76';
+import { state } from './state.js?v=1.0.77';
+import { repeatLabel, parseSpec } from './model.js?v=1.0.77';
+import { icon } from './icons.js?v=1.0.77';
+import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.77';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -119,6 +119,25 @@ export function initEditorMenus() {
 }
 
 /* ---------- typing ---------- */
+// A field's defaultValue is the text it was drawn with (or the last saved text), so a field that differs from it
+// holds something the user typed. Only that is ever saved: an editor left open must not write old text over newer
+// text from another device.
+const lf = (s) => String(s).replace(/\r\n?/g, '\n');
+export const typed = (el) => !!el && lf(el.value) !== lf(el.defaultValue);
+// The stored text changed (saved here, or on another device): show it, unless the user is typing something else.
+export function follow(el, v) {
+  if (!el) return;
+  if (lf(el.value).trim() === lf(v).trim()) { if (typed(el)) keepCaret(el, () => { el.defaultValue = el.value; }); return; }
+  if (typed(el)) return;
+  keepCaret(el, () => { el.defaultValue = v; el.value = v; });
+  el.dispatchEvent(new Event('input', { bubbles: true })); // the title fits its height
+}
+function keepCaret(el, fn) {
+  const a = el.selectionStart, b = el.selectionEnd;
+  fn();
+  if (document.activeElement === el) try { el.setSelectionRange(a, b); } catch {}
+}
+
 // Using another control ends typing in a text field; `flush` saves the text. Wait for the promise (if any),
 // or the next change would put the old text back.
 export function endTyping(target, flush) {

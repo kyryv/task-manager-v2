@@ -3,17 +3,17 @@
 //   then the side sheet for the rest (steps, done-when, deadline, folder, Focus, reminder).
 //   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
 // Both save as you go, like the task and event editors.
-import { state, subscribe } from './state.js?v=1.0.76';
+import { state, subscribe } from './state.js?v=1.0.77';
 import {
   addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX,
-} from './actions.js?v=1.0.76';
-import { formatDay, addDays, stepsOf } from './model.js?v=1.0.76';
-import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.76';
-import { icon } from './icons.js?v=1.0.76';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping } from './edmenu.js?v=1.0.76';
-import { habitChart, habitStats } from './goals.js?v=1.0.76';
-import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.76';
-import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.76';
+} from './actions.js?v=1.0.77';
+import { formatDay, addDays, stepsOf } from './model.js?v=1.0.77';
+import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.77';
+import { icon } from './icons.js?v=1.0.77';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, typed } from './edmenu.js?v=1.0.77';
+import { habitChart, habitStats } from './goals.js?v=1.0.77';
+import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.77';
+import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.77';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -144,7 +144,7 @@ function renderHabit() {
 function flushText() {
   clearTimeout(timer);
   if (!open) return;
-  const v = (id) => sheet.querySelector('#' + id)?.value;
+  const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
   if (open.kind === 'quest') {
     const t = task(open.id); if (!t) return;
     const g = questGoalOf(t);
@@ -193,7 +193,7 @@ export function newQuest(title = '') {
     d.hidden = true;
     const id = await addQuest({ title: t.value, measure, goal: +d.querySelector('#nqGoal').value || 10, unit: d.querySelector('#nqUnit').value.trim(),
       due: d.querySelector('#nqDue').value, cat: d.querySelector('#nqFolder').value });
-    if (id) { const { set } = await import('./state.js?v=1.0.76'); set({ openFolder: 'quests' }); openQuestEditor(id); }
+    if (id) { const { set } = await import('./state.js?v=1.0.77'); set({ openFolder: 'quests' }); openQuestEditor(id); }
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
@@ -225,7 +225,7 @@ export function newHabit(title = '', quest = '') {
     const days = [...d.querySelectorAll('[data-d][aria-pressed="true"]')].map((b) => +b.dataset.d);
     d.hidden = true;
     addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: d.querySelector('#nhFolder').value, quest });
-    const { set } = await import('./state.js?v=1.0.76'); set({ openFolder: 'habits' });
+    const { set } = await import('./state.js?v=1.0.77'); set({ openFolder: 'habits' });
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
@@ -296,7 +296,7 @@ export function initGoalEditor() {
       else if (b.hasAttribute('data-addstep')) {
         const inp = sheet.querySelector('#qNewStep');
         if (!inp.value.trim()) { inp.focus(); return; }
-        const { parseQuick } = await import('./parse.js?v=1.0.76');
+        const { parseQuick } = await import('./parse.js?v=1.0.77');
         const p = parseQuick(inp.value, { today: state.today, folders: state.folders });
         inp.value = '';
         await addTask(p, { parent: id, date: '' });
@@ -308,7 +308,7 @@ export function initGoalEditor() {
       } else if (b.dataset.openhabit) openHabitEditor(b.dataset.openhabit);
       else if (b.hasAttribute('data-qpause')) { const g = questGoalOf(task(id)); pauseGoal(id, g.state !== 'paused'); }
       else if (b.hasAttribute('data-qdone')) toggleDone(id);
-      else if (b.hasAttribute('data-qdelete')) { remove(id); closeGoalEditor(); }
+      else if (b.hasAttribute('data-qdelete')) { if (await remove(id) && open && open.id === id) closeGoalEditor(); }
     } else {
       const h = goal(id);
       if (b.dataset.per) updateHabit(id, { per: b.dataset.per });
@@ -330,10 +330,10 @@ export function initGoalEditor() {
     // Redraw, keeping what is being typed: unsaved text is saved first, and the focused field keeps its text and caret.
     const ae = document.activeElement;
     const focus = ae && sheet.contains(ae) && ae.id ? ae.id : '';
-    const typing = focus && typeof ae.value === 'string' && ae.type !== 'number' && ae.type !== 'date' ? { v: ae.value, a: ae.selectionStart, b: ae.selectionEnd } : null;
+    const typing = focus && (typed(ae) || ae.selectionStart != null) && typeof ae.value === 'string' && ae.type !== 'number' && ae.type !== 'date' ? { v: ae.value, typed: typed(ae), a: ae.selectionStart, b: ae.selectionEnd } : null;
     if (timer) flushText();
     render();
     const n = focus && sheet.querySelector('#' + focus);
-    if (n) { n.focus(); if (typing) { n.value = typing.v; try { n.setSelectionRange(typing.a, typing.b); } catch {} } }
+    if (n) { n.focus(); if (typing) { if (typing.typed) n.value = typing.v; try { n.setSelectionRange(typing.a, typing.b); } catch {} } }
   });
 }

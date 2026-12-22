@@ -1,21 +1,21 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.76';
-import { purge, purgeEvents, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.76';
-import { changeFolders, restore, restoreEvent, importData } from './actions.js?v=1.0.76';
-import { formatDay, isActive, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.76';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.76';
-import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.76';
-import { hasReminder } from './reminders.js?v=1.0.76';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.76';
-import { questsWindow, habitsWindow } from './goals.js?v=1.0.76';
-import { showToast } from './toast.js?v=1.0.76';
-import { startTour, account } from './help.js?v=1.0.76';
-import { ask } from './ui.js?v=1.0.76';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.76';
-import { biteFolder, playShark } from './shark.js?v=1.0.76';
-import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.76';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.77';
+import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.77';
+import { changeFolders, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.77';
+import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.77';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.77';
+import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.77';
+import { hasReminder } from './reminders.js?v=1.0.77';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.77';
+import { questsWindow, habitsWindow, questOpen } from './goals.js?v=1.0.77';
+import { showToast } from './toast.js?v=1.0.77';
+import { startTour, account } from './help.js?v=1.0.77';
+import { ask } from './ui.js?v=1.0.77';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.77';
+import { biteFolder, playShark } from './shark.js?v=1.0.77';
+import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.77';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -33,7 +33,7 @@ const descendants = (id) => childrenOf(id).flatMap((f) => [f.id, ...descendants(
 const isInside = (id, anc) => { let f = folderById(id); while (f) { if (f.id === anc) return true; f = folderById(f.parent); } return false; };
 const canNest = (id, into) => !into || (!(id && isInside(into, id)) && depthOf(into) + (id ? heightOf(id) : 1) <= MAX_DEPTH);
 const pathOf = (id) => { const out = []; let f = folderById(id); while (f) { out.unshift(f); f = folderById(f.parent); } return out; };
-const openIn = (id) => { const ids = new Set([id, ...descendants(id)]); return state.tasks.filter((t) => isActive(t) && !t.parent && ids.has(t.cat)).length; };
+const openIn = (id) => { const ids = new Set([id, ...descendants(id)]); return state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks) && ids.has(t.cat)).length; };
 export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 
 /* ---------- desktop ---------- */
@@ -46,7 +46,7 @@ function tile(f) {
 // Done / Trash down the right, level with the middle folders; the open window in between (Inbox when none is open).
 const PITCH = 68; // one desktop icon (62) + gap (6)
 function desktop(win) {
-  const inbox = state.tasks.filter((t) => isActive(t) && !t.parent && !folderById(t.cat)).length;
+  const inbox = state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks) && !folderById(t.cat)).length;
   const cur = state.openFolder || 'inbox';
   const sysBtn = (id, ic, label, extra = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} style="--fc:var(--accent-text)"${cur === id ? ' aria-current="true"' : ''}><span>${icon(ic, 32)}</span><span class="nm">${label}</span></button>`;
   const left = [
@@ -73,7 +73,8 @@ function desktop(win) {
     <div class="dcol dsys" style="--shift:${shift}px" aria-label="System">${sysBtn('quests', 'quest', 'Quests', 'data-drop="goals" data-goal-kind="quests"')}${sysBtn('habits', 'habit', 'Habits', 'data-drop="goals" data-goal-kind="habits"')}${sysBtn('settings', 'gear', 'Settings')}${sysBtn('done', 'checkbox', 'Done', 'data-drop="done"')}${sysBtn('trash', 'trash', 'Trash', `data-drop="trash" title="Trash${t ? ' · ' + t : ''}"`)}</div>
   </div>`;
 }
-const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').length + state.events.filter((e) => e.status === 'deleted').length;
+const deletedHabits = () => state.goals.filter((g) => g.type === 'habit' && g.state === 'deleted');
+const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').length + state.events.filter((e) => e.status === 'deleted').length + deletedHabits().length;
 
 /* ---------- windows ---------- */
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
@@ -97,8 +98,9 @@ const PACE_CLS = { ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 
 // One table row: icon · NAME · WHEN · INFO (Figma window). depth > 0 = a step, indented with a guide line.
 function taskRow(t, depth = 0, { when } = {}) {
   const day = t.due || t.date;
+  const lone = !depth && !!t.parent && isSubQuest(t, gm()); // a sub-goal left open by a finished goal
   const sub = !!depth && isSubQuest(t, gm()); // a sub-goal keeps its goal look under its parent
-  const quest = sub || (!depth && isQuest(t, gm()));
+  const quest = sub || lone || (!depth && isQuest(t, gm()));
   const [ic, cls] = quest && t.status !== 'done' ? ['quest', ''] : statusIc(t);
   const over = isOverdue(t, state.today);
   const time = state.times[t.id];
@@ -115,6 +117,7 @@ function taskRow(t, depth = 0, { when } = {}) {
   else {
     const p = progressOf(t, state.tasks);
     if (p.all) info = `${p.done}/${p.all} steps`;
+    else if (!depth && t.parent) { const p0 = state.tasks.find((x) => x.id === t.parent); if (p0 && p0.status === 'done') info = `step of “${esc(p0.title)}”`; }
     else if (t.repeat) info = `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(t.repeat))}</span>`;
   }
   if (info && !info.startsWith('<')) info = `<span class="wt">${info}</span>`; // long labels shorten with "…"; the bell stays visible
@@ -142,7 +145,7 @@ function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
   const showDone = false; // 1.0.76: no Show done in folder windows (Done has them all)
-  const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && (!t.parent || !state.tasks.some((x) => x.id === t.parent && x.status !== 'deleted'));
+  const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks);
   const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
   // Order (user rule): quests → tasks with a date / time, earliest first → tasks without a date in their own order;
@@ -154,7 +157,7 @@ function folderWindow(id) {
       || (manual ? a.order - b.order : (!when(a)) - (!when(b)) || when(a).localeCompare(when(b)) || a.order - b.order));
   const done = all.filter((t) => t.status === 'done').length;
   const subs = f ? childrenOf(f.id) : [];
-  const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && (!g.quest || state.tasks.some((t) => t.id === g.quest && t.status === 'active')));
+  const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && questOpen(g.quest));
   const groups = main.map((t) => { const g = []; withSteps(t, 0, showDone, g); return { quest: isQuest(t, gm()), html: g.join('') }; });
   const rows = groups.map((g) => g.html);
   const open = all.filter((t) => t.status === 'active' && !isQuest(t, gm())).length;
@@ -180,6 +183,7 @@ function trashWindow() {
   const items = [
     ...state.tasks.filter((t) => t.status === 'deleted').map((t) => ({ kind: 'task', id: t.id, title: t.title, at: t.closedAt || t.updated, ic: t.due ? 'deadline' : 'task' })),
     ...state.events.filter((e) => e.status === 'deleted').map((e) => ({ kind: 'event', id: e.id, title: e.title, at: e.updated, ic: e.type })),
+    ...deletedHabits().map((g) => ({ kind: 'habit', id: g.id, title: g.title, at: g.updated, ic: 'habit' })),
   ].sort((a, b) => b.at - a.at);
   return `<div class="win" data-drop="trash">${head('Trash', 'trash', '')}
     <div class="wbar"><span class="wsum">${items.length ? `${plural(items.length, 'deleted item')}` : 'Trash is empty.'}</span><span class="grow"></span>
@@ -518,18 +522,19 @@ export function initFolders() {
       if (b.dataset.sortdate === 'inbox') { savePrefs({ inboxSort: '' }); set({}); }
       else changeFolders(state.folders.map((x) => (x.id === b.dataset.sortdate ? { ...x, sort: '' } : { ...x })), 'Sorted by date again');
     }
-    else if (b.dataset.restore) (b.dataset.kind === 'event' ? restoreEvent : restore)(b.dataset.restore);
+    else if (b.dataset.restore) (b.dataset.kind === 'event' ? restoreEvent : b.dataset.kind === 'habit' ? restoreHabit : restore)(b.dataset.restore);
     else if (b.dataset.forever) {
-      const isEv = b.dataset.kind === 'event';
-      const x = (isEv ? state.events : state.tasks).find((y) => y.id === b.dataset.forever); if (!x) return;
-      const ok = await ask({ title: 'Delete forever?', text: `“${x.title}” will be removed for good. This cannot be undone.`, buttons: [{ label: 'Delete forever', value: 1, kind: 'danger' }] });
-      if (ok) { (isEv ? purgeEvents : purge)([x.id]); showToast(`“${x.title}” deleted forever`); }
+      const isEv = b.dataset.kind === 'event', isHab = b.dataset.kind === 'habit';
+      const x = (isEv ? state.events : isHab ? state.goals : state.tasks).find((y) => y.id === b.dataset.forever); if (!x) return;
+      const ok = await ask({ title: 'Delete forever?', text: `“${x.title}” will be removed for good${isHab ? ', with all its records' : ''}. This cannot be undone.`, buttons: [{ label: 'Delete forever', value: 1, kind: 'danger' }] });
+      if (ok) { (isEv ? purgeEvents : isHab ? purgeGoals : purge)([x.id]); showToast(`“${x.title}” deleted forever`); }
     } else if (b.hasAttribute('data-emptytrash')) {
       const ts = state.tasks.filter((t) => t.status === 'deleted').map((t) => t.id);
       const es = state.events.filter((x) => x.status === 'deleted').map((x) => x.id);
-      const n = ts.length + es.length;
+      const hs = deletedHabits().map((g) => g.id);
+      const n = ts.length + es.length + hs.length;
       const ok = n && await ask({ title: 'Empty the trash?', text: `${plural(n, 'item')} will be removed for good. This cannot be undone.`, buttons: [{ label: 'Empty trash', value: 1, kind: 'danger' }] });
-      if (ok) { if (ts.length) purge(ts); if (es.length) purgeEvents(es); showToast(`${plural(n, 'item')} deleted forever`); }
+      if (ok) { if (ts.length) purge(ts); if (es.length) purgeEvents(es); if (hs.length) purgeGoals(hs); showToast(`${plural(n, 'item')} deleted forever`); }
     } else if (b.dataset.pref) setSetting(b.dataset.pref, b.dataset.val);
     else if (b.hasAttribute('data-palette')) switchPalette();
     else if (b.hasAttribute('data-export')) exportBackup();

@@ -5,18 +5,18 @@
 //   Habits: a card per habit with today's amount, + / done buttons, and a Mon→Sun chart of last week and this
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
-import { state, set } from './state.js?v=1.0.76';
-import { formatDay, daysBetween, addDays, stepsOf } from './model.js?v=1.0.76';
+import { state, set } from './state.js?v=1.0.77';
+import { formatDay, daysBetween, addDays, stepsOf } from './model.js?v=1.0.77';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit,
-} from './goals-model.js?v=1.0.76';
-import { icon } from './icons.js?v=1.0.76';
-import { folderDisplay } from './folders.js?v=1.0.76';
-import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.76';
-import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.76';
-import { setSetting } from './sync.js?v=1.0.76';
-import { loadPrefs } from './state.js?v=1.0.76';
+} from './goals-model.js?v=1.0.77';
+import { icon } from './icons.js?v=1.0.77';
+import { folderDisplay } from './folders.js?v=1.0.77';
+import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.77';
+import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.77';
+import { setSetting } from './sync.js?v=1.0.77';
+import { loadPrefs } from './state.js?v=1.0.77';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -48,8 +48,8 @@ export function questLists(s = state) {
     trophies: all.filter((x) => isTrophy(x.t, gm)).sort((a, b) => b.t.closedAt - a.t.closedAt),
   };
 }
-// A quest's weekly action ends with its quest (achieved or deleted).
-const questOpen = (id) => !id || s0().tasks.some((t) => t.id === id && t.status === 'active');
+// A quest's weekly action ends when its quest is achieved. If the quest is deleted, the habit stays.
+export const questOpen = (id) => !id || !s0().tasks.some((t) => t.id === id && t.status === 'done');
 const s0 = () => state;
 export const habitsOf = (s = state, which = 'active') => s.goals.filter((g) => g.type === 'habit' && g.state === which && inFolder(g.cat) && questOpen(g.quest));
 
@@ -199,7 +199,7 @@ function openCheckin() {
   dlg.onclick = async (e) => {
     if (e.target.closest('[data-ckcancel]') || e.target === dlg) { dlg.hidden = true; return; }
     if (!e.target.closest('[data-ckdone]')) return;
-    const { addTask } = await import('./actions.js?v=1.0.76');
+    const { addTask } = await import('./actions.js?v=1.0.77');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim()) await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' });
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);

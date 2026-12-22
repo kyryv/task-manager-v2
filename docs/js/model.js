@@ -181,6 +181,12 @@ export function dayCounts(tasks, today = todayStr()) {
 }
 
 // A task's steps: tasks whose parent is that task (deleted ones do not count).
+// Shown on its own in its folder: a main task, a step whose main task is gone, or an open step of a finished one.
+export function isRoot(t, tasks) {
+  if (!t.parent) return true;
+  const p = tasks.find((x) => x.id === t.parent);
+  return !p || p.status === 'deleted' || (p.status === 'done' && t.status === 'active');
+}
 export const stepsOf = (id, tasks) => tasks.filter((x) => x.parent === id && x.status !== 'deleted' && x.id !== id);
 export function progressOf(t, tasks) {
   const steps = stepsOf(t.id, tasks);

@@ -1,11 +1,12 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.76';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.76';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.76';
-import { showToast } from './toast.js?v=1.0.76';
-import { askTrophyPlace, isAsking } from './ui.js?v=1.0.76';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.76';
+import { state, savePrefs } from './state.js?v=1.0.77';
+import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.77';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.77';
+import { showToast } from './toast.js?v=1.0.77';
+import { ask, askTrophyPlace, isAsking } from './ui.js?v=1.0.77';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.77';
+import { normReminder } from './reminders-model.js?v=1.0.77';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -22,7 +23,9 @@ async function change(make, msg, extra) {
   if (!res) return null;
   const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], logs = {}, reminders = [] } = res;
   const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || { ...r, off: true }).map((r) => ({ ...r }));
-  const goalsBefore = goals.map((g) => state.goals.find((x) => x.id === g.id) || { ...g, state: 'deleted' }).map((g) => ({ ...g }));
+  // Undoing a new habit removes it; it must not turn up in the Trash.
+  const newHabits = goals.filter((g) => g.type === 'habit' && !state.goals.some((x) => x.id === g.id)).map((g) => g.id);
+  const goalsBefore = goals.filter((g) => !newHabits.includes(g.id)).map((g) => state.goals.find((x) => x.id === g.id) || { ...g, state: 'deleted' }).map((g) => ({ ...g }));
   const logsBefore = Object.fromEntries(Object.keys(logs).map((k) => [k, state.logs[k] || 0]));
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean).map((t) => ({ ...t }));
   const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
@@ -33,6 +36,7 @@ async function change(make, msg, extra) {
   const undo = () => {
     if (added.length) purge(added);
     if (addedEvents.length) purgeEvents(addedEvents);
+    if (newHabits.length) purgeGoals(newHabits);
     if (foldersBefore) setFolders(foldersBefore);
     apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore, events: eventsBefore.map((e) => ({ ...e, updated: Date.now() })),
       goals: goalsBefore.map((g) => ({ ...g, updated: Date.now() })), logs: logsBefore,
@@ -177,9 +181,29 @@ export async function update(id, patch) {
   apply({ tasks: out });
 }
 export function updateTime(id, value) { return change(() => ({ tasks: [], times: { [id]: value } }), null); }
-export function remove(id) {
-  const t = find(id); if (!t) return;
-  return change(() => ({ tasks: [{ ...t, status: 'deleted', closedAt: Date.now(), updated: Date.now() }] }), `Deleted “${short(t.title)}”`);
+// Everything under a task, at any depth, that passes `keep`.
+function under(id, keep) {
+  const out = [];
+  const walk = (pid) => state.tasks.filter((x) => x.parent === pid && x.id !== pid).forEach((k) => { if (out.includes(k)) return; if (keep(k)) out.push(k); walk(k.id); });
+  walk(id);
+  return out;
+}
+// Asks what to do with open steps. Resolves to null / false when nothing was deleted (cancelled).
+export async function remove(id) {
+  let t = find(id); if (!t) return false;
+  const isOpen = (k) => k.status === 'active';
+  const n = under(id, isOpen).length, word = n === 1 ? 'step' : 'steps';
+  let all = false;
+  if (n) {
+    const choice = await ask({ title: `Delete “${short(t.title)}”?`, text: `It has ${n} open ${word}.\nKeep steps: ${n === 1 ? 'it stays' : 'they stay'} in the folder as ${n === 1 ? 'a normal task' : 'normal tasks'}.\nDelete all: everything goes to Trash.`,
+      buttons: [{ label: 'Keep steps', value: 'keep', kind: 'primary' }, { label: 'Delete all', value: 'all', kind: 'danger' }] });
+    if (!choice) return false;
+    all = choice === 'all';
+    t = find(id); if (!t) return false;
+  }
+  const msg = `Deleted “${short(t.title)}”` + (n ? (all ? ` and ${n} ${word}` : ` · ${n} ${word} kept`) : '');
+  // the same moment for all: Restore brings back the steps that went with it
+  return change(() => { const now = Date.now(); return { tasks: [find(id), ...(all ? under(id, isOpen) : [])].map((x) => ({ ...x, status: 'deleted', closedAt: now, updated: now })) }; }, msg);
 }
 
 // Days between two 'YYYY-MM-DD' strings, for the deadline rule in the editor.
@@ -240,7 +264,13 @@ export function moveEventToFolder(id, cat) {
 }
 export function restore(id) {
   const t = find(id); if (!t) return;
-  return change(() => ({ tasks: [{ ...t, status: 'active', closedAt: 0, updated: Date.now() }] }), `Restored “${short(t.title)}”`);
+  const steps = t.closedAt ? under(id, (k) => k.status === 'deleted' && k.closedAt === t.closedAt) : [];
+  return change(() => ({ tasks: [t, ...steps].map((x) => ({ ...x, status: 'active', closedAt: 0, updated: Date.now() })) }),
+    `Restored “${short(t.title)}”${steps.length ? ` and ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : ''}`);
+}
+export function restoreHabit(id) {
+  const g = findGoal(id); if (!g) return;
+  return change(() => ({ goals: [{ ...g, state: 'active', updated: Date.now() }] }), `Restored habit “${short(g.title)}”`);
 }
 export function restoreEvent(id) {
   const e = findEvent(id); if (!e) return;
@@ -278,10 +308,16 @@ export function importData(data, palette) {
   const goals = (Array.isArray(data.goals) ? data.goals : []).filter((g) => g && g.id != null && !String(g.id).includes('/') && !haveGoal.has(String(g.id))).map((g) => normGoal({ ...g, id: String(g.id) }));
   const logs = {};
   (Array.isArray(data.goallog) ? data.goallog : []).forEach((l) => { const k = l && (l.id || (l.goal && l.date && logKey(l.goal, l.date))); if (k && !String(k).includes('/') && !state.logs[k] && +l.amount > 0) logs[k] = +l.amount; });
+  // Times of day and reminders of the items that are added now (nothing of an item you already have is changed).
+  const fresh = new Set([...tasks, ...events, ...goals].map((x) => x.id));
+  const times = {};
+  (Array.isArray(data.times) ? data.times : []).forEach((x) => { if (x && fresh.has(String(x.id)) && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.start || '')) times[String(x.id)] = { start: x.start, minutes: Math.max(15, +x.minutes || 60) }; });
+  const haveRem = new Set(state.reminders.map((r) => r.id));
+  const reminders = (Array.isArray(data.reminders) ? data.reminders : []).filter((r) => r && r.id != null && !String(r.id).includes('/') && fresh.has(String(r.target)) && !haveRem.has(String(r.id))).map((r) => normReminder(r));
   const newFolders = folders.length - state.folders.length;
   const report = { inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
   if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(logs).length) return report;
-  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs }),
+  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, reminders }),
     `Imported ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${events.length ? ` · ${events.length} events` : ''}${newFolders ? ` · ${newFolders} folders` : ''}`);
   return report;
 }
@@ -352,7 +388,7 @@ export async function updateHabit(id, patch) {
 }
 export function removeGoal(id) {
   const g = findGoal(id); if (!g) return;
-  return change(() => ({ goals: [{ ...g, state: 'deleted', updated: Date.now() }] }), `Deleted habit “${short(g.title)}”`);
+  return change(() => ({ goals: [{ ...g, state: 'deleted', updated: Date.now() }] }), `Deleted habit “${short(g.title)}” · it is in Trash`);
 }
 // Set the amount for a habit on a day (default: today). Message with Undo.
 export async function logHabit(id, amount, date = state.today) {

@@ -1,11 +1,11 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.76';
-import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.76';
-import { icon } from './icons.js?v=1.0.76';
-import { showToast } from './toast.js?v=1.0.76';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween } from './edmenu.js?v=1.0.76';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.76';
+import { state, subscribe } from './state.js?v=1.0.77';
+import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.77';
+import { icon } from './icons.js?v=1.0.77';
+import { showToast } from './toast.js?v=1.0.77';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.77';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.77';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -92,7 +92,7 @@ function flushText() {
   clearTimeout(timer);
   const e = find(openId); if (!e) return;
   const patch = {};
-  const v = (id) => sheet.querySelector('#' + id)?.value;
+  const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
   if (v('evTitle') != null && v('evTitle').trim() && v('evTitle').trim() !== e.title) patch.title = v('evTitle').trim().slice(0, 300);
   if (v('evDesc') != null && v('evDesc') !== e.desc) patch.desc = v('evDesc');
   if (v('evPlace') != null && v('evPlace') !== e.place) patch.place = v('evPlace');
@@ -132,6 +132,7 @@ export function initEventEditor() {
     const e = find(openId);
     if (!e || e.status === 'deleted') { closeEventEditor(); return; }
     paint(e);
+    [['evTitle', e.title], ['evDesc', e.desc], ['evPlace', e.place], ['evLink', e.link]].forEach(([id, val]) => follow(sheet.querySelector('#' + id), val));
     const sig = sigOf(e);
     if (sig === lastSig) return;
     lastSig = sig;

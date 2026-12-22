@@ -1,11 +1,11 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.76';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.76';
-import { parseQuick } from './parse.js?v=1.0.76';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.76';
-import { icon } from './icons.js?v=1.0.76';
-import { showToast } from './toast.js?v=1.0.76';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange } from './edmenu.js?v=1.0.76';
+import { state, set, subscribe } from './state.js?v=1.0.77';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.77';
+import { parseQuick } from './parse.js?v=1.0.77';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.77';
+import { icon } from './icons.js?v=1.0.77';
+import { showToast } from './toast.js?v=1.0.77';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.77';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -116,8 +116,8 @@ function flushText() {
   const t = find(openId); if (!t) return;
   const title = sheet.querySelector('#edTitle'), desc = sheet.querySelector('#edDesc');
   const patch = {};
-  if (title && title.value.trim() && title.value.trim() !== t.title) patch.title = title.value.trim().slice(0, 300);
-  if (desc && desc.value !== t.desc) patch.desc = desc.value.slice(0, 5000);
+  if (typed(title) && title.value.trim() && title.value.trim() !== t.title) patch.title = title.value.trim().slice(0, 300);
+  if (typed(desc) && desc.value !== t.desc) patch.desc = desc.value.slice(0, 5000);
   return Object.keys(patch).length ? update(openId, patch) : undefined;
 }
 
@@ -161,7 +161,7 @@ export function initEditor() {
     else if (b.dataset.fixdue) update(openId, { due: b.dataset.fixdue });
     else if (b.dataset.stepdone) toggleDone(b.dataset.stepdone);
     else if (b.dataset.goto && !e.target.closest('[data-stepdone]')) { flushText(); openEditor(b.dataset.goto); }
-    else if (b.hasAttribute('data-delete')) { remove(openId); closeEditor(); }
+    else if (b.hasAttribute('data-delete')) { const id = openId; if (await remove(id) && openId === id) closeEditor(); }
     else if (b.hasAttribute('data-done')) { flushText(); toggleDone(openId); }
   });
   // Keep the sheet in step with changes from elsewhere (other device, v1, Undo) without disturbing typing.
@@ -170,6 +170,8 @@ export function initEditor() {
     const t = find(openId);
     if (!t) { closeEditor(); return; }
     paint(t);
+    follow(sheet.querySelector('#edTitle'), t.title);
+    follow(sheet.querySelector('#edDesc'), t.desc);
     const sig = sigOf(t);
     if (sig === lastSig) return;
     lastSig = sig;

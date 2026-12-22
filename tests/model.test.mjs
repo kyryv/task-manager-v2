@@ -122,3 +122,15 @@ test('Czech public holidays: 13 a year, Easter-dependent ones move', async () =>
   assert.equal(holidaysOn('2026-12-24')[0].title, 'Christmas Eve');
   assert.equal(holidaysOn('2026-12-17').length, 0);
 });
+
+test('isRoot: open steps of a finished or deleted main task stand on their own', async () => {
+  const { isRoot } = await import('../docs/js/model.js');
+  const step = { id: 's', parent: 'p', status: 'active' }, doneStep = { ...step, status: 'done' };
+  const parent = (status) => [{ id: 'p', parent: '', status }, step];
+  assert.equal(isRoot(step, parent('active')), false);
+  assert.equal(isRoot(step, parent('done')), true);
+  assert.equal(isRoot(doneStep, parent('done')), false);
+  assert.equal(isRoot(step, parent('deleted')), true);
+  assert.equal(isRoot(step, [step]), true);
+  assert.equal(isRoot({ id: 'p', parent: '' }, []), true);
+});

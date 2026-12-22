@@ -10,9 +10,9 @@ import {
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { normGoal } from './goals-model.js?v=1.0.76';
-import { normReminder } from './reminders-model.js?v=1.0.76';
-import { norm, normCats, normEvent } from './model.js?v=1.0.76';
+import { normGoal } from './goals-model.js?v=1.0.77';
+import { normReminder } from './reminders-model.js?v=1.0.77';
+import { norm, normCats, normEvent } from './model.js?v=1.0.77';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.
@@ -131,7 +131,7 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
 
 // Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,
 // saves times of day and folders. Resolves when the server has the change (the local cache updates at once).
-export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], logs = [], reminders = [] }) {
+export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], removedGoals = [], logs = [], reminders = [] }) {
   const ops = [];
   tasks.forEach((t) => { const n = norm(t); ops.push((b) => b.set(doc(tasksCol(), n.id), n)); });
   removed.forEach((id) => ops.push((b) => b.delete(doc(tasksCol(), String(id)))));
@@ -141,6 +141,7 @@ export async function write({ tasks = [], removed = [], times = [], removedTimes
   removedEvents.forEach((id) => ops.push((b) => b.delete(doc(eventsCol(), String(id)))));
   reminders.forEach((r) => { const n = normReminder(r); ops.push((b) => b.set(doc(remsCol(), n.id), n)); });
   goals.forEach((g) => { const n = normGoal(g); ops.push((b) => b.set(doc(goalsCol(), n.id), n)); });
+  removedGoals.forEach((id) => ops.push((b) => b.delete(doc(goalsCol(), String(id)))));
   logs.forEach(([key, amount]) => {
     const i = key.lastIndexOf('_');
     ops.push((b) => (amount ? b.set(doc(logsCol(), key), { goal: key.slice(0, i), date: key.slice(i + 1), amount, updated: Date.now() }) : b.delete(doc(logsCol(), key))));
@@ -169,5 +170,7 @@ export async function readAll() {
   let reminders = [];
   try { reminders = (await getDocs(remsCol())).docs.map((d) => d.data()); } catch {}
   try { goallog = (await getDocs(logsCol())).docs.map((d) => ({ id: d.id, ...d.data() })); } catch {}
-  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog, reminders };
+  let times = [];
+  try { times = (await getDocs(timesCol())).docs.map((d) => ({ id: d.id, start: d.data().start, minutes: d.data().minutes })); } catch {}
+  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog, reminders, times };
 }
