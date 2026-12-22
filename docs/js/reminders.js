@@ -1,17 +1,17 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.71';
-import { formatDay, addDays } from './model.js?v=1.0.71';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.71';
-import { isQuest } from './goals-model.js?v=1.0.71';
-import { setReminder, readReminders } from './actions.js?v=1.0.71';
-import { setSetting } from './sync.js?v=1.0.71';
-import { icon } from './icons.js?v=1.0.71';
-import { openEditor } from './editor.js?v=1.0.71';
-import { openEventEditor } from './eventeditor.js?v=1.0.71';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.71';
-import { selectDay } from './panels.js?v=1.0.71';
+import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.72';
+import { formatDay, addDays } from './model.js?v=1.0.72';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.72';
+import { isQuest } from './goals-model.js?v=1.0.72';
+import { setReminder, readReminders } from './actions.js?v=1.0.72';
+import { setSetting } from './sync.js?v=1.0.72';
+import { icon } from './icons.js?v=1.0.72';
+import { openEditor } from './editor.js?v=1.0.72';
+import { openEventEditor } from './eventeditor.js?v=1.0.72';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.72';
+import { selectDay } from './panels.js?v=1.0.72';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
@@ -179,11 +179,15 @@ function check() {
   }
 }
 
-/* ---------- the reminder field in the editors ---------- */
+/* ---------- the reminder menu in the editors (edmenu.js) ---------- */
 // kind 'task' (tasks, deadlines, quests) | 'event' | 'habit'
 // What a task, deadline or event can choose from, and what is set now: { opts: [[value, label]], cur, atVal, next, label }.
 export function reminderChoices(kind, id) {
   const byId = new Map(state.reminders.map((r) => [r.id, r]));
+  if (kind === 'habit') {
+    const r = byId.get(remId('habit', id)), on = !!(r && !r.off && r.time);
+    return { opts: [['', 'None'], ['at', 'On planned days at…']], cur: on ? 'at' : '', atVal: on ? r.time : DAY_START, next: '', label: on ? `planned days at ${r.time}` : '' };
+  }
   const item = kind === 'task' ? state.tasks.find((t) => t.id === id) : state.events.find((e) => e.id === id);
   if (!item) return null;
   const r = kind === 'task' ? taskReminder(item, byId, defaultBefore()) : byId.get(remId('event', id));
@@ -197,32 +201,12 @@ export function reminderChoices(kind, id) {
   return { opts, cur, atVal, next, label: cur === '' ? '' : cur === 'at' ? next || 'on a date and time' : (opts.find(([v]) => v === cur) || ['', 'set'])[1] };
 }
 export function chooseReminder(kind, id, v, at) {
+  if (kind === 'habit') return setReminder('habit', id, v === 'at' ? { off: false, time: at || DAY_START, before: null, at: '' } : { off: true, time: '' });
   return setReminder(kind, id, v === '' ? { off: true, before: null, at: '' } : v === 'at' ? { off: false, before: null, at, time: '' } : { off: false, before: +v, at: '', time: '' });
 }
-export function reminderField(kind, id) {
-  const byId = new Map(state.reminders.map((r) => [r.id, r]));
-  if (kind === 'habit') {
-    const r = byId.get(remId('habit', id));
-    return `<label class="fld"><span>Reminder</span><span class="frow"><input type="time" data-remtime="${esc(id)}" value="${r && !r.off ? r.time : ''}" aria-label="Remind me at">
-      <span class="muted">on planned days, unless already done</span>${r && !r.off && r.time ? `<button type="button" class="chip" data-remoff="habit:${esc(id)}">Off</button>` : ''}</span></label>`;
-  }
-  const c = reminderChoices(kind, id);
-  if (!c) return '';
-  const { opts, cur, atVal, next } = c;
-  return `<label class="fld"><span>Reminder</span><span class="frow">
-      <select data-remsel="${kind}:${esc(id)}" aria-label="Reminder">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-      <input type="datetime-local" data-remat="${kind}:${esc(id)}" value="${atVal}" ${cur === 'at' ? '' : 'hidden'} aria-label="Remind me on">
-      ${next ? `<span class="muted small">next ${next}</span>` : ''}</span></label>`;
-}
 function onFieldChange(e) {
-  const sel = e.target.closest('[data-remsel]'), at = e.target.closest('[data-remat]'), tm = e.target.closest('[data-remtime]');
-  if (sel) {
-    const [kind, id] = sel.dataset.remsel.split(/:(.*)/s);
-    const v = sel.value;
-    const inp = sel.parentElement.querySelector('[data-remat]');
-    if (v === 'at') { inp.hidden = false; chooseReminder(kind, id, 'at', inp.value); inp.focus(); }
-    else { if (inp) inp.hidden = true; chooseReminder(kind, id, v); }
-  } else if (at && at.value) {
+  const at = e.target.closest('[data-remat]'), tm = e.target.closest('[data-remtime]');
+  if (at && at.value) {
     const [kind, id] = at.dataset.remat.split(/:(.*)/s);
     setReminder(kind, id, { off: false, before: null, at: at.value.slice(0, 16), time: '' });
   } else if (tm) {

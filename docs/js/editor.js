@@ -1,16 +1,15 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.71';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.71';
-import { parseQuick } from './parse.js?v=1.0.71';
-import { formatDay, formatHeading, stepsOf, progressOf, repeatLabel, parseSpec, isOverdue } from './model.js?v=1.0.71';
-import { icon } from './icons.js?v=1.0.71';
-import { showToast } from './toast.js?v=1.0.71';
-import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.71';
+import { state, set, subscribe } from './state.js?v=1.0.72';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.72';
+import { parseQuick } from './parse.js?v=1.0.72';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.72';
+import { icon } from './icons.js?v=1.0.72';
+import { showToast } from './toast.js?v=1.0.72';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange } from './edmenu.js?v=1.0.72';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const find = (id) => state.tasks.find((t) => t.id === id);
-const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];
 let openId = '', lastFocus = null, timer = 0;
 
 export function openEditor(id) {
@@ -35,109 +34,32 @@ export function closeEditor() {
 }
 export const editorOpen = () => !!openId;
 
-/* ---------- the menus: reminder (bell), repeat, folder ---------- */
 const kindOf = (t) => (t.due && !t.date ? 'due' : 'date');
-let menu = null; // { name, anchor, el }
-function folderChoices(sel) {
-  const out = [{ v: '', label: 'Inbox (no folder)', ic: icon('inbox', 16), color: '', depth: 0 }];
-  const add = (parent, depth) => state.folders.filter((f) => (f.parent || '') === parent).forEach((f) => {
-    out.push({ v: f.id, label: f.name, ic: icon(f.icon || 'folder', 16), color: f.color, depth });
-    add(f.id, depth + 1);
-  });
-  add('', 0);
-  return out.map((o) => ({ ...o, on: o.v === (state.folders.some((f) => f.id === sel) ? sel : '') }));
+function menuFor(name, anchor) {
+  const id = openId, t = find(id); if (!t) return;
+  openMenu(name, anchor, { kind: 'task', id, cat: t.cat, repeat: t.repeat, onFolder: (v) => update(id, { cat: v }),
+    onRepeat: (v) => { const x = find(id); update(id, { repeat: v, ...(v && !x.date && !x.due ? { date: state.today } : {}) }); } });
 }
-function menuItems(name, t) {
-  if (name === 'folder') return { title: 'Folder', items: folderChoices(t.cat) };
-  if (name === 'repeat') {
-    const opts = REPEATS.some(([v]) => v === t.repeat) ? REPEATS : [...REPEATS, [t.repeat, repeatLabel(t.repeat)]];
-    return { title: 'Repeat', items: opts.map(([v, label]) => ({ v, label, on: v === t.repeat })) };
-  }
-  const c = reminderChoices('task', t.id);
-  return { title: 'Reminder', items: c.opts.map(([v, label]) => ({ v, label, on: v === c.cur })), at: c };
-}
-function openMenu(name, anchor) {
-  const again = menu && menu.name === name;
-  closeMenu();
-  const t = find(openId); if (again || !t) return;
-  const { title, items, at } = menuItems(name, t);
-  const el = document.createElement('div');
-  el.className = 'edmenu'; el.setAttribute('role', 'menu'); el.setAttribute('aria-label', title);
-  el.innerHTML = `<div class="edmenu-t">${title}</div>` + items.map((o) => `<button type="button" role="menuitemradio" aria-checked="${!!o.on}" data-pick="${esc(o.v)}" style="--depth:${o.depth || 0}">
-      ${o.ic ? `<span class="mi"${o.color ? ` style="color:${esc(o.color)}"` : ''}>${o.ic}</span>` : ''}<span class="ml">${esc(o.label)}</span>${o.on ? icon('check', 16) : ''}</button>`).join('')
-    + (at ? `<div class="edmenu-at"${at.cur === 'at' ? '' : ' hidden'}><input type="datetime-local" data-remat="task:${esc(t.id)}" value="${esc(at.atVal)}" aria-label="Remind me on"></div>` : '');
-  sheet.append(el);
-  const s = sheet.getBoundingClientRect(), r = anchor.getBoundingClientRect();
-  const top = r.bottom - s.top + 6;
-  el.style.top = top + 'px';
-  el.style.maxHeight = Math.max(160, s.height - top - 16) + 'px';
-  if (name === 'folder') el.style.left = r.left - s.left + 'px'; else el.style.right = s.right - r.right + 'px';
-  anchor.setAttribute('aria-expanded', 'true');
-  menu = { name, anchor, el };
-  (el.querySelector('[aria-checked="true"]') || el.querySelector('button')).focus({ preventScroll: false });
-}
-function closeMenu(refocus) {
-  if (!menu) return;
-  const m = menu; menu = null;
-  m.el.remove();
-  m.anchor.setAttribute('aria-expanded', 'false');
-  if (refocus && m.anchor.isConnected) m.anchor.focus();
-}
-async function pick(v) {
-  const id = openId, name = menu.name;
-  if (name === 'reminder') {
-    if (v === 'at') { // stays open to set the moment
-      const box = menu.el.querySelector('.edmenu-at'), inp = box.querySelector('input');
-      box.hidden = false;
-      menu.el.querySelectorAll('[data-pick]').forEach((b) => { const on = b.dataset.pick === 'at'; b.setAttribute('aria-checked', String(on)); b.querySelector(':scope > svg')?.remove(); if (on) b.insertAdjacentHTML('beforeend', icon('check', 16)); });
-      chooseReminder('task', id, 'at', inp.value);
-      inp.focus(); inp.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    closeMenu(true);
-    chooseReminder('task', id, v);
-    return;
-  }
-  closeMenu(true);
-  await flushText(); // keep a title that is still being typed
-  const t = find(id); if (!t) return;
-  if (name === 'folder') { if (v !== t.cat) update(id, { cat: v }); }
-  else if (v !== t.repeat) update(id, { repeat: parseSpec(v) ? v : '', ...(v && !t.date && !t.due ? { date: state.today } : {}) });
-}
-// The bell and the repeat icon light up when something is set; the tooltip says what.
-function paintTools(t) {
-  const rem = t.status === 'active' ? reminderChoices('task', t.id) : null;
-  for (const [name, label, val] of [['reminder', 'Reminder', rem && rem.label], ['repeat', 'Repeat', t.repeat ? repeatLabel(t.repeat) : '']]) {
-    const b = sheet.querySelector(`.shead [data-menu="${name}"]`); if (!b) continue;
-    b.classList.toggle('on', !!val);
-    b.title = `${label}: ${val || 'none'}`;
-    b.setAttribute('aria-label', b.title);
-  }
-}
+const paint = (t) => paintTools('task', t.id, t.repeat);
 
 /* ---------- start and end time ---------- */
-const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
-const fromMin = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
-const LAST = 23 * 60 + 59, SHORTEST = 15;
 // which = 'start' keeps the length; 'end' changes it. Clearing either one removes the time.
 async function setClock(which, v) {
   const id = openId, t = find(id); if (!t) return;
   const cur = state.times[id];
   if (!v) { if (cur) updateTime(id, null); return; }
-  let start, minutes;
-  if (which === 'start') {
-    start = Math.min(toMin(v), LAST - SHORTEST);
-    minutes = Math.min((cur && cur.minutes) || 60, LAST - start);
-  } else {
-    const end = toMin(v);
-    start = cur ? toMin(cur.start) : Math.max(0, end - 60);
-    if (end <= start) { showToast(cur ? `The end must be after ${cur.start}` : 'The end must be after the start'); render(); return; }
-    minutes = Math.max(SHORTEST, end - start);
-  }
+  const next = clockChange(which, v, cur);
+  if (next.error) { showToast(next.error); render(); return; }
   if (!t.date && !t.due) await update(id, { date: state.today }); // a time needs a day
-  updateTime(id, { start: fromMin(start), minutes });
+  updateTime(id, next);
 }
 
+// What the sheet shows, as one string: it is redrawn only when this changes.
+let lastSig = '';
+function sigOf(t) {
+  const kids = stepsOf(t.id, state.tasks).map((k) => k.id + k.status + k.title + k.date + k.due).join('|');
+  return [t.date, t.due, t.repeat, t.cat, t.status, t.parent, JSON.stringify(state.times[t.id] || null), kids, state.folders.length].join('·');
+}
 function render() {
   const t = find(openId);
   if (!t) { closeEditor(); return; }
@@ -146,15 +68,11 @@ function render() {
   const day = t[kind] || '';
   const other = kind === 'due' ? t.date : t.due;
   const time = state.times[t.id];
-  const f = state.folders.find((x) => x.id === t.cat);
   const parent = t.parent ? find(t.parent) : null;
-  const tool = (name) => `<button type="button" class="btn icon tool" data-menu="${name}" id="edTool-${name}" aria-haspopup="menu" aria-expanded="false">${icon(name, 16)}</button>`;
-  const chip = f ? `<span style="color:${esc(f.color)}">${icon(f.icon, 16)}</span>${esc(f.name)}` : `${icon('inbox', 16)}Inbox`;
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">Task</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${t.status === 'active' ? tool('reminder') : ''}${tool('repeat')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+      ${t.status === 'active' ? toolBtn('reminder') : ''}${toolBtn('repeat')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
     <div class="sbody">
-      <div class="crumbs">${parent ? `<span class="chip" title="Steps live in their main task’s folder">${chip}</span>`
-          : `<button type="button" class="chip pickfolder" id="edFolderChip" data-menu="folder" aria-haspopup="menu" aria-expanded="false" title="Change folder">${chip}<span class="caret" aria-hidden="true"></span></button>`}
+      <div class="crumbs">${folderChip(t.cat, { fixed: parent ? 'Steps live in their main task’s folder' : '' })}
         ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}</div>
       <textarea id="edTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(t.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind">
@@ -173,7 +91,8 @@ function render() {
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
       <button type="button" class="btn primary" data-close>${icon('check', 16)}Done</button></div>`;
-  paintTools(t);
+  lastSig = sigOf(t);
+  paint(t);
   renderSteps();
 }
 function warnHtml(t, parent) {
@@ -202,25 +121,11 @@ function flushText() {
   return Object.keys(patch).length ? update(openId, patch) : undefined;
 }
 
-// Using another control ends typing: while a text field has the focus the sheet is not redrawn (see subscribe below),
-// and not every browser moves the focus to a clicked button.
-// Returns a promise while the text is being saved: wait for it, or the next change would put the old title back.
-function endTyping(target) {
-  const a = document.activeElement;
-  if (a && a !== target && ['edTitle', 'edDesc', 'edNewStep'].includes(a.id)) { const saved = flushText(); a.blur(); return saved; }
-}
-
 export function initEditor() {
   sheet.addEventListener('input', (e) => {
     if (e.target.id === 'edTitle' || e.target.id === 'edDesc') { clearTimeout(timer); timer = setTimeout(flushText, 500); }
   });
   sheet.addEventListener('keydown', (e) => {
-    if (menu && menu.el.contains(e.target) || menu && e.key === 'Escape') {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
-      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (step && e.target.dataset.pick !== undefined) { e.preventDefault(); const all = [...menu.el.querySelectorAll('[data-pick]')]; all[(all.indexOf(e.target) + step + all.length) % all.length].focus(); }
-      return;
-    }
     if (e.target.id === 'edTitle' && e.key === 'Enter') { e.preventDefault(); flushText(); }
     if (e.target.id === 'edNewStep' && e.key === 'Enter') {
       e.preventDefault();
@@ -231,7 +136,8 @@ export function initEditor() {
     }
   });
   sheet.addEventListener('change', async (e) => {
-    const saving = endTyping(e.target); if (saving) await saving;
+    if (!openId) return; // the event or goal editor has the sheet
+    const saving = endTyping(e.target, flushText); if (saving) await saving;
     const t = find(openId); if (!t) return;
     const kind = t.due && !t.date ? 'due' : 'date';
     if (e.target.id === 'edDay') setDay(openId, kind, e.target.value || '');
@@ -240,11 +146,11 @@ export function initEditor() {
   });
   sheet.addEventListener('click', async (e) => {
     const b = e.target.closest('button, [data-goto]'); if (!b) return;
-    const saving = endTyping(b); if (saving) await saving;
+    if (!openId) return;
+    const saving = endTyping(b, flushText); if (saving) await saving;
     const t = find(openId); if (!t) return;
     const kind = t.due && !t.date ? 'due' : 'date';
-    if (b.dataset.menu) openMenu(b.dataset.menu, b);
-    else if (b.dataset.pick !== undefined) pick(b.dataset.pick);
+    if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEditor();
     else if (b.dataset.kind && b.dataset.kind !== kind) {
       const day = t[kind];
@@ -257,17 +163,13 @@ export function initEditor() {
     else if (b.hasAttribute('data-delete')) { remove(openId); closeEditor(); }
     else if (b.hasAttribute('data-done')) { flushText(); toggleDone(openId); }
   });
-  // a click anywhere else closes an open menu
-  document.addEventListener('pointerdown', (e) => { if (menu && !menu.el.contains(e.target) && !menu.anchor.contains(e.target)) closeMenu(); }, true);
   // Keep the sheet in step with changes from elsewhere (other device, v1, Undo) without disturbing typing.
-  let lastSig = '';
-  subscribe((s) => {
+  subscribe(() => {
     if (!openId) return;
     const t = find(openId);
     if (!t) { closeEditor(); return; }
-    paintTools(t);
-    const kids = stepsOf(openId, s.tasks).map((k) => k.id + k.status + k.title + k.date + k.due).join('|');
-    const sig = [t.date, t.due, t.repeat, t.cat, t.status, t.parent, JSON.stringify(s.times[openId] || null), kids, s.folders.length].join('·');
+    paint(t);
+    const sig = sigOf(t);
     if (sig === lastSig) return;
     lastSig = sig;
     const focus = document.activeElement && sheet.contains(document.activeElement) ? document.activeElement.id : '';

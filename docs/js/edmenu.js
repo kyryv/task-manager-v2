@@ -1,0 +1,146 @@
+// Shared by the task, event, quest and habit editors: the bell, repeat and folder menus, and the start – end time rules.
+import { state } from './state.js?v=1.0.72';
+import { repeatLabel, parseSpec } from './model.js?v=1.0.72';
+import { icon } from './icons.js?v=1.0.72';
+import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.72';
+
+const sheet = document.getElementById('editor');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];
+
+/* ---------- the buttons ---------- */
+export const toolBtn = (name) => `<button type="button" class="btn icon tool" data-menu="${name}" id="edTool-${name}" aria-haspopup="menu" aria-expanded="false">${icon(name, 16)}</button>`;
+// The folder at the upper left. `fixed` = a plain label (steps and sub-goals live in their main item's folder).
+export function folderChip(cat, { none = 'Inbox', noneIcon = 'inbox', fixed = '' } = {}) {
+  const f = state.folders.find((x) => x.id === cat);
+  const inner = f ? `<span style="color:${esc(f.color)}">${icon(f.icon || 'folder', 16)}</span>${esc(f.name)}` : `${icon(noneIcon, 16)}${esc(none)}`;
+  return fixed ? `<span class="chip" title="${esc(fixed)}">${inner}</span>`
+    : `<button type="button" class="chip pickfolder" id="edFolderChip" data-menu="folder" aria-haspopup="menu" aria-expanded="false" title="Change folder">${inner}<span class="caret" aria-hidden="true"></span></button>`;
+}
+// The bell and the repeat icon light up when something is set; the tooltip says what.
+export function paintTools(kind, id, repeat = '') {
+  const rem = reminderChoices(kind, id);
+  for (const [name, label, val] of [['reminder', 'Reminder', rem && rem.label], ['repeat', 'Repeat', repeat ? repeatLabel(repeat) : '']]) {
+    const b = sheet.querySelector(`.shead [data-menu="${name}"]`); if (!b) continue;
+    b.classList.toggle('on', !!val);
+    b.title = `${label}: ${val || 'none'}`;
+    b.setAttribute('aria-label', b.title);
+  }
+}
+
+/* ---------- the menus ---------- */
+let menu = null; // { name, anchor, el, spec }
+function folderChoices(sel, none, noneIcon) {
+  const out = [{ v: '', label: none, ic: icon(noneIcon, 16), color: '', depth: 0 }];
+  const add = (parent, depth) => state.folders.filter((f) => (f.parent || '') === parent).forEach((f) => {
+    out.push({ v: f.id, label: f.name, ic: icon(f.icon || 'folder', 16), color: f.color, depth });
+    add(f.id, depth + 1);
+  });
+  add('', 0);
+  const cur = state.folders.some((f) => f.id === sel) ? sel : '';
+  return out.map((o) => ({ ...o, on: o.v === cur }));
+}
+function menuItems(name, spec) {
+  if (name === 'folder') return { title: 'Folder', items: folderChoices(spec.cat, spec.none || 'Inbox (no folder)', spec.noneIcon || 'inbox') };
+  if (name === 'repeat') {
+    const opts = REPEATS.some(([v]) => v === spec.repeat) ? REPEATS : [...REPEATS, [spec.repeat, repeatLabel(spec.repeat)]];
+    return { title: 'Repeat', items: opts.map(([v, label]) => ({ v, label, on: v === spec.repeat })) };
+  }
+  const c = reminderChoices(spec.kind, spec.id);
+  return { title: 'Reminder', items: c.opts.map(([v, label]) => ({ v, label, on: v === c.cur })), at: c };
+}
+// spec: { kind: 'task' | 'event' | 'habit', id, cat, repeat, none, noneIcon, onFolder(v), onRepeat(v) }
+export function openMenu(name, anchor, spec) {
+  const again = menu && menu.name === name;
+  closeMenu();
+  if (again || !anchor) return;
+  const { title, items, at } = menuItems(name, spec);
+  const el = document.createElement('div');
+  el.className = 'edmenu'; el.setAttribute('role', 'menu'); el.setAttribute('aria-label', title);
+  el.innerHTML = `<div class="edmenu-t">${title}</div>` + items.map((o) => `<button type="button" role="menuitemradio" aria-checked="${!!o.on}" data-pick="${esc(o.v)}" style="--depth:${o.depth || 0}">
+      ${o.ic ? `<span class="mi"${o.color ? ` style="color:${esc(o.color)}"` : ''}>${o.ic}</span>` : ''}<span class="ml">${esc(o.label)}</span>${o.on ? icon('check', 16) : ''}</button>`).join('')
+    + (at ? `<div class="edmenu-at"${at.cur === 'at' ? '' : ' hidden'}>${spec.kind === 'habit'
+      ? `<input type="time" data-remtime="${esc(spec.id)}" value="${esc(at.atVal)}" aria-label="Remind me at"><span class="muted small">unless already done</span>`
+      : `<input type="datetime-local" data-remat="${spec.kind}:${esc(spec.id)}" value="${esc(at.atVal)}" aria-label="Remind me on">`}</div>` : '');
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    e.stopPropagation(); // not a button of the editor itself
+    pick(b.dataset.pick);
+  });
+  el.addEventListener('change', (e) => { if (e.target.dataset.remtime && !e.target.value) setTimeout(() => closeMenu(true)); }); // time cleared = no reminder
+  sheet.append(el);
+  const s = sheet.getBoundingClientRect(), r = anchor.getBoundingClientRect();
+  const top = r.bottom - s.top + 6;
+  el.style.top = top + 'px';
+  el.style.maxHeight = Math.max(160, s.height - top - 16) + 'px';
+  if (name === 'folder') el.style.left = r.left - s.left + 'px'; else el.style.right = Math.max(12, Math.min(s.right - r.right, s.width - el.offsetWidth - 14)) + 'px'; // never past the left edge
+  anchor.setAttribute('aria-expanded', 'true');
+  menu = { name, anchor, el, spec };
+  (el.querySelector('[aria-checked="true"]') || el.querySelector('button')).focus({ preventScroll: false });
+}
+export function closeMenu(refocus) {
+  if (!menu) return;
+  const m = menu; menu = null;
+  m.el.remove();
+  m.anchor.setAttribute('aria-expanded', 'false');
+  if (refocus && m.anchor.isConnected) m.anchor.focus();
+}
+function pick(v) {
+  const { name, spec, el } = menu;
+  if (name === 'reminder' && v === 'at') { // stays open to set the moment
+    const box = el.querySelector('.edmenu-at'), inp = box.querySelector('input');
+    box.hidden = false;
+    el.querySelectorAll('[data-pick]').forEach((b) => { const on = b.dataset.pick === 'at'; b.setAttribute('aria-checked', String(on)); b.querySelector(':scope > svg')?.remove(); if (on) b.insertAdjacentHTML('beforeend', icon('check', 16)); });
+    chooseReminder(spec.kind, spec.id, 'at', inp.value);
+    inp.focus(); inp.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  closeMenu(true);
+  if (name === 'reminder') chooseReminder(spec.kind, spec.id, v);
+  else if (name === 'folder') { if (v !== spec.cat) spec.onFolder(v); }
+  else if (v !== spec.repeat) spec.onRepeat(parseSpec(v) ? v : '');
+}
+export function initEditorMenus() {
+  sheet.addEventListener('keydown', (e) => {
+    if (!menu) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step && e.target.dataset.pick !== undefined) {
+      e.preventDefault();
+      const all = [...menu.el.querySelectorAll('[data-pick]')];
+      all[(all.indexOf(e.target) + step + all.length) % all.length].focus();
+    }
+  }, true);
+  // A click anywhere else closes an open menu (after the time picker had its turn to save).
+  document.addEventListener('pointerdown', (e) => {
+    const m = menu;
+    if (m && !m.el.contains(e.target) && !m.anchor.contains(e.target)) setTimeout(() => { if (menu === m) closeMenu(); });
+  }, true);
+}
+
+/* ---------- typing ---------- */
+// Using another control ends typing in a text field; `flush` saves the text. Wait for the promise (if any),
+// or the next change would put the old text back.
+export function endTyping(target, flush) {
+  const a = document.activeElement;
+  if (!a || a === target || !sheet.contains(a) || !(a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type === 'text' && !a.dataset.tp))) return undefined;
+  const saved = flush();
+  a.blur();
+  return saved;
+}
+
+/* ---------- start and end time ---------- */
+const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
+const fromMin = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+const LAST = 23 * 60 + 59, SHORTEST = 15;
+// cur = { start, minutes } or null. 'start' keeps the length, 'end' changes it. → { start, minutes } | { error }
+export function clockChange(which, v, cur) {
+  if (which === 'start') {
+    const start = Math.min(toMin(v), LAST - SHORTEST);
+    return { start: fromMin(start), minutes: Math.min((cur && cur.minutes) || 60, LAST - start) };
+  }
+  const end = toMin(v), start = cur ? toMin(cur.start) : Math.max(0, end - 60);
+  if (end <= start) return { error: cur ? `The end must be after ${cur.start}` : 'The end must be after the start' };
+  return { start: fromMin(start), minutes: Math.max(SHORTEST, end - start) };
+}
+export const minutesBetween = (a, b) => toMin(b) - toMin(a);

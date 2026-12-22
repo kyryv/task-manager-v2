@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.71';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.71';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.71';
-import { showToast } from './toast.js?v=1.0.71';
-import { ask, isAsking } from './ui.js?v=1.0.71';
-import { normGoal, isQuest, isSubQuest, isTrophy, questGoal, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.71';
+import { state, savePrefs } from './state.js?v=1.0.72';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.72';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.72';
+import { showToast } from './toast.js?v=1.0.72';
+import { ask, isAsking } from './ui.js?v=1.0.72';
+import { normGoal, isQuest, isSubQuest, isTrophy, questGoal, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.72';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -189,8 +189,8 @@ export function addEvent(p, ctx = {}) {
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const minutesOf = (e) => { if (!e.start || !e.end) return 60; const [a, b] = [e.start, e.end].map((x) => x.split(':').map(Number)); return (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]); };
 export async function updateEvent(id, patch) {
+  if (!findEvent(id) || !(await beforeFirstChange())) return;
   const e = findEvent(id); if (!e) return;
-  if (!(await beforeFirstChange())) return;
   apply({ events: [{ ...e, ...patch, updated: Date.now() }] });
 }
 // Drag: move an event to another day and/or time. A repeating event moves its whole series.
@@ -291,8 +291,8 @@ export async function addQuest({ title, cat = '', due = '', measure = 'steps', g
 }
 // Quiet edits from the quest editor. taskPatch → the v1 task, goalPatch → the v2 goal document.
 export async function updateQuest(id, taskPatch = {}, goalPatch = {}) {
+  if (!find(id) || !(await beforeFirstChange())) return;
   const t = find(id); if (!t) return;
-  if (!(await beforeFirstChange())) return;
   const g = findGoal(id) || normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) });
   const tp = { ...taskPatch };
   if (goalPatch.measure) { tp.kind = goalPatch.measure === 'count' ? 'count' : ''; if (goalPatch.measure === 'count' && !t.goal && !tp.goal) tp.goal = 10; }
@@ -333,8 +333,8 @@ export function addHabit({ title, target = 1, unit = 'times', per = 'day', days,
   return g.id;
 }
 export async function updateHabit(id, patch) {
+  if (!findGoal(id) || !(await beforeFirstChange())) return;
   const g = findGoal(id); if (!g) return;
-  if (!(await beforeFirstChange())) return;
   apply({ goals: [{ ...g, ...patch, updated: Date.now() }] });
 }
 export function removeGoal(id) {
