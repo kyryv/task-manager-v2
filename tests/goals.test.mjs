@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { norm } from '../docs/js/model.js';
 import {
-  normGoal, weekday, weekStart, weekDays, isQuest, isSubQuest, isTrophy, TROPHY_ASK_SINCE, questProgress, questPace, nextStep,
+  normGoal, weekday, weekStart, weekDays, isQuest, isSubQuest, isTrophy, questProgress, questPace, nextStep,
   dayStatus, weekHit, streakWeeks, consistency, habitLabel, stepFor, logKey,
 } from '../docs/js/goals-model.js';
 
@@ -49,12 +49,12 @@ test('quest pace: progress against the time that has passed', () => {
 test('achieved quests: Done by default, the trophy shelf when chosen', () => {
   const t = (closedAt, more) => norm({ id: 'q', title: 'Q', kind: 'count', goal: 3, count: 3, status: 'done', closedAt, ...more });
   const gm = (trophy) => new Map([['q', normGoal({ id: 'q', type: 'quest', trophy })]]);
-  const now = TROPHY_ASK_SINCE + 1000, old = TROPHY_ASK_SINCE - 1000;
+  const now = 1797931607507, old = 1790000000000;
   assert.equal(isTrophy(t(now), new Map()), false);
   assert.equal(isTrophy(t(now), gm(undefined)), false);
   assert.equal(isTrophy(t(now), gm(true)), true);
-  assert.equal(isTrophy(t(old), gm(undefined)), true); // achieved before the app asked
-  assert.equal(isTrophy(t(old), gm(false)), false);
+  assert.equal(isTrophy(t(old), gm(undefined)), false); // achieved before the app asked: Done too
+  assert.equal(isTrophy(t(now), gm(false)), false);
   assert.equal(isTrophy(t(now, { status: 'active' }), gm(true)), false);
   assert.equal('trophy' in normGoal({ id: 'q', type: 'quest' }), false); // Firestore refuses undefined
 });

@@ -1,11 +1,11 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.72';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.72';
-import { parseQuick } from './parse.js?v=1.0.72';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.72';
-import { icon } from './icons.js?v=1.0.72';
-import { showToast } from './toast.js?v=1.0.72';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange } from './edmenu.js?v=1.0.72';
+import { state, set, subscribe } from './state.js?v=1.0.73';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.73';
+import { parseQuick } from './parse.js?v=1.0.73';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.73';
+import { icon } from './icons.js?v=1.0.73';
+import { showToast } from './toast.js?v=1.0.73';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange } from './edmenu.js?v=1.0.73';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

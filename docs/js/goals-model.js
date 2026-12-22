@@ -6,7 +6,7 @@
 //   Habit — keep doing: an amount (+ unit) per day or per week. v2 only: users/{uid}/goals/{id} { type: 'habit' }.
 // Daily amounts: users/{uid}/goallog/{goalId}_{YYYY-MM-DD} { goal, date, amount } (habits; for count quests the
 // net change of that day, as history — the total stays on the v1 task).
-import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.72';
+import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.73';
 
 const okDate = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
 const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
@@ -58,14 +58,11 @@ export function isQuest(t, goalsById) {
 export function isSubQuest(t, goalsById) {
   return !!t && !!t.parent && isQuest({ ...t, parent: '' }, goalsById);
 }
-// Where an achieved quest is kept: the trophy shelf if the user chose it (trophy: true), else Done.
-// Quests achieved before the app asked were all on the shelf, so without an answer those stay there.
-export const TROPHY_ASK_SINCE = 1797931606507;
+// Where an achieved quest is kept: Done, unless the user chose the Trophy shelf for it (trophy: true).
 export function isTrophy(t, goalsById) {
   if (!t || t.status !== 'done' || !isQuest(t, goalsById)) return false;
   const g = goalsById.get(t.id);
-  if (g && g.state !== 'deleted' && typeof g.trophy === 'boolean') return g.trophy;
-  return t.closedAt < TROPHY_ASK_SINCE;
+  return !!g && g.state !== 'deleted' && g.trophy === true;
 }
 // The quest's goal document, or the defaults for a v1 count goal that has none yet.
 export const questGoal = (t, goalsById) => goalsById.get(t.id) || normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps' });
