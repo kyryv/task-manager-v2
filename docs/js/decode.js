@@ -1,5 +1,5 @@
 // Text decode: when a folder opens its subfolder (or goes back up), the window's
-// texts scramble and then settle letter by letter, left to right (1.0.66).
+// texts scramble and then settle letter by letter, left to right (1.0.67).
 // Vanilla take on the "DecryptedText" idea: each letter keeps its own width
 // (a hidden copy of the real letter), so nothing in the layout moves.
 
@@ -75,7 +75,7 @@ function frame(now) {
 function restore(el) { el.textContent = el.dataset.dc; delete el.dataset.dc; }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Hover on a folder's name: the text decodes into another word (e.g. "Edit") and back (1.0.66).
+// Hover on a folder's name: the text decodes into another word (e.g. "Edit") and back (1.0.67).
 export const SWAP = { every: 30, steps: 5 };
 export function swapText(el, to, done) {
   if (!el || to == null) return;

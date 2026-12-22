@@ -4,9 +4,9 @@
 // Corner A: bottom left of Day. Corner B: bottom right of Folders (mirrored, so it always shoots toward the centre).
 // It comes up from behind the panel's bottom edge; the panel's edge and round corner cut it.
 // Never catches clicks, hidden from screen readers, nothing with "reduce motion", no sound.
-import { state } from './state.js?v=1.0.66';
-import { toggleDone } from './actions.js?v=1.0.66';
-import { isQuest } from './goals-model.js?v=1.0.66';
+import { state } from './state.js?v=1.0.67';
+import { toggleDone } from './actions.js?v=1.0.67';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.67';
 
 // All values are in one location. Times are in ms, distances are in px.
 export const HAMSTER = {
@@ -32,7 +32,7 @@ export const HAMSTER = {
     colors: ['#FFFFFF', '#FFD700', '#5C9CE6', '#F28FB8', '#86CF7A', '#B58CF0', '#22C3E6'],
   },
   // Things that count as a notification covering a corner (the other corner is used then).
-  covers: '#toast:not([hidden]), .remalerts > *, .bellpop:not([hidden]), .tour:not([hidden])',
+  covers: '#toast:not([hidden]), #editor:not([hidden]), .remalerts > *, .bellpop:not([hidden]), .tour:not([hidden])',
 };
 
 const SVG = `<svg class="hamster" viewBox="0 0 240 220" aria-hidden="true">
@@ -139,8 +139,8 @@ export const hamster = {
     if (left < 0 || left + HAMSTER.box[0] > innerWidth) return null;
     return { left, right: left + HAMSTER.box[0], top: r.bottom - HAMSTER.box[1], bottom: r.bottom };
   },
-  covered(rect) {
-    return [...document.querySelectorAll(HAMSTER.covers)].some((el) => {
+  covered(rect, by = HAMSTER.covers) {
+    return [...document.querySelectorAll(by)].some((el) => {
       const r = el.getBoundingClientRect();
       return r.width && r.height && overlaps(rect, r);
     });
@@ -148,7 +148,8 @@ export const hamster = {
   pickCorner() {
     const seen = Object.keys(HAMSTER.corners).map((name) => [name, this.cornerRect(name)]).filter(([, r]) => r);
     const clear = seen.filter(([, r]) => !this.covered(r)).map(([n]) => n);
-    const free = clear.length ? clear : [];
+    // Only one corner (phones) and a message over its lower part: still come, and peek out above the message.
+    const free = clear.length ? clear : seen.filter(([, r]) => !this.covered(r, '#editor:not([hidden])')).map(([n]) => n);
     if (!free.length) return null;
     let name = free[Math.floor(Math.random() * free.length)];
     if (name === this.lastCorner && this.sameCount >= HAMSTER.maxSameCorner && free.length > 1) name = free.find((n) => n !== name);
@@ -268,14 +269,27 @@ export const keepHamster = () => hamster.keep();
 const onTestPage = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const folderColor = (t) => (t.cat && (state.folders.find((f) => f.id === t.cat) || {}).color) || HAMSTER.inbox;
 
-// Complete or reopen a task from the Day or Folders view. Only open → done (not quests) plays the hamster,
+// Complete or reopen a task from the Day or Folders view. Only open → done plays the hamster,
 // after the task has changed (it never waits for the hamster). Undo and sync don't come through here.
+// Goals (quests, sub-goals, a number that reaches its target) send 'tm:goal-done' from wherever they are completed.
 export function toggleWithHamster(id) {
   const t = state.tasks.find((x) => x.id === id);
-  const cheer = t && t.status === 'active' && !isQuest(t, new Map(state.goals.map((g) => [g.id, g])));
+  const gm = new Map(state.goals.map((g) => [g.id, g]));
+  const cheer = t && t.status === 'active' && !isQuest(t, gm) && !isSubQuest(t, gm);
   const done = toggleDone(id);
   if (cheer) Promise.resolve(done).then((res) => { if (res) hamster.celebrate(folderColor(t), test.corner || undefined); });
   return done;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('tm:goal-done', (e) => {
+    const play = () => hamster.celebrate(folderColor(e.detail), test.corner || undefined);
+    const sheet = document.getElementById('editor');
+    if (innerWidth >= 900 || !sheet || sheet.hidden) { play(); return; }
+    // phones: the editor fills the screen, so the hamster waits until it is closed
+    const mo = new MutationObserver(() => { if (sheet.hidden) { mo.disconnect(); play(); } });
+    mo.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+  });
 }
 
 /* ---------- Test page only: corner buttons, speed, play (local server) ---------- */

@@ -1,11 +1,11 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.66';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.66';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.66';
-import { showToast } from './toast.js?v=1.0.66';
-import { celebrate } from './ui.js?v=1.0.66';
-import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.66';
+import { state, savePrefs } from './state.js?v=1.0.67';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.67';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.67';
+import { showToast } from './toast.js?v=1.0.67';
+import { celebrate } from './ui.js?v=1.0.67';
+import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.67';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -60,6 +60,9 @@ export function addTask(p, ctx = {}) {
   return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: p.time } : {} }), `Added “${short(t.title)}” · ${where}`);
 }
 
+// A goal was accomplished: hamster.js listens and sends the hamster (it imports this file, so no import back).
+const goalDone = (t) => document.dispatchEvent(new CustomEvent('tm:goal-done', { detail: t }));
+
 /* ---------- complete / reopen ---------- */
 export async function toggleDone(id, { withSteps } = {}) {
   const t = find(id); if (!t) return;
@@ -77,7 +80,7 @@ export async function toggleDone(id, { withSteps } = {}) {
   if (withSteps) open.forEach((s) => changes.push({ ...s, status: 'done', closedAt: now, updated: now }));
   let msg = `Completed “${short(t.title)}”`;
   if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)})`; }
-  else if (isQuest(t, goalMap())) { msg = `Quest achieved: “${short(t.title)}” · on the trophy shelf`; celebrate(); }
+  else if (isQuest(t, goalMap())) { msg = `Quest achieved: “${short(t.title)}” · on the trophy shelf`; }
   // Last open step of a main task: offer to complete the main task too.
   let extra = null;
   const parent = t.parent ? find(t.parent) : null;
@@ -85,7 +88,9 @@ export async function toggleDone(id, { withSteps } = {}) {
     const left = stepsOf(parent.id, state.tasks).filter((s) => s.status === 'active' && s.id !== id);
     if (!left.length) extra = { label: `Complete “${short(parent.title)}”`, fn: () => toggleDone(parent.id) };
   }
-  return change(() => ({ tasks: changes, added: t.repeat ? [changes[1].id] : [] }), msg, extra);
+  const res = await change(() => ({ tasks: changes, added: t.repeat ? [changes[1].id] : [] }), msg, extra);
+  if (res && (isQuest(t, goalMap()) || isSubQuest(t, goalMap()))) goalDone(t);
+  return res;
 }
 function askSteps(t, n) {
   const dlg = document.getElementById('stepsDlg');
@@ -289,16 +294,17 @@ export function pauseGoal(id, paused) {
     `${paused ? 'Paused' : 'Resumed'} “${short(name)}”`);
 }
 // +1 / −1 on a count quest (v1's count field). Reaching the target offers to complete it, like v1.
-export function bumpQuest(id, delta) {
+export async function bumpQuest(id, delta) {
   const t = find(id); if (!t || t.kind !== 'count') return;
   const count = Math.max(0, t.count + delta);
   if (count === t.count) return;
   const key = logKey(id, state.today);
   const reached = t.goal && t.count < t.goal && count >= t.goal;
   const extra = reached ? { label: 'Complete the quest', fn: () => toggleDone(id) } : null;
-  if (reached) celebrate();
-  return change(() => ({ tasks: [{ ...t, count, updated: Date.now() }], logs: { [key]: Math.max(0, (state.logs[key] || 0) + (count - t.count)) } }),
+  const res = await change(() => ({ tasks: [{ ...t, count, updated: Date.now() }], logs: { [key]: Math.max(0, (state.logs[key] || 0) + (count - t.count)) } }),
     reached ? `Target reached: ${count} / ${t.goal}! Complete “${short(t.title)}”?` : `${short(t.title)}: ${count} / ${t.goal}`, extra);
+  if (res && reached) goalDone(t);
+  return res;
 }
 export function addHabit({ title, target = 1, unit = 'times', per = 'day', days, cat = '', quest = '' } = {}) {
   if (!title || !title.trim()) return null;
