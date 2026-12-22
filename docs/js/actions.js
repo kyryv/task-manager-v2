@@ -1,11 +1,10 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.67';
-import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.67';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.67';
-import { showToast } from './toast.js?v=1.0.67';
-import { celebrate } from './ui.js?v=1.0.67';
-import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart } from './goals-model.js?v=1.0.67';
+import { state, savePrefs } from './state.js?v=1.0.68';
+import { apply, purge, purgeEvents, setFolders, beforeFirstChange } from './sync.js?v=1.0.68';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.68';
+import { showToast } from './toast.js?v=1.0.68';
+import { normGoal, isQuest, isSubQuest, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.68';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
@@ -60,7 +59,7 @@ export function addTask(p, ctx = {}) {
   return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: p.time } : {} }), `Added “${short(t.title)}” · ${where}`);
 }
 
-// A goal was accomplished: hamster.js listens and sends the hamster (it imports this file, so no import back).
+// A goal was accomplished (or a habit met): hamster.js listens and sends the hamster (it imports this file, so no import back).
 const goalDone = (t) => document.dispatchEvent(new CustomEvent('tm:goal-done', { detail: t }));
 
 /* ---------- complete / reopen ---------- */
@@ -322,16 +321,19 @@ export function removeGoal(id) {
   return change(() => ({ goals: [{ ...g, state: 'deleted', updated: Date.now() }] }), `Deleted habit “${short(g.title)}”`);
 }
 // Set the amount for a habit on a day (default: today). Message with Undo.
-export function logHabit(id, amount, date = state.today) {
+export async function logHabit(id, amount, date = state.today) {
   const g = findGoal(id); if (!g) return;
   const a = Math.max(0, Math.min(100000, Math.round(amount)));
   const key = logKey(id, date);
   if ((state.logs[key] || 0) === a) return;
   const was = state.logs[key] || 0;
   const met = g.per === 'day' && was < g.target && a >= g.target;
-  if (met) celebrate(0.6);
+  const week = g.per === 'week' ? weekTotal(g, state.logs, date) : 0;
+  const weekMet = g.per === 'week' && week < g.target && week - was + a >= g.target;
   const when = date === state.today ? 'today' : formatDay(date, state.today);
-  return change(() => ({ logs: { [key]: a } }), `${short(g.title)}: ${a}${g.per === 'day' ? ' / ' + g.target : ''} ${g.unit} ${when}${met ? ' · done' : ''}`);
+  const res = await change(() => ({ logs: { [key]: a } }), `${short(g.title)}: ${a}${g.per === 'day' ? ' / ' + g.target : ''} ${g.unit} ${when}${met ? ' · done' : ''}`);
+  if (res && (met || weekMet)) goalDone(g);
+  return res;
 }
 export const habitAmount = (id, date = state.today) => amountOn(state.logs, id, date);
 export const thisWeek = () => weekStart(state.today);

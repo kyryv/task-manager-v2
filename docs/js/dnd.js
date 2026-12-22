@@ -5,13 +5,13 @@
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.67';
-import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.67';
-import { toggleWithHamster } from './hamster.js?v=1.0.67';
-import { newHabit } from './goaleditor.js?v=1.0.67';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.67';
-import { formatHeading } from './model.js?v=1.0.67';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.67';
+import { state } from './state.js?v=1.0.68';
+import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.68';
+import { toggleWithHamster } from './hamster.js?v=1.0.68';
+import { newHabit } from './goaleditor.js?v=1.0.68';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.68';
+import { formatHeading } from './model.js?v=1.0.68';
+import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.68';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -259,7 +259,7 @@ function move(e) {
     } else {
       const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
       const tm = state.times[drag.t.id];
-      // 1.0.67: a timed task dropped on its own day's list loses its time (stays on that day)
+      // 1.0.68: a timed task dropped on its own day's list loses its time (stays on that day)
       if (drag.t[field] === tg.dataset.day && tm) { drag.target = { kind: 'untime' }; text = `Remove time (${tm.start})`; }
       else if (drag.t[field] === tg.dataset.day) text = `Already ${field === 'due' ? 'due' : 'planned for'} ${formatHeading(tg.dataset.day)}`;
       else {

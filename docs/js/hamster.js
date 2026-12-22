@@ -4,9 +4,9 @@
 // Corner A: bottom left of Day. Corner B: bottom right of Folders (mirrored, so it always shoots toward the centre).
 // It comes up from behind the panel's bottom edge; the panel's edge and round corner cut it.
 // Never catches clicks, hidden from screen readers, nothing with "reduce motion", no sound.
-import { state } from './state.js?v=1.0.67';
-import { toggleDone } from './actions.js?v=1.0.67';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.67';
+import { state } from './state.js?v=1.0.68';
+import { toggleDone } from './actions.js?v=1.0.68';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.68';
 
 // All values are in one location. Times are in ms, distances are in px.
 export const HAMSTER = {
@@ -271,7 +271,7 @@ const folderColor = (t) => (t.cat && (state.folders.find((f) => f.id === t.cat) 
 
 // Complete or reopen a task from the Day or Folders view. Only open → done plays the hamster,
 // after the task has changed (it never waits for the hamster). Undo and sync don't come through here.
-// Goals (quests, sub-goals, a number that reaches its target) send 'tm:goal-done' from wherever they are completed.
+// Goals (quests, sub-goals, a number that reaches its target) and met habits send 'tm:goal-done' from wherever they are completed.
 export function toggleWithHamster(id) {
   const t = state.tasks.find((x) => x.id === id);
   const gm = new Map(state.goals.map((g) => [g.id, g]));
