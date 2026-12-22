@@ -621,7 +621,7 @@ svg[data-i="birthday"] { color: var(--bday); }
 .blk .rz.bot::after { bottom: 2px; }
 body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none !important; }
 
-/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.74) ----------
+/* ---------- Folders on phones / narrow panels (Figma B2, 1.0.75) ----------
    One swipe row of places, the open folder at full width, rows with the title on up to 2 lines and WHEN · INFO under it. */
 .places { display: none; }
 .pill .sh { display: none; }
@@ -662,14 +662,14 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
   .trow .wc:empty + .wi:empty { display: none; }
 }
 
-/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.74) */
+/* short schedule blocks (30 min or less): one line — circle centred, title, then the time (1.0.75) */
 .blk.short { align-items: center; padding-top: 0; padding-bottom: 0; }
 .blk.short .bt { display: flex; align-items: baseline; gap: 6px; }
 .blk.short .title { flex: 0 1 auto; min-width: 0; }
 .blk.short .bm { flex: none; white-space: nowrap; }
 .blk.short.ev .eic { height: 100%; }
 
-/* ---------- moving between Calendar and Day (1.0.74) ---------- */
+/* ---------- moving between Calendar and Day (1.0.75) ---------- */
 /* PC: the tapped day presses in (60 ms), then the new selected day springs back */
 .day { transition: transform 60ms cubic-bezier(.2,.8,.2,1), background-color 60ms; }
 .day.tapped { transform: scale(.94); background: rgba(0,87,183,.35); box-shadow: inset 0 0 0 2px var(--accent-text); }
@@ -689,26 +689,26 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
 @keyframes txOutR { to { transform: translateX(calc(100% + 12px)); } }
 @keyframes txInL { from { transform: translateX(calc(-100% - 12px)); } }
 
-/* ---------- Czech public holidays (1.0.74) ---------- */
+/* ---------- Czech public holidays (1.0.75) ---------- */
 .day.holiday:not(.sel) { background: var(--weekend); }
 .day .evc.holiday { background: rgba(199,146,234,.18); color: #E3C6F5; }
 .evchip.holiday { cursor: default; background: rgba(199,146,234,.14); color: #E3C6F5; }
 .evchip.holiday .title { color: var(--text); }
 
-/* touch screens: no resize handles on schedule blocks (1.0.74) */
+/* touch screens: no resize handles on schedule blocks (1.0.75) */
 @media (pointer: coarse) { .blk .rz { display: none; } }
 
-/* ---------- time picker (timepick.js, 1.0.74) ---------- */
+/* ---------- time picker (timepick.js, 1.0.75) ---------- */
 input.tp { width: 88px; text-align: center; font-variant-numeric: tabular-nums; cursor: text; }
 input.tp:focus { touch-action: none; }
 input.tp:disabled { cursor: default; opacity: .5; }
 
-/* Reminder cards: a round, centred close button big enough to tap (1.0.74) */
+/* Reminder cards: a round, centred close button big enough to tap (1.0.75) */
 .ralert .racts .btn.icon { width: 32px; height: 32px; min-height: 0; padding: 0; justify-content: center; flex: none; }
 .ralert .racts { align-items: center; }
 @media (pointer: coarse) { .ralert .racts .btn.icon { width: 40px; height: 40px; } }
 
-/* Reminder cards (1.0.74): tap the card to open it, Read marks it read, × only hides it (it stays unread under the bell) */
+/* Reminder cards (1.0.75): tap the card to open it, Read marks it read, × only hides it (it stays unread under the bell) */
 .ralert.rcard { grid-template-columns: auto minmax(0, 1fr) auto; cursor: pointer; }
 .ralert.rcard:hover { background: var(--hover, rgba(255,255,255,.04)); }
 .ralert.rcard .racts { grid-column: auto; align-items: center; }
@@ -717,20 +717,20 @@ input.tp:disabled { cursor: default; opacity: .5; }
 @media (pointer: coarse) { .ralert .racts .btn.icon.rx { width: 40px; height: 40px; } }
 .btn.bell .badge, .bell .badge { background: var(--overdue-fill); color: #fff; }
 
-/* Reordering in a folder list (1.0.74): the dragged row lifts, the others slide aside */
+/* Reordering in a folder list (1.0.75): the dragged row lifts, the others slide aside */
 .sort-list > .sorting { transition: transform 170ms cubic-bezier(.2,.8,.2,1); }
 .sort-list > .lifted { position: relative; z-index: 5; background: var(--card); box-shadow: 0 10px 26px rgba(0,0,0,.5), 0 0 0 1px var(--accent-text); scale: 1.02; cursor: grabbing; }
 .sort-list > .lifted + .lifted { box-shadow: 0 10px 26px rgba(0,0,0,.5); }
 .sort-list.sort-away > .lifted { opacity: .4; box-shadow: none; scale: 1; background: none; }
 @media (prefers-reduced-motion: reduce) { .sort-list > .sorting { transition: none; } }
 
-/* 1.0.74: while reordering, the dragged task floats as a card; its row stays as a faded placeholder in the gap */
+/* 1.0.75: while reordering, the dragged task floats as a card; its row stays as a faded placeholder in the gap */
 .sort-list > .lifted, .sort-list > .lifted + .lifted { background: none; box-shadow: none; scale: 1; opacity: .35; transition: transform 170ms cubic-bezier(.2,.8,.2,1); }
 
-/* Editor opening (1.0.74): a box grows from the task row to the editor's place, then the editor fades in */
+/* Editor opening (1.0.75): a box grows from the task row to the editor's place, then the editor fades in */
 .sheet-ghost { position: fixed; left: 0; top: 0; z-index: 34; pointer-events: none; background: var(--panel); border: 1px solid var(--accent-text); box-shadow: 0 18px 50px rgba(0,0,0,.5); }
 
-/* ---------- Folder sidebar: default / hover / active (1.0.74) ----------
+/* ---------- Folder sidebar: default / hover / active (1.0.75) ----------
    One tile size and radius for every state. Layers, back to front: tile (::before), glow (::after), icon, label.
    Hover is always weaker than active. The shark is drawn on a layer of the panel (below), not in the tile. */
 .dcol .dicon { position: relative; isolation: isolate; }
@@ -752,7 +752,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
    or the tiles lose their left (and right) round corners. */
 @container panel (width > 560px) { #p-folders .pbody { overflow: visible; } }
 
-/* The shark (1.0.74): drawn on a layer of the Folders panel, so only the panel's own edge cuts it, never a tile or
+/* The shark (1.0.75): drawn on a layer of the Folders panel, so only the panel's own edge cuts it, never a tile or
    the scrolling list. Back to front: tile + glow (in the list), shark-back, a copy of the icon, shark-front, a copy
    of the label. The copies stand exactly over the real icon and label, which are hidden while the shark is on. */
 #p-folders:not(.tx-out) { position: relative; } /* the shark layer is placed against the panel (not during the phone slide) */
@@ -808,7 +808,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
 .hamster-confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25; }
 .ham-test { bottom: 60px; }
 
-/* ---------- 1.0.74: phone header = search icon + deadlines button ---------- */
+/* ---------- 1.0.75: phone header = search icon + deadlines button ---------- */
 .cmdopen, .dlbtn { display: none; }
 .dlbtn.none { color: var(--muted); }
 .dlbtn svg { color: var(--soon); flex: none; }
@@ -834,7 +834,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
   #p-day .phead .dl7 { display: none; }
 }
 
-/* ---------- 1.0.74: folder icon is the way back (no Up button) ---------- */
+/* ---------- 1.0.75: folder icon is the way back (no Up button) ---------- */
 .whead .hereup { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -5px 0 -5px -6px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; flex: none; }
 .whead .hereup > span { grid-area: 1 / 1; display: inline-flex; transition: opacity 120ms, transform 120ms; }
 .whead .hereup .hbk { opacity: 0; transform: translateX(4px); color: var(--text); }
@@ -846,16 +846,16 @@ input.tp:disabled { cursor: default; opacity: .5; }
   .whead .hereup .hbk { opacity: 1; transform: none; }
 }
 
-/* ---------- 1.0.74: text decode between a folder and its subfolder ---------- */
+/* ---------- 1.0.75: text decode between a folder and its subfolder ---------- */
 .dc { position: relative; display: inline-block; }
 .dc .dcg { visibility: hidden; }
 .dc .dcs { position: absolute; top: 0; left: 50%; transform: translateX(-50%); color: var(--muted); opacity: .55; }
 .dc.in .dcg { visibility: visible; }
 .dc.in .dcs { display: none; }
-/* 1.0.74: the folder icon keeps its folder colour inside the back button */
+/* 1.0.75: the folder icon keeps its folder colour inside the back button */
 .whead .hereup .hic, .whead .hereup .hic svg.ic { color: inherit; stroke: currentColor; }
 
-/* ---------- 1.0.74: phone header — centred deadlines, search extends from the icon ---------- */
+/* ---------- 1.0.75: phone header — centred deadlines, search extends from the icon ---------- */
 @media (max-width: 899px) {
   .cmdbar:not(.open) .dlbtn { margin-inline: auto; }
   .cmdbar:not(.open) #helpBtn { margin-left: 0; }
@@ -865,55 +865,55 @@ input.tp:disabled { cursor: default; opacity: .5; }
 @keyframes cmdExtend { from { clip-path: inset(0 calc(100% - 38px) 0 0 round 19px); } to { clip-path: inset(0 0 0 0 round 0); } }
 @keyframes cmdIconIn { from { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .cmdbar.open .cmdfield, .cmdbar.open .cmdfield .cmdicon { animation: none; } }
-/* 1.0.74: the Day header deadline count opens the list on PC too */
+/* 1.0.75: the Day header deadline count opens the list on PC too */
 button.chip.dl7 { cursor: pointer; color: inherit; }
 button.chip.dl7 svg { color: var(--soon); }
 button.chip.dl7:hover { border-color: var(--accent); }
-/* 1.0.74: the list itself scrolls after 4 deadlines */
+/* 1.0.75: the list itself scrolls after 4 deadlines */
 .dlpop { max-height: none; overflow: visible; }
 .dlpop ul { overflow-y: auto; overscroll-behavior: contain; }
 
-/* ---------- 1.0.74: back button — icon decodes on hover (JS), shakes when there is nowhere to go ---------- */
+/* ---------- 1.0.75: back button — icon decodes on hover (JS), shakes when there is nowhere to go ---------- */
 .whead .hereup > span { transition: none; transform: none !important; }
 .whead .hereup:hover .hic, .whead .hereup:focus-visible .hic { opacity: 1; }
 .whead .hereup:hover .hbk, .whead .hereup:focus-visible .hbk { opacity: 0; }
 .whead .hereup.nope { animation: backNope 400ms cubic-bezier(.36,.07,.19,.97) both; background: #000 !important; }
 @keyframes backNope { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(2px); } 30%, 50%, 70% { transform: translateX(-4px); } 40%, 60% { transform: translateX(4px); } }
 @media (hover: none) { .whead .hereup .hic { opacity: 0 !important; } .whead .hereup .hbk { opacity: 1 !important; } }
-/* 1.0.74: the arrow takes the colour of where back leads (red: nowhere) */
+/* 1.0.75: the arrow takes the colour of where back leads (red: nowhere) */
 .whead .hereup .hbk { color: var(--back, var(--text)); }
 .whead .hereup .hbk svg.ic { stroke: currentColor; }
-/* 1.0.74: the folder name is the Edit button (decodes into "Edit" on hover) */
+/* 1.0.75: the folder name is the Edit button (decodes into "Edit" on hover) */
 .whead .wname { background: none; border: 0; padding: 0 4px; margin: 0 -4px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .whead .wname:hover, .whead .wname:focus-visible { background: rgba(255,255,255,.08); color: var(--accent-text); }
 .whead h3:has(.wname) { min-width: 0; display: flex; }
-/* 1.0.74: no negative margins (they made the heading narrower than the name → "Pers…") */
+/* 1.0.75: no negative margins (they made the heading narrower than the name → "Pers…") */
 .whead .wname { padding: 0; margin: 0; }
 .whead .wname:hover, .whead .wname:focus-visible { box-shadow: 0 0 0 4px rgba(255,255,255,.08); }
-/* 1.0.74: roomier, rounder highlight on the folder name (the heading no longer clips it) */
+/* 1.0.75: roomier, rounder highlight on the folder name (the heading no longer clips it) */
 .whead h3:has(.wname) { overflow: visible; }
 .whead .wname { border-radius: 10px; }
 .whead .wname:hover, .whead .wname:focus-visible { box-shadow: 0 0 0 7px rgba(255,255,255,.08); background: rgba(255,255,255,.08); }
-/* 1.0.74: "Edit" sits centred in a highlight as wide as the folder's name (short names still grow) */
+/* 1.0.75: "Edit" sits centred in a highlight as wide as the folder's name (short names still grow) */
 .whead .wname { text-align: center; justify-content: center; }
-/* 1.0.74: no highlight box on the folder name — "Edit" gets a small glow in the folder's colour */
+/* 1.0.75: no highlight box on the folder name — "Edit" gets a small glow in the folder's colour */
 .whead .wname:hover, .whead .wname:focus-visible { background: none; box-shadow: none; color: var(--text);
   text-shadow: 0 0 6px color-mix(in srgb, var(--fc, var(--accent)) 85%, transparent), 0 0 12px color-mix(in srgb, var(--fc, var(--accent)) 45%, transparent); }
 .whead .wname:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-/* 1.0.74: the glow behind "Edit" is a soft oval (was cut square by the button's edges) */
+/* 1.0.75: the glow behind "Edit" is a soft oval (was cut square by the button's edges) */
 .whead .wname { position: relative; isolation: isolate; }
 .whead .wname:hover, .whead .wname:focus-visible { overflow: visible; text-shadow: none; }
 .whead .wname::before { content: ''; position: absolute; left: 50%; top: 50%; width: calc(100% + 28px); height: 200%; transform: translate(-50%, -50%) scale(.6);
   border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--fc, var(--accent)) 45%, transparent), transparent);
   opacity: 0; transition: opacity 160ms, transform 160ms; z-index: -1; pointer-events: none; }
 .whead .wname:hover::before, .whead .wname:focus-visible::before { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-/* 1.0.74: softer, tighter glow behind "Edit" */
+/* 1.0.75: softer, tighter glow behind "Edit" */
 .whead .wname::before { width: calc(100% + 16px); height: 160%; background: radial-gradient(closest-side, color-mix(in srgb, var(--fc, var(--accent)) 22%, transparent), transparent); }
-/* 1.0.74: square hit area for the folder name, so its corners count as "on the name" (rounded corners made name/Edit flip back and forth) */
+/* 1.0.75: square hit area for the folder name, so its corners count as "on the name" (rounded corners made name/Edit flip back and forth) */
 .whead .wname { border-radius: 0; }
 .whead .wname:focus-visible { border-radius: 6px; }
 
-/* ---------- 1.0.74: Quests window — room for "2000/6000 · On track" and its +1; the +1 is never cut off ---------- */
+/* ---------- 1.0.75: Quests window — room for "2000/6000 · On track" and its +1; the +1 is never cut off ---------- */
 .trow .wi .mini { flex: none; margin-left: auto; }
 @media (min-width: 900px) {
   @container panel (min-width: 521px) {
