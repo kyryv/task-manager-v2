@@ -1,4 +1,4 @@
-// Shared by the task, event, quest and habit editors and by "New event": the bell, repeat and folder menus, and the
+// Shared by the task, event, quest and habit editors and by the windows for a new event, quest or habit: the bell, repeat and folder menus, and the
 // start – end time rules.
 import { state } from './state.js?v=1.0.93';
 import { repeatLabel, parseSpec } from './model.js?v=1.0.93';
@@ -10,9 +10,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];
 
 /* ---------- the buttons ---------- */
-// `pre`: start of the ids, because an editor can be open behind the "New event" window.
+// `pre`: start of the ids, because an editor can be open behind the window of a new item.
 export const toolBtn = (name, pre = 'ed') => `<button type="button" class="btn icon tool" data-menu="${name}" id="${pre}Tool-${name}" aria-haspopup="menu" aria-expanded="false">${icon(name, 16)}</button>`;
-// The folder at the upper left. `fixed` = a plain label (steps and sub-goals live in their main item's folder).
+// The folder at the upper left. `fixed` = a plain label (steps and parts of a quest live in their main item's folder).
 export function folderChip(cat, { none = 'Inbox', noneIcon = 'inbox', fixed = '', pre = 'ed' } = {}) {
   const f = state.folders.find((x) => x.id === cat);
   const inner = f ? `<span style="color:${esc(f.color)}">${icon(f.icon || 'folder', 16)}</span>${esc(f.name)}` : `${icon(noneIcon, 16)}${esc(none)}`;
@@ -66,7 +66,7 @@ export function openMenu(name, anchor, spec) {
   el.innerHTML = `<div class="edmenu-t">${title}</div>` + items.map((o) => `<button type="button" role="menuitemradio" aria-checked="${!!o.on}" data-pick="${esc(o.v)}" style="--depth:${o.depth || 0}">
       ${o.ic ? `<span class="mi"${o.color ? ` style="color:${esc(o.color)}"` : ''}>${o.ic}</span>` : ''}<span class="ml">${esc(o.label)}</span>${o.on ? icon('check', 16) : ''}</button>`).join('')
     + (at ? `<div class="edmenu-at"${at.cur === 'at' ? '' : ' hidden'}>${spec.kind === 'habit'
-      ? `<input type="time" data-remtime="${esc(spec.id)}" value="${esc(at.atVal)}" aria-label="Remind me at"><span class="muted small">unless already done</span>`
+      ? `<input type="time"${spec.onReminder ? '' : ` data-remtime="${esc(spec.id)}"`} value="${esc(at.atVal)}" aria-label="Remind me at"><span class="muted small">unless already done</span>`
       : `<input type="datetime-local"${spec.onReminder ? '' : ` data-remat="${spec.kind}:${esc(spec.id)}"`} value="${esc(at.atVal)}" aria-label="Remind me on">`}</div><p class="edmenu-n">Reminders appear only while the app is open. If it is closed, you see them the next time.</p>` : '');
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pick]'); if (!b) return;
@@ -74,8 +74,8 @@ export function openMenu(name, anchor, spec) {
     pick(b.dataset.pick);
   });
   el.addEventListener('change', (e) => {
-    if (e.target.dataset.remtime && !e.target.value) setTimeout(() => closeMenu(true)); // time cleared = no reminder
-    if (spec.onReminder && e.target.value) spec.onReminder('at', e.target.value);
+    if (spec.kind === 'habit' && !e.target.value) setTimeout(() => closeMenu(true)); // time cleared = no reminder
+    if (spec.onReminder && (e.target.value || spec.kind === 'habit')) spec.onReminder(e.target.value ? 'at' : '', e.target.value);
   });
   host.append(el);
   host.addEventListener('keydown', menuKeys, true);

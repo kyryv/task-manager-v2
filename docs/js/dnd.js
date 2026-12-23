@@ -76,7 +76,7 @@ function moveFolder(tg) {
   return '';
 }
 
-const goalWord = (t) => { const m = new Map(state.goals.map((g) => [g.id, g])); return isQuest(t, m) || isSubQuest(t, m) ? 'sub-goal' : 'step'; };
+const goalWord = (t) => { const m = new Map(state.goals.map((g) => [g.id, g])); return isQuest(t, m) || isSubQuest(t, m) ? 'part' : 'step'; };
 // Is task `t` somewhere inside the task `id`? (Nothing can be dropped into itself.)
 const holds = (id, t) => { for (let p = t; p; p = p.parent ? state.tasks.find((x) => x.id === p.parent) : null) if (p.id === id) return true; return false; };
 
@@ -238,7 +238,7 @@ function move(e) {
     const below = e.clientY > rect.top + rect.height / 2;
     const mid = Math.abs(e.clientY - rect.top - rect.height / 2) < rect.height / 4;
     if (r && r.id !== drag.id && tg.dataset.questId && mid && drag.t.parent !== r.id && !holds(drag.id, r)) {
-      tg.classList.add('drop-on'); // the middle of a sub-goal: goes inside it
+      tg.classList.add('drop-on'); // the middle of a quest inside a quest: goes inside it
       drag.target = { kind: 'step', parent: r.id };
       text = `Add as a ${goalWord(drag.t)} of “${r.title}”`;
     } else if (r && r.id !== drag.id && !holds(drag.id, r)) {
@@ -252,6 +252,7 @@ function move(e) {
     tg.classList.add('drop-on');
     if (!q || q.id === drag.id || drag.t.parent === q.id) text = drag.t.parent === q?.id ? 'Already a step of this quest' : '';
     else if (holds(drag.id, q)) text = '';
+    else if (q.kind === 'count') text = 'This quest counts a number, so it has no steps';
     else { drag.target = { kind: 'step', parent: q.id }; text = `Add as a ${goalWord(drag.t)} of “${q.title}”`; }
   } else if (tg && tg.dataset.drop === 'goals' && !drag.isEvent) {
     tg.classList.add('drop-on');

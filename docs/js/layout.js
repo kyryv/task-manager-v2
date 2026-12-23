@@ -13,9 +13,15 @@ export const PANELS = [
   ['folders', 'Folders', 'folder'],
 ];
 
-let c = 0.5, r = 0.5;
+// Day and Calendar get 60% of the width, Folders 40%, but on a smaller screen enough for its folder icons (below
+// 602 px it has only chips, see app.css), up to half. People who already used the app on this device (they saw the
+// tour) and never moved a border keep the halves they know. The choice is saved as soon as the grid has a size, because
+// the tour ends later.
+const COL = 0.6, ROW = 0.5, OLD_COL = 0.5, ICONS_W = 604;
+const firstCol = () => { const w = grid.clientWidth - GAP; return w > 2 * MIN_W ? Math.max(OLD_COL, Math.min(COL, 1 - ICONS_W / w)) : COL; };
 const p = loadPrefs();
-if (p.split) { c = p.split.c ?? 0.5; r = p.split.r ?? 0.5; }
+let c = p.split?.c ?? (p.tourDone ? OLD_COL : COL), r = p.split?.r ?? ROW;
+let choose = !p.split && !p.tourDone;
 
 function clamp() {
   const w = grid.clientWidth - GAP, h = grid.clientHeight - GAP;
@@ -23,6 +29,7 @@ function clamp() {
   if (h > 2 * MIN_H) r = Math.min(1 - MIN_H / h, Math.max(MIN_H / h, r));
 }
 function apply() {
+  if (choose && grid.clientWidth) { choose = false; c = firstCol(); save(); }
   clamp();
   grid.style.setProperty('--c', c.toFixed(4));
   grid.style.setProperty('--r', r.toFixed(4));
@@ -51,8 +58,8 @@ function drag(el, axes) {
   });
   el.addEventListener('dblclick', () => {
     const before = { c, r };
-    if (axes.includes('x')) c = 0.5;
-    if (axes.includes('y')) r = 0.5;
+    if (axes.includes('x')) c = firstCol();
+    if (axes.includes('y')) r = ROW;
     apply(); save();
     const back = history.push({ label: 'Panel sizes reset', run: () => { c = before.c; r = before.r; apply(); save(); } });
     showToast('Panel sizes reset', () => { if (history.take(back)) back.run(); });
@@ -64,7 +71,7 @@ function drag(el, axes) {
     else if (axes.includes('x') && e.key === 'ArrowRight') c += step;
     else if (axes.includes('y') && e.key === 'ArrowUp') r -= step;
     else if (axes.includes('y') && e.key === 'ArrowDown') r += step;
-    else if (e.key === 'Home' || e.key === 'Enter') { c = axes.includes('x') ? 0.5 : c; r = axes.includes('y') ? 0.5 : r; }
+    else if (e.key === 'Home' || e.key === 'Enter') { c = axes.includes('x') ? firstCol() : c; r = axes.includes('y') ? ROW : r; }
     else used = false;
     if (used) { e.preventDefault(); apply(); save(); }
   });

@@ -114,9 +114,20 @@ test('reading a reminder does not block Undo', () => {
   assert.deepEqual([p.reminders[0].off, p.reminders[0].readUntil], [true, 99]);
 });
 test('the amount of a habit goes back, unless it was changed again', () => {
-  const step = { logs: { 'h_2026-12-14': [3, 4] } };
-  assert.deepEqual(planUndo(step, data({ logs: { 'h_2026-12-14': 4 } })).logs, { 'h_2026-12-14': 3 });
-  assert.equal(planUndo(step, data({ logs: { 'h_2026-12-14': 6 } })).did, false);
+  const step = { logs: { 'h_2026-12-14': [3, 4] } }, goals = [{ id: 'h', type: 'habit' }];
+  assert.deepEqual(planUndo(step, data({ goals, logs: { 'h_2026-12-14': 4 } })).logs, { 'h_2026-12-14': 3 });
+  assert.equal(planUndo(step, data({ goals, logs: { 'h_2026-12-14': 6 } })).did, false);
+});
+test('the time or amount of an item that was deleted forever does not come back alone', () => {
+  assert.equal(planUndo({ times: { a: [{ start: '10:00', minutes: 60 }, null] } }, data()).did, false);
+  assert.equal(planUndo({ logs: { 'h_2026-12-14': [3, 0] } }, data()).did, false);
+  assert.deepEqual(planUndo({ times: { a: [{ start: '10:00', minutes: 60 }, null] } }, data({ tasks: [task()] })).times, { a: { start: '10:00', minutes: 60 } });
+});
+test('Undo of a new item does not leave its reminder or its quest details', () => {
+  const t = task(), r = { id: 't_a', kind: 'task', target: 'a', before: 60, at: '', time: '', off: false };
+  const g = { id: 'a', type: 'quest', state: 'active' };
+  const p = planUndo({ added: { tasks: [t] }, reminders: [[{ ...r, off: true }, r]], goals: [[{ ...g, state: 'deleted' }, g]] }, data({ tasks: [t], reminders: [r], goals: [g] }));
+  assert.deepEqual([p.gone.tasks, p.reminders, p.goals], [['a'], [], []]);
 });
 
 /* ---------- folders ---------- */

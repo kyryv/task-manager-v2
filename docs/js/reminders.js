@@ -185,7 +185,7 @@ function check() {
 export function reminderChoices(kind, id, draft = null) {
   const byId = new Map(state.reminders.map((r) => [r.id, r]));
   if (kind === 'habit') {
-    const r = byId.get(remId('habit', id)), on = !!(r && !r.off && r.time);
+    const r = draft ? draft.r : byId.get(remId('habit', id)), on = !!(r && !r.off && r.time);
     return { opts: [['', 'None'], ['at', 'On planned days at…']], cur: on ? 'at' : '', atVal: on ? r.time : DAY_START, next: '', label: on ? `planned days at ${r.time}` : '' };
   }
   const item = draft ? draft.item : kind === 'task' ? state.tasks.find((t) => t.id === id) : state.events.find((e) => e.id === id);

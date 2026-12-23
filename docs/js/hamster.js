@@ -1,7 +1,8 @@
 // A hamster pops up in a corner and shoots confetti when you complete a task (from the "Hamster demo" brief).
 // The drawing is traced from the six-pose reference picture (its colours and proportions, measured from its pixels);
 // the poses (TRACKS) are the demo's "copy this" part, unchanged.
-// Corner A: bottom left of Day. Corner B: bottom right of Folders (mirrored, so it always shoots toward the centre).
+// Four corners: bottom left and right of Day, and of Folders (on the right it is mirrored, so it shoots inwards).
+// It takes the corner where it covers the least text, so names stay readable.
 // It comes up from behind the panel's bottom edge; the panel's edge and round corner cut it.
 // Never catches clicks, hidden from screen readers, nothing with "reduce motion", no sound.
 import { state } from './state.js?v=1.0.93';
@@ -11,8 +12,10 @@ import { isQuest, isSubQuest } from './goals-model.js?v=1.0.93';
 // All values are in one location. Times are in ms, distances are in px.
 export const HAMSTER = {
   corners: {
-    day:     { panel: '#p-day',     side: 'left',  offset: 12, label: 'A' },
-    folders: { panel: '#p-folders', side: 'right', offset: 12, label: 'B' },
+    day:          { panel: '#p-day',     side: 'left',  offset: 12 },
+    dayRight:     { panel: '#p-day',     side: 'right', offset: 12 },
+    folders:      { panel: '#p-folders', side: 'right', offset: 12 },
+    foldersLeft:  { panel: '#p-folders', side: 'left',  offset: 12 },
   },
   box: [120, 110],             // px: the hamster box
   maxSameCorner: 2,            // then use the other corner
@@ -145,12 +148,27 @@ export const hamster = {
       return r.width && r.height && overlaps(rect, r);
     });
   },
+  // How much text the hamster would cover there (px²).
+  textUnder(name, rect) {
+    const panel = document.querySelector(HAMSTER.corners[name].panel), range = document.createRange();
+    const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT, (n) => (n.data.trim() && !n.parentElement.closest('.hamster-stage') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT));
+    let sum = 0;
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const box = n.parentElement.getBoundingClientRect(); // a long name is cut off at its own box
+      if (!overlaps(rect, box)) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) sum += Math.max(0, Math.min(rect.right, r.right, box.right) - Math.max(rect.left, r.left, box.left)) * Math.max(0, Math.min(rect.bottom, r.bottom) - Math.max(rect.top, r.top));
+    }
+    return sum;
+  },
   pickCorner() {
     const seen = Object.keys(HAMSTER.corners).map((name) => [name, this.cornerRect(name)]).filter(([, r]) => r);
     const clear = seen.filter(([, r]) => !this.covered(r)).map(([n]) => n);
     // Only one corner (phones) and a message over its lower part: still come, and peek out above the message.
-    const free = clear.length ? clear : seen.filter(([, r]) => !this.covered(r, '#editor:not([hidden])')).map(([n]) => n);
+    let free = clear.length ? clear : seen.filter(([, r]) => !this.covered(r, '#editor:not([hidden])')).map(([n]) => n);
     if (!free.length) return null;
+    const text = new Map(seen.map(([n, r]) => [n, free.includes(n) ? this.textUnder(n, r) : 0])), least = Math.min(...free.map((n) => text.get(n)));
+    free = free.filter((n) => text.get(n) === least);
     let name = free[Math.floor(Math.random() * free.length)];
     if (name === this.lastCorner && this.sameCount >= HAMSTER.maxSameCorner && free.length > 1) name = free.find((n) => n !== name);
     this.sameCount = name === this.lastCorner ? this.sameCount + 1 : 1;
@@ -302,7 +320,7 @@ function initTest() {
   const bar = document.createElement('div');
   bar.id = 'hamTest'; bar.className = 'shk-test ham-test';
   const seg = (key, opts, cur) => `<span class="seg" data-ham="${key}">${opts.map(([v, l]) => `<button type="button" value="${v}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join('')}</span>`;
-  bar.innerHTML = `<b>Hamster</b>${seg('corner', [['', 'Random'], ['day', 'A · Day'], ['folders', 'B · Folders']], test.corner)}`
+  bar.innerHTML = `<b>Hamster</b>${seg('corner', [['', 'Random'], ['day', 'Day ←'], ['dayRight', 'Day →'], ['foldersLeft', 'Folders ←'], ['folders', 'Folders →']], test.corner)}`
     + `${seg('speed', [['1', '1×'], ['0.25', '0.25×']], hamster.speed)}<button type="button" class="btn" data-ham-play>Play</button>`;
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;

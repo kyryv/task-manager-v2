@@ -87,8 +87,10 @@ export function planUndo(step, st, now = Date.now()) {
   // One item can have a pair here, a time and an amount: they go back together or not at all.
   const owner = { tasks: (x) => x.id, events: (x) => x.id, goals: (x) => x.id, reminders: (x) => x.target || x.id, times: (k) => k, logs: (k) => k.slice(0, k.lastIndexOf('_')) };
   const stay = new Set();
+  // An item that was deleted forever meanwhile: its time, reminder and amounts are gone too and must not come back alone.
+  const exists = (id) => maps.tasks.has(id) || maps.events.has(id) || maps.goals.has(id);
   LISTS.forEach((k) => (step[k] || []).forEach(([b, a]) => { const n = maps[k].get(b.id); if (!n || changedSince(b, a, n)) stay.add(owner[k](b)); }));
-  MAPS.forEach((k) => Object.entries(step[k] || {}).forEach(([id, [, a]]) => { if (!sameValue[k]((st[k] || {})[id], a)) stay.add(owner[k](id)); }));
+  MAPS.forEach((k) => Object.entries(step[k] || {}).forEach(([id, [, a]]) => { if (!exists(owner[k](id)) || !sameValue[k]((st[k] || {})[id], a)) stay.add(owner[k](id)); }));
 
   // Items that the step added.
   const added = step.added || {}, trash = new Set();
@@ -109,9 +111,9 @@ export function planUndo(step, st, now = Date.now()) {
     out[k].push(k === 'goals' ? { ...n, state: 'deleted', updated: now } : { ...n, status: 'deleted', ...(k === 'tasks' ? { closedAt: now } : {}), updated: now });
   }));
 
-  const free = (id) => !stay.has(id) && !trash.has(id);
+  const free = (id) => !stay.has(id) && !trash.has(id), goneNow = new Set(Object.values(out.gone).flat());
   LISTS.forEach((k) => (step[k] || []).forEach(([b, a]) => {
-    if (!free(owner[k](b))) return;
+    if (!free(owner[k](b)) || (k !== 'tasks' && goneNow.has(owner[k](b)))) return; // the reminder and the quest details of a removed item go with it
     const n = maps[k].get(b.id), x = undoItem(b, a, n);
     SOFT.forEach((f) => { if (f in n && !same(n[f], a[f])) x[f] = n[f]; });
     out[k].push({ ...x, updated: now });

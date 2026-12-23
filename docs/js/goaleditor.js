@@ -10,7 +10,9 @@ import {
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.93';
 import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.93';
 import { icon } from './icons.js?v=1.0.93';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, typed } from './edmenu.js?v=1.0.93';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed } from './edmenu.js?v=1.0.93';
+import { defaultBefore } from './reminders.js?v=1.0.93';
+import { taskReminder } from './reminders-model.js?v=1.0.93';
 import { habitChart, habitStats } from './goals.js?v=1.0.93';
 import { openWindow, closeWindow } from './ui.js?v=1.0.93';
 import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.93';
@@ -25,15 +27,6 @@ let lastFocus = null, timer = 0, lastSig = '';
 const task = (id) => state.tasks.find((t) => t.id === id);
 const goal = (id) => state.goals.find((g) => g.id === id);
 const questGoalOf = (t) => goal(t.id) || normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps' });
-function folderOptions(sel) {
-  const out = [`<option value=""${!sel ? ' selected' : ''}>No folder</option>`];
-  const add = (parent, depth) => state.folders.filter((f) => (f.parent || '') === parent).forEach((f) => {
-    out.push(`<option value="${esc(f.id)}"${f.id === sel ? ' selected' : ''}>${'— '.repeat(depth)}${esc(f.name)}</option>`);
-    add(f.id, depth + 1);
-  });
-  add('', 0);
-  return out.join('');
-}
 // The message after a change in the sheet
 const cut = (s) => (s.length > 40 ? s.slice(0, 38) + '…' : s);
 const say = (what, x) => `${what} · “${cut(x.title)}”`;
@@ -93,10 +86,10 @@ function renderQuest() {
   const steps = stepsOf(t.id, state.tasks).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.order - b.order);
   const action = state.goals.find((h) => h.type === 'habit' && h.state !== 'deleted' && h.quest === t.id);
   const won = t.status === 'done';
-  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} ${t.parent && task(t.parent) ? `Sub-goal of “${esc(task(t.parent).title)}”` : 'Quest'}</span><span class="muted small">saves automatically</span><span class="grow"></span>
+  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} ${t.parent && task(t.parent) ? `Part of “${esc(task(t.parent).title)}”` : 'Quest'}</span><span class="muted small">saves automatically</span><span class="grow"></span>
       ${won ? '' : toolBtn('reminder')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
     <div class="sbody">
-      <div class="crumbs">${folderChip(t.cat, { ...NONE, fixed: t.parent && task(t.parent) ? 'Sub-goals live in their main goal’s folder' : '' })}</div>
+      <div class="crumbs">${folderChip(t.cat, { ...NONE, fixed: t.parent && task(t.parent) ? 'The parts of a quest are in the folder of the quest' : '' })}</div>
       <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" maxlength="300">${esc(t.title)}</textarea></label>
       <div class="fld"${!count && !won ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : ''}><span>2 · How will you know it is done?</span>
         <div class="seg" role="radiogroup" aria-label="Measure">
@@ -170,6 +163,7 @@ function flushText() {
 const STEPS_HINT = 'You add the steps next. Progress = steps done.', COUNT_HINT = 'Count up with +1 on the card. Version 1 shows it as a count goal.';
 // `text` finds the typed text that is not saved yet (see openWindow).
 function dialog(html, text) {
+  closeMenu();
   let d = document.getElementById('goalDlg');
   if (!d) {
     d = document.createElement('div');
@@ -180,34 +174,64 @@ function dialog(html, text) {
   openWindow(d, { typed: () => text(d) });
   return d;
 }
+// Folder and reminder of an item that is not saved yet: the same chip, icon and menus as in the editors and in "New event".
+// st = { cat, reminder }; pre = start of the ids; draft() → what the reminder menu needs (see reminderChoices).
+const dlgHead = (ic, title, pre) => `<div class="shead"><h2 id="gdTitle">${icon(ic, 20)} ${title}</h2><span class="grow"></span>${toolBtn('reminder', pre)}</div><div class="crumbs"></div>`;
+function options(d, kind, pre, st, draft) {
+  const show = () => {
+    const chip = d.querySelector('.crumbs'), had = chip.contains(document.activeElement);
+    chip.innerHTML = folderChip(st.cat, { ...NONE, pre });
+    if (had) chip.firstElementChild.focus();
+    const { reminder } = paintTools(kind, '', '', { host: d, draft: draft() });
+    d.querySelector('.optline').textContent = reminder ? 'Reminder: ' + reminder : ''; // a phone shows no tooltip
+  };
+  const open = (b) => openMenu(b.dataset.menu, b, { kind, id: '', cat: st.cat, repeat: '', ...NONE, host: d.querySelector('.modalcard'), draft: draft(),
+    onFolder: (v) => { st.cat = v; show(); },
+    onReminder: (v, at) => { st.reminder = v === '' ? null : kind === 'habit' ? { time: at } : v === 'at' ? { before: null, at: at.slice(0, 16) } : { before: +v, at: '' }; show(); } });
+  let hadMenu = false; // a click beside the card closes only the open menu
+  d.onpointerdown = () => { hadMenu = menuOpen(); };
+  show();
+  // → true: the click was for a menu
+  return { show, click(e) {
+    if (e.target === d && hadMenu) { e.stopPropagation(); return true; }
+    const b = e.target.closest('[data-menu]'); if (!b) return false;
+    open(b); return true;
+  } };
+}
 // The bar fills in what the typed line says: due, goal and unit (a number instead of steps), cat.
 export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = state.folderFilter } = {}) {
   const count = goal > 0;
-  const d = dialog(`<h2 id="gdTitle">${icon('quest', 20)} New quest</h2>
+  const d = dialog(`${dlgHead('quest', 'New quest', 'nq')}
     <label class="fld"><span>1 · What do you want to achieve?</span><input type="text" id="nqTitle" value="${esc(title)}" placeholder="e.g. Get 20 clients" maxlength="300" autocomplete="off"></label>
     <div class="fld"><span>2 · How will you know it is done?</span><div class="seg" role="radiogroup" aria-label="Measure">
       <button type="button" role="radio" data-m="steps" aria-checked="${!count}" aria-selected="${!count}">${icon('task', 16)}Steps</button>
       <button type="button" role="radio" data-m="count" aria-checked="${count}" aria-selected="${count}">${icon('plus', 16)}A number</button></div>
       <div class="frow" id="nqCount"${count ? '' : ' hidden'}><input type="number" id="nqGoal" min="1" value="${goal || 10}" aria-label="Target" class="num"><input type="text" id="nqUnit" value="${esc(unit)}" placeholder="unit, e.g. clients" maxlength="30" aria-label="Unit"></div>
       <p class="muted small" id="nqHint">${count ? COUNT_HINT : STEPS_HINT}</p></div>
-    <label class="fld"><span>3 · By when?</span><input type="date" id="nqDue" value="${due || addDays(state.today, 30)}"></label>
-    <label class="fld"><span>Folder</span><select id="nqFolder">${folderOptions(cat)}</select></label>
+    <label class="fld"><span>3 · By when?</span><input type="date" id="nqDue" value="${due || addDays(state.today, 30)}"><span class="muted small optline"></span></label>
     <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create quest</button></div>`, (el) => el.querySelector('#nqTitle').value.trim() || el.querySelector('#nqUnit').value);
   let measure = count ? 'count' : 'steps', saving = false;
+  // The default reminder of a deadline shows from the start. "1 day before" needs a deadline.
+  const st = { cat, reminder: undefined }, dueNow = () => d.querySelector('#nqDue').value;
+  const chosen = () => (st.reminder && st.reminder.at === '' && !dueNow() ? undefined : st.reminder);
+  const opt = options(d, 'task', 'nq', st, () => { const item = { id: '', due: dueNow(), date: '' }, r = chosen(); return { item, r: r === undefined ? taskReminder(item, new Map(), defaultBefore()) : r }; });
+  d.onchange = (e) => { if (e.target.id === 'nqDue') opt.show(); };
   d.querySelector('#nqTitle').focus();
   const go = async () => {
     if (saving) return;
     const t = d.querySelector('#nqTitle');
     if (!t.value.trim()) { t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
+    closeMenu();
     saving = true;
     const id = await addQuest({ title: t.value, measure, goal: +d.querySelector('#nqGoal').value || 10, unit: d.querySelector('#nqUnit').value.trim(),
-      due: d.querySelector('#nqDue').value, cat: d.querySelector('#nqFolder').value });
+      due: dueNow(), cat: st.cat, reminder: chosen() });
     saving = false;
     if (!id) return; // Cancel in the backup question: the text stays
     closeWindow(d);
     const { set } = await import('./state.js?v=1.0.93'); set({ openFolder: 'quests' }); openQuestEditor(id);
   };
   d.onclick = (e) => {
+    if (opt.click(e)) return;
     const b = e.target.closest('button');
     if (!b) return;
     if (b.hasAttribute('data-x')) { closeWindow(d); return; }
@@ -218,32 +242,36 @@ export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = stat
       d.querySelector('#nqHint').textContent = measure === 'count' ? COUNT_HINT : STEPS_HINT;
     } else if (b.hasAttribute('data-ok')) go();
   };
-  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.edmenu')) { e.preventDefault(); go(); } };
 }
 export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes', per = 'day', days = null, cat = state.folderFilter } = {}) {
-  const d = dialog(`<h2 id="gdTitle">${icon('habit', 20)} New habit</h2>
+  const d = dialog(`${dlgHead('habit', 'New habit', 'nh')}
     <label class="fld"><span>What will you keep doing?</span><input type="text" id="nhTitle" value="${esc(title)}" placeholder="e.g. Read" maxlength="300" autocomplete="off"></label>
     <div class="fld"><span>How much?</span><div class="frow"><input type="number" id="nhTarget" min="1" value="${target}" class="num" aria-label="Amount">
       <input type="text" id="nhUnit" list="unitList2" value="${esc(unit)}" maxlength="30" aria-label="Unit"><datalist id="unitList2">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
       <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${per === 'day'}" aria-selected="${per === 'day'}">a day</button><button type="button" role="radio" data-per="week" aria-checked="${per === 'week'}" aria-selected="${per === 'week'}">a week</button></div></div></div>
     <div class="fld" id="nhDaysF"${per === 'week' ? ' hidden' : ''}><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-d="${n}" aria-pressed="${!days || days.includes(n)}">${l}</button>`).join('')}</div></div>
-    <label class="fld"><span>Folder</span><select id="nhFolder">${folderOptions(cat)}</select></label>
+    <span class="muted small optline"></span>
     <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create habit</button></div>`, (el) => el.querySelector('#nhTitle').value);
   let saving = false;
+  const st = { cat, reminder: null }, opt = options(d, 'habit', 'nh', st, () => ({ r: st.reminder }));
+  d.onchange = null;
   d.querySelector('#nhTitle').focus();
   const go = async () => {
     if (saving) return;
     const t = d.querySelector('#nhTitle');
     if (!t.value.trim()) { t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
     const days = [...d.querySelectorAll('[data-d][aria-pressed="true"]')].map((b) => +b.dataset.d);
+    closeMenu();
     saving = true;
-    const id = await addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: d.querySelector('#nhFolder').value, quest });
+    const id = await addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: st.cat, quest, reminder: st.reminder });
     saving = false;
     if (!id) return;
     closeWindow(d);
     const { set } = await import('./state.js?v=1.0.93'); set({ openFolder: 'habits' });
   };
   d.onclick = (e) => {
+    if (opt.click(e)) return;
     const b = e.target.closest('button');
     if (!b) return;
     if (b.hasAttribute('data-x')) { closeWindow(d); return; }
@@ -258,7 +286,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
       b.setAttribute('aria-pressed', on);
     } else if (b.hasAttribute('data-ok')) go();
   };
-  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.edmenu')) { e.preventDefault(); go(); } };
 }
 
 export function initGoalEditor() {

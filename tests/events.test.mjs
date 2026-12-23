@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { norm, normEvent, occursOn, eventsOn, isSeries, seriesNote, laterRepeats, weekProgress, advance, addDays } from '../docs/js/model.js';
+import { norm, normEvent, occursOn, eventsOn, isSeries, seriesNote, laterRepeats, weekProgress, advance, addDays, nextDayOf, comingEvents, recordsOf } from '../docs/js/model.js';
 import { parseQuick } from '../docs/js/parse.js';
 
 const today = '2026-12-14';
@@ -112,4 +112,43 @@ test('the progress of the week: Monday to Sunday, late items count as left', () 
   assert.deepEqual(weekProgress(list, today), { done: 1, left: 3 });
   assert.deepEqual(weekProgress(list, '2026-12-20'), { done: 1, left: 3 }); // Sunday is still the same week
   assert.deepEqual(weekProgress([], today), { done: 0, left: 0 });
+});
+
+/* ---------- events in their folder ---------- */
+test('the next day of an event is the first day on or after today on which it happens', () => {
+  const next = (date, repeat, from) => nextDayOf(normEvent({ id: 'x', title: 'x', date, repeat }), from);
+  assert.equal(next('2026-12-20', '', today), '2026-12-20');
+  assert.equal(next(today, '', today), today);
+  assert.equal(next('2026-12-13', '', today), '');
+  assert.equal(next('2026-01-31', '1m', '2026-02-10'), '2026-02-28');
+  assert.equal(next('2026-01-31', '1m', '2026-03-01'), '2026-03-31');
+  assert.equal(next('2024-02-29', '1y', '2026-03-01'), '2027-02-28');
+  assert.equal(nextDayOf({ ...normEvent({ date: today }), status: 'deleted' }, today), '');
+  // the same answer as a look at each day
+  for (const repeat of ['1d', '3d', '1w', '2w', '1w:1,3,5', '3w:0,2', '1m', '5m', '1y', '2y']) for (const date of ['2025-10-31', '2024-02-29', '2026-12-09']) {
+    const e = normEvent({ date, repeat });
+    for (let i = 0; i < 40; i++) {
+      const from = addDays(date, i * 17); let d = from;
+      while (!occursOn(e, d)) d = addDays(d, 1);
+      assert.equal(nextDayOf(e, from), d, `${repeat} from ${date}, on ${from}`);
+    }
+  }
+});
+test('a folder shows its own coming events, earliest first', () => {
+  const ev = (id, date, o) => normEvent({ id, title: id, date, cat: 'work', ...o });
+  const list = [ev('late', '2026-12-20'), ev('past', '2026-12-01'), ev('evening', today, { start: '20:00' }), ev('morning', today, { start: '08:00' }), ev('weekly', '2026-12-01', { repeat: '1w' }), ev('other', today, { cat: 'uni' }), ev('trash', today, { status: 'deleted' })];
+  assert.deepEqual(comingEvents(list, 'work', today).map((x) => [x.e.id, x.day]), [['morning', today], ['evening', today], ['weekly', '2026-12-15'], ['late', '2026-12-20']]);
+});
+
+/* ---------- Delete forever ---------- */
+test('Delete forever takes the records of the item, and only these', () => {
+  const st = {
+    times: { a: { start: '10:00' }, ab: { start: '11:00' }, b: { start: '12:00' } },
+    logs: { 'a_2026-12-14': 2, 'ab_2026-12-14': 1, 'h_2026-12-14': 3 },
+    reminders: [{ id: 't_a', kind: 'task', target: 'a' }, { id: 't_b', kind: 'task', target: 'b' }, { id: 'e_a', kind: 'event', target: 'a' }, { id: 'h_h', kind: 'habit', target: 'h' }],
+    goals: [{ id: 'a', type: 'quest' }, { id: 'b', type: 'quest' }, { id: 'h', type: 'habit', quest: 'a' }],
+  };
+  assert.deepEqual(recordsOf('task', ['a'], st), { times: ['a'], logs: ['a_2026-12-14'], reminders: ['t_a'], goals: ['a'] });
+  assert.deepEqual(recordsOf('event', ['a'], st), { times: [], logs: [], reminders: ['e_a'], goals: [] });
+  assert.deepEqual(recordsOf('habit', ['h'], st), { times: [], logs: ['h_2026-12-14'], reminders: ['h_h'], goals: [] });
 });

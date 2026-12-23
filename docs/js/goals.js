@@ -79,7 +79,7 @@ function questRow({ t, g }, depth = 0) {
   const info = paused ? `${num} · paused` : `${num} · ${PACE_LABEL[pace.status].replace(/^./, (c) => c.toUpperCase())}`;
   const bump = !won && !paused && t.kind === 'count' ? `<button type="button" class="mini" data-bump="1" data-q="${esc(t.id)}" aria-label="One more: ${esc(t.title)}">${icon('plus', 12)}1</button>` : '';
   const drop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"${t.kind !== 'count' ? ` data-quest-id="${esc(t.id)}"` : ''}`
-    : !won && t.kind !== 'count' ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '';
+    : !won ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '';
   const rows = [`<li class="trow strong${depth ? ' step' : ''}${paused ? ' muted' : ''}${won ? ' won' : ''}" data-editquest="${esc(t.id)}" data-drag-id="${esc(t.id)}"${drop} style="--depth:${depth}" tabindex="0" data-kbclick>
     ${won ? `<span class="check ok" title="${PACE_LABEL[pace.status]}">${icon('trophy', 16)}</span>`
       : `<button type="button" class="check ${pcls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon('quest', 16)}</button>`}
@@ -197,15 +197,20 @@ function openCheckin() {
         <label class="ckopt"><input type="checkbox" data-ckpause="${esc(h.id)}"> Pause it for now</label></div>`).join('')}` : ''}`;
   openWindow(dlg, { typed: () => [...dlg.querySelectorAll('[data-ckstep]')].map((x) => x.value.trim()).filter(Boolean).join(' · ') });
   dlg.querySelector('[data-ckdone]').focus();
+  let saving = false; // a second click while the first one saves must not add the steps again
   dlg.onclick = async (e) => {
     if (e.target.closest('[data-ckcancel]')) { leaveWindow(); return; } // "Later" does not say that typed steps go, so it asks
-    if (!e.target.closest('[data-ckdone]')) return;
+    if (!e.target.closest('[data-ckdone]') || saving) return;
+    saving = true;
+    try { if (await finish()) closeWindow(dlg); } finally { saving = false; }
+  };
+  const finish = async () => {
     const { addTask } = await import('./actions.js?v=1.0.93');
-    for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim() && !(await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' }))) return; // Cancel in the backup question
+    for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim() && !(await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' }))) return false; // Cancel in the backup question
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);
     setSetting('checkin', wk);
-    closeWindow(dlg);
+    return true;
   };
 }
 

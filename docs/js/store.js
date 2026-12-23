@@ -131,7 +131,7 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
 
 // Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,
 // saves times of day and folders. Resolves when the server has the change (the local cache updates at once).
-export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], removedGoals = [], logs = [], reminders = [] }) {
+export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], removedGoals = [], logs = [], reminders = [], removedReminders = [] }) {
   const ops = [];
   tasks.forEach((t) => { const n = norm(t); ops.push((b) => b.set(doc(tasksCol(), n.id), n)); });
   removed.forEach((id) => ops.push((b) => b.delete(doc(tasksCol(), String(id)))));
@@ -140,6 +140,7 @@ export async function write({ tasks = [], removed = [], times = [], removedTimes
   events.forEach((e) => { const n = normEvent(e); ops.push((b) => b.set(doc(eventsCol(), n.id), n)); });
   removedEvents.forEach((id) => ops.push((b) => b.delete(doc(eventsCol(), String(id)))));
   reminders.forEach((r) => { const n = normReminder(r); ops.push((b) => b.set(doc(remsCol(), n.id), n)); });
+  removedReminders.forEach((id) => ops.push((b) => b.delete(doc(remsCol(), String(id)))));
   goals.forEach((g) => { const n = normGoal(g); ops.push((b) => b.set(doc(goalsCol(), n.id), n)); });
   removedGoals.forEach((id) => ops.push((b) => b.delete(doc(goalsCol(), String(id)))));
   logs.forEach(([key, amount]) => {

@@ -75,7 +75,7 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 
 /* grid + splitters */
 .grid {
-  --c: .5; --r: .5;
+  --c: .6; --r: .5;
   min-height: 0; display: grid;
   grid-template-columns: calc(var(--c) * (100% - 12px)) 12px 1fr;
   grid-template-rows: calc(var(--r) * (100% - 12px)) 12px 1fr;
@@ -902,10 +902,8 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .whead .hereup > span { transition: none; transform: none !important; }
 .whead .hereup:hover .hic, .whead .hereup:focus-visible .hic { opacity: 1; }
 .whead .hereup:hover .hbk, .whead .hereup:focus-visible .hbk { opacity: 0; }
-.whead .hereup.nope { animation: backNope 400ms cubic-bezier(.36,.07,.19,.97) both; background: #000 !important; }
-@keyframes backNope { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(2px); } 30%, 50%, 70% { transform: translateX(-4px); } 40%, 60% { transform: translateX(4px); } }
 @media (hover: none) { .whead .hereup .hic { opacity: 0 !important; } .whead .hereup .hbk { opacity: 1 !important; } }
-/* 1.0.76: the arrow takes the colour of where back leads (red: nowhere) */
+/* 1.0.76: the arrow takes the colour of where back leads */
 .whead .hereup .hbk { color: var(--back, var(--text)); }
 .whead .hereup .hbk svg.ic { stroke: currentColor; }
 /* 1.0.76: the folder name is the Edit button (decodes into "Edit" on hover) */
@@ -975,9 +973,9 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .fld .wfields input.tp { width: 68px; padding-left: 6px; padding-right: 6px; }
 .wfields .clr { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .whenmsg { color: var(--overdue); font-size: var(--fs-sm); }
-.whenmsg:empty, #neOptions:empty { display: none; }
-#eventDlg .modalcard { position: relative; } /* its menus are placed in the card */
-#eventDlg .shead { padding: 0; border: 0; }
+.whenmsg:empty, #neOptions:empty, .optline:empty { display: none; }
+:is(#eventDlg, #goalDlg) .modalcard { position: relative; } /* its menus are placed in the card */
+:is(#eventDlg, #goalDlg) .shead { padding: 0; border: 0; }
 .wfields .clr:hover { background: var(--card); color: var(--text); }
 @media (pointer: coarse) { .edmenu button { min-height: 42px; } .wfields .clr { width: 32px; height: 32px; } }
 @media (max-width: 420px) { .whenrow { gap: 8px; } .wfields { gap: 4px; } .fld .wfields input.tp { width: 60px; }
@@ -1068,3 +1066,23 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .row.later { cursor: default; background: none; box-shadow: inset 0 0 0 1px var(--line); }
 .row.later .title { font-weight: 400; }
 .row.later .lic { display: grid; place-items: center; width: 28px; flex: none; }
+
+/* ---------- Folders at its smallest width with folder icons (new users with a window up to about 1550 px, see layout.js) ----------
+   The list is only about 370 px wide: a row gets two lines, the name first, as on phones. */
+@container panel (min-width: 560.02px) and (max-width: 600px) {
+  .whead { flex-wrap: wrap; row-gap: 6px; }
+  .thead { display: none; }
+  .tbl .trow, .tbl .trow.step, .wrows .trow { grid-template-columns: 30px auto minmax(0, 1fr); grid-template-areas: "ic t t" "ic wc wi"; column-gap: 0; row-gap: 1px; min-height: 30px; padding: 5px 8px 5px 2px; }
+  .tbl .trow.step { grid-template-columns: calc(22px + var(--depth) * 18px) auto minmax(0, 1fr); }
+  .trow > :first-child { grid-area: ic; margin-right: 8px; }
+  .trow .title { grid-area: t; }
+  .trow .wc { grid-area: wc; }
+  .trow .wc:not(:empty) { margin-right: 8px; }
+  .trow .wi { grid-area: wi; }
+  .trow .wc:empty + .wi:empty { display: none; }
+  .hrow2 { grid-template-columns: 22px minmax(0, 1fr) auto auto; grid-template-areas: "ic t a x" "ic d a x"; row-gap: 2px; padding: 6px 2px; }
+  .hrow2 .check { grid-area: ic; } .hrow2 .title { grid-area: t; } .hrow2 .dots { grid-area: d; } .hrow2 .amt { grid-area: a; } .hrow2 .acts { grid-area: x; }
+  .wrow { flex-wrap: wrap; row-gap: 4px; }
+  .wrow .title { flex: 1 1 calc(100% - 40px); }
+  .wrow .wc { flex: 1; margin-left: 32px; }
+}

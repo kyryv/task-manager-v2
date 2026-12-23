@@ -394,6 +394,36 @@ export function occursOn(e, day) {
   const last = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
   return b.getDate() === Math.min(a.getDate(), last);
 }
+// The first day of an event on or after `from`. '' = it is over.
+export function nextDayOf(e, from) {
+  if (e.status === 'deleted') return '';
+  if (e.date >= from) return e.date;
+  const p = parseSpec(e.repeat); if (!p) return '';
+  if (p.u === 'd') return addDays(e.date, Math.ceil(daysBetween(e.date, from) / p.n) * p.n);
+  if (p.u === 'w') { for (let i = 0; i <= 7 * p.n + 7; i++) { const d = addDays(from, i); if (occursOn(e, d)) return d; } return ''; }
+  const step = p.n * (p.u === 'y' ? 12 : 1), a = parseD(e.date), b = parseD(from);
+  for (let k = Math.floor(((b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth()) / step); ; k++) {
+    const d = addMonths(e.date, k * step); // always from the first date: 31 Jan → 28 Feb → 31 Mar
+    if (d >= from) return d;
+  }
+}
+// The events of a folder that are still to come, earliest first: [{ e, day }]
+export const comingEvents = (events, cat, today = todayStr()) => events.filter((e) => e.cat === cat).map((e) => ({ e, day: nextDayOf(e, today) }))
+  .filter((x) => x.day).sort((x, y) => (x.day + x.e.start).localeCompare(y.day + y.e.start) || x.e.title.localeCompare(y.e.title));
+
+/* ---------- "Delete forever" ---------- */
+// What else is stored for these items and goes with them: ids of times, amounts, reminders and quest details.
+// kind: 'task' | 'event' | 'habit'. A quest is a task with a goal document of the same id; steps are items of their own.
+export function recordsOf(kind, ids, st) {
+  const own = new Set(ids);
+  return {
+    times: kind === 'task' ? Object.keys(st.times).filter((id) => own.has(id)) : [],
+    logs: kind === 'event' ? [] : Object.keys(st.logs).filter((k) => own.has(k.slice(0, k.lastIndexOf('_')))),
+    reminders: st.reminders.filter((r) => r.kind === kind && own.has(r.target)).map((r) => r.id),
+    goals: kind === 'task' ? st.goals.filter((g) => g.type === 'quest' && own.has(g.id)).map((g) => g.id) : [],
+  };
+}
+
 // Events on a day: all-day first, then by start time.
 export function eventsOn(events, day) {
   return events.filter((e) => occursOn(e, day))

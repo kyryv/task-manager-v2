@@ -2,7 +2,7 @@
 // (like v1). Incoming snapshots never overwrite a change that has not been saved yet ("your own edits win").
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.93';
-import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.93';
+import { norm, normEvent, normCats, recordsOf, ymd } from './model.js?v=1.0.93';
 import { normGoal } from './goals-model.js?v=1.0.93';
 import { normReminder } from './reminders-model.js?v=1.0.93';
 import { openWindow, closeWindow } from './ui.js?v=1.0.93';
@@ -19,6 +19,7 @@ const dirtyGoals = new Set();    // goal ids changed locally
 const removedGoals = new Set();  // habit ids to delete for good (Trash → Delete forever)
 const dirtyLogs = new Set();     // log keys changed locally
 const dirtyRems = new Set();     // reminder ids changed locally
+const removedRems = new Set();   // reminder ids to delete for good (with their item)
 let timer = 0, saving = false;
 
 export function useBackend(b) { backend = b; }
@@ -68,6 +69,7 @@ export function receiveGoals(list) {
   set({ goals: out });
 }
 export function receiveReminders(list) {
+  if (removedRems.size) list = list.filter((r) => !removedRems.has(r.id));
   if (!dirtyRems.size) { set({ reminders: list }); return; }
   const local = new Map(state.reminders.map((r) => [r.id, r]));
   const out = list.map((r) => (dirtyRems.has(r.id) && local.has(r.id) ? local.get(r.id) : r));
@@ -91,7 +93,7 @@ export function receiveTimes(map) {
 export function apply({ tasks = [], times = {}, events = [], goals = [], logs = {}, reminders = [] } = {}) {
   if (reminders.length) {
     const byId = new Map(state.reminders.map((r) => [r.id, r]));
-    reminders.forEach((r) => { const n = normReminder(r); byId.set(n.id, n); dirtyRems.add(n.id); });
+    reminders.forEach((r) => { const n = normReminder(r); byId.set(n.id, n); dirtyRems.add(n.id); removedRems.delete(n.id); });
     state.reminders = [...byId.values()];
   }
   if (goals.length) {
@@ -124,25 +126,32 @@ export function apply({ tasks = [], times = {}, events = [], goals = [], logs = 
   set({ tasks: state.tasks, times: state.times, events: state.events, goals: state.goals, logs: state.logs, reminders: state.reminders });
   queue();
 }
+// The records of items that are removed for good go too: time, amounts, reminder, quest details. → the new store lists
+function dropRecords(kind, ids) {
+  const r = recordsOf(kind, ids, state), times = { ...state.times }, logs = { ...state.logs };
+  r.times.forEach((id) => { delete times[id]; dirtyTimes.add(id); });
+  r.logs.forEach((k) => { delete logs[k]; dirtyLogs.add(k); });
+  r.reminders.forEach((id) => { dirtyRems.delete(id); removedRems.add(id); });
+  r.goals.forEach((id) => { dirtyGoals.delete(id); removedGoals.add(id); });
+  return { times, logs, reminders: state.reminders.filter((x) => !r.reminders.includes(x.id)), goals: state.goals.filter((g) => !r.goals.includes(g.id)) };
+}
 // Remove tasks completely (undo of adding, Trash → Delete forever).
 export function purge(ids) {
   ids.forEach((id) => { dirty.delete(id); removed.add(id); });
-  set({ tasks: state.tasks.filter((t) => !ids.includes(t.id)) });
+  set({ tasks: state.tasks.filter((t) => !ids.includes(t.id)), ...dropRecords('task', ids) });
   queue();
 }
 
 export function purgeEvents(ids) {
   ids.forEach((id) => { dirtyEvents.delete(id); removedEvents.add(id); });
-  set({ events: state.events.filter((e) => !ids.includes(e.id)) });
+  set({ events: state.events.filter((e) => !ids.includes(e.id)), ...dropRecords('event', ids) });
   queue();
 }
 
-// Habits, with their daily amounts.
+// Habits, with their daily amounts and reminder.
 export function purgeGoals(ids) {
   ids.forEach((id) => { dirtyGoals.delete(id); removedGoals.add(id); });
-  const logs = { ...state.logs };
-  Object.keys(logs).forEach((k) => { if (ids.includes(k.slice(0, k.lastIndexOf('_')))) { delete logs[k]; dirtyLogs.add(k); } });
-  set({ goals: state.goals.filter((g) => !ids.includes(g.id)), logs });
+  set({ ...dropRecords('habit', ids), goals: state.goals.filter((g) => !ids.includes(g.id)) });
   queue();
 }
 
@@ -154,12 +163,12 @@ function queue() {
 }
 async function flush() {
   if (saving) { queue(); return; }
-  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents], erem = [...removedEvents], gids = [...dirtyGoals], lks = [...dirtyLogs], rids = [...dirtyRems], grem = [...removedGoals];
+  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents], erem = [...removedEvents], gids = [...dirtyGoals], lks = [...dirtyLogs], rids = [...dirtyRems], grem = [...removedGoals], rrem = [...removedRems];
   const cats = dirtyCats ? state.folders.map((f) => ({ ...f })) : null;
   const prefs = loadPrefs();
   const settings = dirtySettings ? Object.fromEntries(SYNCED.filter((k) => prefs[k]).map((k) => [k, prefs[k]])) : null;
-  if (!ids.length && !rem.length && !tids.length && !eids.length && !erem.length && !gids.length && !grem.length && !lks.length && !rids.length && !cats && !settings) return;
-  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); removedEvents.clear(); dirtyGoals.clear(); removedGoals.clear(); dirtyLogs.clear(); dirtyRems.clear(); dirtyCats = false; dirtySettings = false;
+  if (!ids.length && !rem.length && !tids.length && !eids.length && !erem.length && !gids.length && !grem.length && !lks.length && !rids.length && !rrem.length && !cats && !settings) return;
+  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); removedEvents.clear(); dirtyGoals.clear(); removedGoals.clear(); dirtyLogs.clear(); dirtyRems.clear(); removedRems.clear(); dirtyCats = false; dirtySettings = false;
   const events = eids.map((id) => state.events.find((e) => e.id === id)).filter(Boolean);
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const tasks = ids.map((id) => byId.get(id)).filter(Boolean);
@@ -167,20 +176,20 @@ async function flush() {
   const removedTimes = tids.filter((id) => !state.times[id]);
   saving = true;
   // Firestore applies the write to the offline cache at once; the promise waits for the server.
-  const done = backend.write({ tasks, removed: rem, times, removedTimes, events, removedEvents: erem, removedGoals: grem, categories: cats, settings,
+  const done = backend.write({ tasks, removed: rem, times, removedTimes, events, removedEvents: erem, removedGoals: grem, removedReminders: rrem, categories: cats, settings,
     goals: gids.map((id) => state.goals.find((g) => g.id === id)).filter(Boolean), logs: lks.map((k) => [k, state.logs[k] || 0]),
     reminders: rids.map((id) => state.reminders.find((r) => r.id === id)).filter(Boolean) });
   saving = false;
   setSync(navigator.onLine ? 'Saving…' : 'Offline · saved here');
   try { await done; setSync('All saved'); }
   catch (e) {
-    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); gids.forEach((id) => dirtyGoals.add(id)); grem.forEach((id) => removedGoals.add(id)); lks.forEach((k) => dirtyLogs.add(k)); rids.forEach((id) => dirtyRems.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
+    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); rrem.forEach((id) => removedRems.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); gids.forEach((id) => dirtyGoals.add(id)); grem.forEach((id) => removedGoals.add(id)); lks.forEach((k) => dirtyLogs.add(k)); rids.forEach((id) => dirtyRems.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
     setSync('Not saved yet — retrying');
     setTimeout(queue, 5000);
   }
 }
 const setSync = (s) => set({ sync: s });
-export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size + removedEvents.size + dirtyGoals.size + removedGoals.size + dirtyLogs.size + dirtyRems.size > 0 || dirtyCats || dirtySettings || saving;
+export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size + removedEvents.size + dirtyGoals.size + removedGoals.size + dirtyLogs.size + dirtyRems.size + removedRems.size > 0 || dirtyCats || dirtySettings || saving;
 addEventListener('beforeunload', (e) => { if (backend && pendingSave()) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- backups (v1's export format, which v1 can import) ---------- */

@@ -4,7 +4,7 @@
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.93';
 import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.93';
 import { changeFolders, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.93';
-import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd } from './model.js?v=1.0.93';
+import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents } from './model.js?v=1.0.93';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.93';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.93';
 import { hasReminder } from './reminders.js?v=1.0.93';
@@ -142,6 +142,14 @@ function habitRow(h) {
   return `<li class="trow strong" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick><span class="check muted">${icon('habit', 16)}</span>
     <span class="title">${esc(h.title)}</span><span class="wc">${r && r.time ? r.time : ''}</span><span class="wi ${have >= h.target ? 'ok' : ''}">${info}</span></li>`;
 }
+// An event in its folder: the next day it happens. Events that are over are in the Calendar only.
+function eventRow({ e, day }) {
+  const now = day === state.today && e.start;
+  const info = [!now && e.start && `<span class="wt">${e.start}</span>`, e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
+    hasReminder('event', e) && `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`].filter(Boolean).join('');
+  return `<li class="trow" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
+    <span class="title">${esc(e.title)}</span><span class="wc">${now || formatDay(day, state.today)}</span><span class="wi">${info}</span></li>`;
+}
 const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Name</span><span>When</span><span>Info</span></div>';
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
@@ -160,17 +168,18 @@ function folderWindow(id) {
   const done = all.filter((t) => t.status === 'done').length;
   const subs = f ? childrenOf(f.id) : [];
   const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && questOpen(g.quest));
+  const events = f ? comingEvents(state.events, f.id, state.today) : []; // like birthdays, an event without a folder has nothing to sort: it is not in Inbox
   const groups = main.map((t) => { const g = []; withSteps(t, 0, showDone, g); return { quest: isQuest(t, gm()), html: g.join('') }; });
   const rows = groups.map((g) => g.html);
   const open = all.filter((t) => t.status === 'active' && !isQuest(t, gm())).length;
   const subRows = subs.map((s) => `<li class="trow strong" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
       <span class="check" style="color:${esc(s.color)}">${icon(s.icon || 'folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
-  const sum = [plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit')].filter(Boolean).join(' · ');
+  const sum = [plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit'), events.length && plural(events.length, 'coming event')].filter(Boolean).join(' · ');
   const actions = `${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="pill" data-newfolder="${esc(f.id)}" aria-label="New folder inside">${icon('plus', 16)}<span class="lbl">Folder</span></button>` : ''}
       ${manual && main.some((t) => t.status === 'active' && when(t)) ? `<button type="button" class="pill quiet" data-sortdate="${f ? esc(f.id) : 'inbox'}" title="Back to: quests, then by date, then the rest"><span class="lbl">Sort by date</span><span class="sh">Sort</span></button>` : ''}
 `;
-  // each task stays together with its own steps (quests first, then habits, then tasks)
-  const body = subRows + groups.filter((g) => g.quest).map((g) => g.html).join('') + habits.map(habitRow).join('') + groups.filter((g) => !g.quest).map((g) => g.html).join('');
+  // each task stays together with its own steps (quests first, then habits, then events, then tasks)
+  const body = subRows + groups.filter((g) => g.quest).map((g) => g.html).join('') + habits.map(habitRow).join('') + events.map(eventRow).join('') + groups.filter((g) => !g.quest).map((g) => g.html).join('');
   return `<div class="win" data-drop="folder" data-folder-id="${f ? esc(f.id) : ''}">${head(f ? f.name : 'Inbox', f ? f.icon : 'inbox', f && f.color, { up: true, back: !f || !f.parent, edit: f ? f.id : '', actions })}
     <p class="wsum">${sum}</p>
     ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${f ? 'This folder is empty.' : 'Nothing without a folder.'}</p>`}</div>`;
@@ -276,7 +285,11 @@ export function renderFolders(s) {
       dest = left.length ? left[left.length - 1] : null;
     }
     const df = dest && dest !== 'inbox' ? folderById(dest) : null;
-    hb.style.setProperty('--back', dest == null ? 'var(--overdue)' : dest === 'inbox' ? 'var(--accent-text)' : (df && df.color) || 'var(--text)');
+    if (dest == null) { // nowhere to go back to: the icon is only a sign
+      const sign = Object.assign(document.createElement('span'), { className: 'here', innerHTML: hb.querySelector('.hic').innerHTML });
+      sign.style.color = hb.style.color;
+      hb.replaceWith(sign);
+    } else hb.style.setProperty('--back', dest === 'inbox' ? 'var(--accent-text)' : (df && df.color) || 'var(--text)');
   }
   if (was !== undefined && (was || 'inbox') !== (o || 'inbox')) {
     if (!goingBack && topOf(was) !== topOf(o)) { history.push(topOf(was)); if (history.length > HISTORY_MAX) history.shift(); }
@@ -316,11 +329,6 @@ function topOf(id) {
   return f ? f.id : id;
 }
 let goingBack = false;
-function nope(btn) {
-  btn.classList.remove('nope'); void btn.offsetWidth; btn.classList.add('nope');
-  setTimeout(() => btn.classList.remove('nope'), 420);
-  if (navigator.vibrate) navigator.vibrate(60);
-}
 // Hover on the window's folder icon: it decodes into the back arrow (and back again) in a few quick frames.
 // Where the pointer really is (1.0.76): ':hover' can lag behind a fast pass, so ask the page what is under the last pointer position.
 let lastPt = null;
@@ -490,7 +498,7 @@ async function importFile(file) {
   const lines = [`${plural(rep.inFile, 'task')} in the file: ${rep.added} added, ${rep.skipped} already in your list, ${rep.rejected.length} rejected.`];
   if (rep.events) lines.push(`${plural(rep.events, 'event')} added.`);
   if (rep.folders) lines.push(`${plural(rep.folders, 'new folder')} created.`);
-  if (rep.goals) lines.push(`${plural(rep.goals, 'goal')} added (quests' details and habits).`);
+  if (rep.goals) lines.push(`${plural(rep.goals, 'habit or quest detail', 'habits and quest details')} added.`);
   if (rep.rejected.length) lines.push('Rejected: ' + rep.rejected.slice(0, 6).join('; ') + (rep.rejected.length > 6 ? ` …and ${rep.rejected.length - 6} more` : ''));
   await ask({ title: `Import report · ${file.name}`, text: lines.join('\n'), buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null });
 }
@@ -522,9 +530,7 @@ export function initFolders() {
     else if (b.dataset.newfolder != null) openFolderDialog({ parent: b.dataset.newfolder });
     else if (b.dataset.editfolder) openFolderDialog({ id: b.dataset.editfolder });
     else if (b.hasAttribute('data-closefolder')) set({ openFolder: '' });
-    else if (b.hasAttribute('data-up')) {
-      if (!goUp()) nope(b);
-    }
+    else if (b.hasAttribute('data-up')) goUp();
     else if (b.dataset.editquest) openQuestEditor(b.dataset.editquest);
     else if (b.dataset.edithabit) openHabitEditor(b.dataset.edithabit);
     else if (b.hasAttribute('data-folderdone')) set({ showFolderDone: !state.showFolderDone });
