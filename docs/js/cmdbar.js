@@ -1,15 +1,15 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.88';
-import { formatHeading, formatDay, isOverdue, isDueSoon, newItemDay, typedDay } from './model.js?v=1.0.88';
-import { icon } from './icons.js?v=1.0.88';
-import { showToast } from './toast.js?v=1.0.88';
-import { parseQuick } from './parse.js?v=1.0.88';
-import { addTask, addEvent } from './actions.js?v=1.0.88';
-import { presetFolder } from './folders.js?v=1.0.88';
-import { showTab } from './layout.js?v=1.0.88';
-import { windowOpen } from './ui.js?v=1.0.88';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.88';
-import { occursOn, addDays } from './model.js?v=1.0.88';
+import { state, set } from './state.js?v=1.0.89';
+import { formatHeading, formatDay, isOverdue, isDueSoon, newItemDay, typedDay } from './model.js?v=1.0.89';
+import { icon } from './icons.js?v=1.0.89';
+import { showToast } from './toast.js?v=1.0.89';
+import { parseQuick } from './parse.js?v=1.0.89';
+import { addTask, addEvent } from './actions.js?v=1.0.89';
+import { presetFolder } from './folders.js?v=1.0.89';
+import { showTab } from './layout.js?v=1.0.89';
+import { windowOpen } from './ui.js?v=1.0.89';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.89';
+import { occursOn, addDays } from './model.js?v=1.0.89';
 const newDay = () => newItemDay(state.selected, state.today); // the day of an item typed without one
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
@@ -29,9 +29,9 @@ const badEndHtml = (p) => (p.badEnd && p.event?.type !== 'birthday' ? `<span cla
 const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice(0, 2).map((u) => `“${esc(u.text)}” is not ${u.wrong ? '' : 'used as '}a ${u.kind}`).join(' · ')}</span>` : '');
 const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`;
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.88';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.88';
-import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.88';
+import { openEditor } from './editor.js?v=1.0.89';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.89';
+import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.89';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
