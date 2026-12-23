@@ -3,18 +3,18 @@
 //   then the side sheet for the rest (steps, done-when, deadline, folder, Focus, reminder).
 //   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
 // Both save as you go, like the task and event editors.
-import { state, subscribe } from './state.js?v=1.0.90';
+import { state, subscribe } from './state.js?v=1.0.91';
 import {
   addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX,
-} from './actions.js?v=1.0.90';
-import { formatDay, addDays, stepsOf } from './model.js?v=1.0.90';
-import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.90';
-import { icon } from './icons.js?v=1.0.90';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, typed } from './edmenu.js?v=1.0.90';
-import { habitChart, habitStats } from './goals.js?v=1.0.90';
-import { openWindow, closeWindow } from './ui.js?v=1.0.90';
-import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.90';
-import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.90';
+} from './actions.js?v=1.0.91';
+import { formatDay, addDays, stepsOf } from './model.js?v=1.0.91';
+import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.91';
+import { icon } from './icons.js?v=1.0.91';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, typed } from './edmenu.js?v=1.0.91';
+import { habitChart, habitStats } from './goals.js?v=1.0.91';
+import { openWindow, closeWindow } from './ui.js?v=1.0.91';
+import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.91';
+import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.91';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -202,7 +202,7 @@ export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = stat
     saving = false;
     if (!id) return; // Cancel in the backup question: the text stays
     closeWindow(d);
-    const { set } = await import('./state.js?v=1.0.90'); set({ openFolder: 'quests' }); openQuestEditor(id);
+    const { set } = await import('./state.js?v=1.0.91'); set({ openFolder: 'quests' }); openQuestEditor(id);
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
@@ -238,7 +238,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
     saving = false;
     if (!id) return;
     closeWindow(d);
-    const { set } = await import('./state.js?v=1.0.90'); set({ openFolder: 'habits' });
+    const { set } = await import('./state.js?v=1.0.91'); set({ openFolder: 'habits' });
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
@@ -309,7 +309,7 @@ export function initGoalEditor() {
       else if (b.hasAttribute('data-addstep')) {
         const inp = sheet.querySelector('#qNewStep');
         if (!inp.value.trim()) { inp.focus(); return; }
-        const { parseQuick } = await import('./parse.js?v=1.0.90');
+        const { parseQuick } = await import('./parse.js?v=1.0.91');
         const p = parseQuick(inp.value, { today: state.today, folders: state.folders });
         inp.value = '';
         await addTask(p.asTask || p, { parent: id, date: '' });

@@ -4,9 +4,9 @@
 // Corner A: bottom left of Day. Corner B: bottom right of Folders (mirrored, so it always shoots toward the centre).
 // It comes up from behind the panel's bottom edge; the panel's edge and round corner cut it.
 // Never catches clicks, hidden from screen readers, nothing with "reduce motion", no sound.
-import { state } from './state.js?v=1.0.90';
-import { toggleDone } from './actions.js?v=1.0.90';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.90';
+import { state } from './state.js?v=1.0.91';
+import { toggleDone } from './actions.js?v=1.0.91';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.91';
 
 // All values are in one location. Times are in ms, distances are in px.
 export const HAMSTER = {
