@@ -1,16 +1,16 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state, loadPrefs } from './state.js?v=1.0.86';
+import { state, loadPrefs } from './state.js?v=1.0.87';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
   progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed,
-} from './model.js?v=1.0.86';
-import { icon } from './icons.js?v=1.0.86';
-import { folderDisplay } from './folders.js?v=1.0.86';
-import { habitsForDay } from './goals.js?v=1.0.86';
-import { isQuest } from './goals-model.js?v=1.0.86';
-import { hasReminder } from './reminders.js?v=1.0.86';
-import { openEditor } from './editor.js?v=1.0.86';
+} from './model.js?v=1.0.87';
+import { icon } from './icons.js?v=1.0.87';
+import { folderDisplay } from './folders.js?v=1.0.87';
+import { habitsForDay } from './goals.js?v=1.0.87';
+import { isQuest } from './goals-model.js?v=1.0.87';
+import { hasReminder } from './reminders.js?v=1.0.87';
+import { openEditor } from './editor.js?v=1.0.87';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
