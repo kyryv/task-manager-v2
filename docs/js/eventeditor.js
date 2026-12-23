@@ -1,14 +1,14 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.92';
-import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.92';
-import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.92';
-import { putTime, notATime } from './timepick.js?v=1.0.92';
-import { icon } from './icons.js?v=1.0.92';
-import { showToast } from './toast.js?v=1.0.92';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.92';
-import { openWindow, closeWindow } from './ui.js?v=1.0.92';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.92';
+import { state, subscribe } from './state.js?v=1.0.93';
+import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.93';
+import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.93';
+import { putTime, notATime } from './timepick.js?v=1.0.93';
+import { icon } from './icons.js?v=1.0.93';
+import { showToast } from './toast.js?v=1.0.93';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.93';
+import { openWindow, closeWindow } from './ui.js?v=1.0.93';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.93';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
