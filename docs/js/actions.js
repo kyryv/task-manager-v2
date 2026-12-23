@@ -1,12 +1,12 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which keeps the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z). Undo keeps later edits (undoItem in model.js).
-import { state, savePrefs } from './state.js?v=1.0.85';
-import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.85';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote, typedDay, movableToToday, skipChanges } from './model.js?v=1.0.85';
-import { showToast } from './toast.js?v=1.0.85';
-import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.85';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.85';
-import { normReminder } from './reminders-model.js?v=1.0.85';
+import { state, savePrefs } from './state.js?v=1.0.86';
+import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.86';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote, typedDay, movableToToday, skipChanges } from './model.js?v=1.0.86';
+import { showToast } from './toast.js?v=1.0.86';
+import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.86';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.86';
+import { normReminder } from './reminders-model.js?v=1.0.86';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
