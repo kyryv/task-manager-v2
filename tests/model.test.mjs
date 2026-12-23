@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7, monthGrid, dayMarkers,
+  addDays, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay,
   undoItem, newItemDay, dayChange, normEvent, completeChanges,
 } from '../docs/js/model.js';
 
@@ -71,6 +72,42 @@ test('day counts on the mockup dataset (board 10)', () => {
   // deadlines7 = after today up to today + 7 (v1's rule): only "Draft slides" on Thu 17 Dec.
   assert.deepEqual(dayCounts(tasks, TODAY), { overdue: 2, dueToday: 2, toDo: 3, doneToday: 1, deadlines7: 1 });
   assert.deepEqual(progressOf(tasks[8], tasks), { done: 1, all: 3 });
+});
+
+test('the counter shows late, today and the next 7 days apart', () => {
+  const t = (id, due, more = {}) => norm({ id, title: id, due, ...more });
+  const n = deadlinesNear([t('late', addDays(TODAY, -3)), t('now', TODAY), t('soon', addDays(TODAY, 7)), t('far', addDays(TODAY, 8)),
+    t('done', TODAY, { status: 'done' }), norm({ id: 'plan', title: 'plan', date: addDays(TODAY, -1) })], TODAY);
+  assert.deepEqual([n.late, n.today, n.next].map((l) => l.map((x) => x.id)), [['late'], ['now'], ['soon']]);
+});
+
+test('Day: tasks with a time first, in time order; the others keep their own order', () => {
+  const t = (id, order) => norm({ id, title: id, order });
+  const list = [t('b', 2), t('late', 1), t('a', 1), t('early', 9)];
+  assert.deepEqual(list.sort(byTime({ late: { start: '21:00' }, early: { start: '08:30' } })).map((x) => x.id), ['early', 'late', 'a', 'b']);
+});
+
+test('schedule: only items that overlap share the width', () => {
+  const at = (id, s, e) => ({ id, s, e });
+  const show = (l) => Object.fromEntries(shareWidth(l).map((x) => [x.id, x.lane + '/' + x.lanes]));
+  assert.deepEqual(show([at('x', 540, 630), at('y', 600, 660), at('alone', 900, 990)]), { x: '0/2', y: '1/2', alone: '0/1' });
+  assert.deepEqual(show([at('p', 600, 660), at('q', 660, 720)]), { p: '0/1', q: '0/1' }); // one ends when the next starts
+  // three at the same time, and a fourth that overlaps only one of them: one group of three
+  assert.deepEqual(show([at('A', 720, 840), at('B', 750, 780), at('C', 765, 810), at('D', 810, 870)]), { A: '0/3', B: '1/3', C: '2/3', D: '1/3' });
+  assert.deepEqual(show([]), {});
+});
+
+test('schedule: it starts earlier only on a day with an early item', () => {
+  assert.equal(firstHourOf([], 6), 6);
+  assert.equal(firstHourOf([{ s: 1200, e: 1260 }], 6), 6);
+  assert.equal(firstHourOf([{ s: 1200, e: 1260 }, { s: 270, e: 390 }], 6), 4);
+  assert.equal(firstHourOf([{ s: 5, e: 60 }], 6), 0);
+});
+
+test('tasks without a day: open main tasks only', () => {
+  const list = [norm({ id: 'free', title: 'x' }), norm({ id: 'step', title: 'x', parent: 'free' }), norm({ id: 'day', title: 'x', date: TODAY }),
+    norm({ id: 'due', title: 'x', due: TODAY }), norm({ id: 'done', title: 'x', status: 'done' })];
+  assert.deepEqual(withoutDay(list).map((x) => x.id), ['free']);
 });
 
 test('deadlines in the next 7 days: skip today, include next Monday (same as v1)', () => {

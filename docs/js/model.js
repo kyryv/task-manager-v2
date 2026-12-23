@@ -207,6 +207,39 @@ export function deadlinesNext7(tasks, today = todayStr()) {
   return tasks.filter((t) => isActive(t) && t.due && t.due > today && t.due <= end);
 }
 
+// The counter in Day also says what is late and what is due today, because that is more urgent.
+export function deadlinesNear(tasks, today = todayStr()) {
+  const open = tasks.filter((t) => isActive(t) && t.due);
+  return { late: open.filter((t) => t.due < today), today: open.filter((t) => t.due === today), next: deadlinesNext7(tasks, today) };
+}
+
+/* ---------- the Day panel ---------- */
+// Tasks with a time come first, earliest first. The others follow in the user's own order.
+export const byTime = (times) => (a, b) => {
+  const s = times[a.id]?.start || '', x = times[b.id]?.start || '';
+  return (s ? 0 : 1) - (x ? 0 : 1) || s.localeCompare(x) || a.order - b.order || a.created - b.created;
+};
+// Schedule items { s, e } in minutes: items that overlap (also through a third one) share the width, all others keep
+// the full width. → the same items, earliest first, with `lane` (0, 1 …) and `lanes` (how many share the width)
+export function shareWidth(items) {
+  const list = items.slice().sort((a, b) => a.s - b.s || b.e - a.e);
+  let group = [], ends = [], last = -1;
+  const close = () => { group.forEach((it) => { it.lanes = ends.length; }); group = []; ends = []; };
+  for (const it of list) {
+    if (it.s >= last) { close(); last = -1; }
+    let l = ends.findIndex((end) => end <= it.s);
+    if (l < 0) l = ends.length;
+    ends[l] = it.e; it.lane = l; last = Math.max(last, it.e);
+    group.push(it);
+  }
+  close();
+  return list;
+}
+// The schedule starts at `usual` o'clock, or earlier on a day with an earlier item.
+export const firstHourOf = (items, usual) => items.reduce((h, it) => Math.min(h, Math.floor(it.s / 60)), usual);
+// Open tasks without a day, for the first step on an empty day. Steps show with their main task.
+export const withoutDay = (tasks, all = tasks) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all));
+
 export function dayCounts(tasks, today = todayStr()) {
   return {
     overdue: tasks.filter((t) => isOverdue(t, today)).length,

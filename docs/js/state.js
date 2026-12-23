@@ -19,6 +19,7 @@ export const state = {
   events: [],            // v2 events (online, offline, birthday)
   times: {},             // time of day per task id { start: 'HH:MM', minutes } (v2 only)
   showDone: false,       // Day: done items collapsed behind "+N done"
+  showUndated: false,    // Day, on a day without tasks: the tasks without a day
   editing: '',           // task id open in the editor
   goals: [],             // v2 quests' details and habits (users/{uid}/goals)
   logs: {},              // daily amounts { 'goalId_YYYY-MM-DD': amount } (users/{uid}/goallog)

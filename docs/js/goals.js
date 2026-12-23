@@ -221,8 +221,10 @@ export function habitsForDay(s) {
     const have = h.per === 'day' ? a : weekTotal(h, s.logs, day);
     const ok = have >= goal;
     const step = stepFor(h);
+    // one tap = one step, like "+"; on a finished habit it takes one step back
+    const one = `${ok ? 'Take back' : 'Add'} ${step} ${esc(unitFor(step, h.unit))} ${ok ? 'from' : 'to'} “${esc(h.title)}”`;
     return `<li class="row hrowday${ok ? ' done' : ''}" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick>
-      <button type="button" class="check ${ok ? 'ok' : 'muted'}" data-log="${esc(h.id)}" data-logday="${day}" ${ok ? `data-set="${h.per === 'day' ? 0 : a}"` : `data-set="${h.per === 'day' ? h.target : a + step}"`} aria-label="${ok ? 'Undo' : 'Log'} “${esc(h.title)}”">${icon(ok ? 'done' : 'habit', 16)}</button>
+      <button type="button" class="check ${ok ? 'ok' : 'muted'}" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${ok ? -step : step}" aria-label="${one}" title="${one}">${icon(ok ? 'done' : 'habit', 16)}</button>
       <span class="title">${esc(h.title)}</span>
       <span class="meta"><span class="hbar"><i style="width:${Math.min(100, (have / goal) * 100).toFixed(0)}%"></i></span><span class="m">${have}/${goal} ${esc(unitFor(goal, h.unit))}${h.per === 'week' ? ' this week' : ''}</span>
       <button type="button" class="btn icon sm" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${step}" aria-label="Add ${step} ${esc(unitFor(step, h.unit))} to “${esc(h.title)}”">${icon('plus', 16)}</button>${fmark(h.cat)}</span></li>`;

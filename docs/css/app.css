@@ -110,6 +110,9 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .pbody { flex: 1; min-height: 0; overflow: auto; }
 .empty { color: var(--muted); font-size: var(--fs-md); line-height: 1.5; padding: 4px 2px; }
 .empty b { color: var(--text); }
+.dayfree { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dayfree p { flex: 0 0 100%; margin: 0; }
+.dayfree .btn { color: var(--text); }
 .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .counts .chip { font-size: var(--fs-sm); padding: 5px 10px; }
 
@@ -827,6 +830,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
 .dlrow .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlrow .d { flex: none; color: var(--muted); font-size: var(--fs-sm); }
 .dlrow .d.soon { color: var(--soon); }
+.dlrow .d.overdue { color: var(--overdue); }
 .dlpop .empty { color: var(--muted); margin: 4px; }
 @media (max-width: 899px) {
   .cmdbar { gap: 8px; padding: 6px 8px; }

@@ -2,22 +2,24 @@
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
 import { state, loadPrefs } from './state.js?v=1.0.84';
 import {
-  formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon, deadlinesNext7,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn,
+  formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon,
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay,
 } from './model.js?v=1.0.84';
 import { icon } from './icons.js?v=1.0.84';
 import { folderDisplay } from './folders.js?v=1.0.84';
 import { habitsForDay } from './goals.js?v=1.0.84';
+import { isQuest } from './goals-model.js?v=1.0.84';
 import { hasReminder } from './reminders.js?v=1.0.84';
 import { openEditor } from './editor.js?v=1.0.84';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-export const HOUR_PX = 40, FIRST_HOUR = 6, LAST_HOUR = 23;
+export const HOUR_PX = 40, LAST_HOUR = 23;
+const FIRST_HOUR = 6; // the usual start; a day with an earlier item starts earlier
+export const firstHour = (grid) => +grid.dataset.first; // the hour at the top of the schedule that is shown
 
 const folderOf = (id) => state.folders.find((f) => f.id === id);
 const taskById = (id) => state.tasks.find((t) => t.id === id);
-const byOrder = (a, b) => a.order - b.order || a.created - b.created;
 
 function statusIcon(t) {
   if (t.status === 'done') return ['done', 'ok', 'Reopen'];
@@ -55,33 +57,47 @@ function section(key, ic, cls, label, items, rowOpts, extra = '') {
     <ul class="rows">${items.map((t) => row(t, typeof rowOpts === 'function' ? rowOpts(t) : rowOpts)).join('')}</ul></section>`;
 }
 
-function lists(tasks) {
-  const sel = state.selected, today = state.today;
+// A day without tasks: say what else is planned, and offer a first step.
+function noTasks(tasks, events, done = 0) {
+  const sel = state.selected, today = state.today, evs = eventsOn(events, sel);
+  const now = new Date(), hm = fromMin(now.getHours() * 60 + now.getMinutes());
+  const left = sel === today ? evs.filter((e) => e.start && (e.end || e.start) > hm) : evs.filter((e) => e.start); // today: what is still to come
+  const name = left[0] || (evs.length === 1 && !evs[0].start ? evs[0] : null);
+  const text = !evs.length ? (done ? 'Everything for today is done.' : sel === today ? 'Nothing for today.' : `Nothing planned for ${formatHeading(sel)}.`)
+    : `No tasks${done ? ' left' : ''}. ${plural(evs.length, 'event', 'events')}${name ? `${evs.length > 1 ? (sel === today ? ', next' : ', first') : ''}: <b>${esc(name.title)}</b>${name.start ? ' at ' + name.start : ''}` : ''}.`;
+  const goals = new Map(state.goals.map((g) => [g.id, g]));
+  const free = withoutDay(tasks, state.tasks).filter((t) => !isQuest(t, goals)).sort(byTime({}));
+  return `<div class="empty dayfree"><p>${text}</p><button type="button" class="btn" data-act="add-task">${icon('plus', 16)}Add a task</button>${free.length
+    ? `<button type="button" class="btn" data-undated aria-expanded="${state.showUndated}">${state.showUndated ? 'Hide tasks without a day' : plural(free.length, 'task', 'tasks') + ' without a day'}</button>` : ''}</div>${
+    free.length && state.showUndated ? `<ul class="rows">${free.map((t) => row(t)).join('')}</ul>` : ''}`;
+}
+function lists(tasks, events) {
+  const sel = state.selected, today = state.today, order = byTime(state.times);
   const doneBtn = (n) => n ? `<button type="button" class="chip" data-showdone aria-expanded="${state.showDone}">${state.showDone ? 'Hide done' : '+' + n + ' done'}</button>` : '';
   if (sel === today) {
-    const overdue = tasks.filter((t) => isOverdue(t, today)).sort((a, b) => (a.date || a.due).localeCompare(b.date || b.due) || byOrder(a, b));
-    const due = tasks.filter((t) => isDueToday(t, today)).sort(byOrder);
-    const todo = tasks.filter((t) => isToDoToday(t, today)).sort(byOrder);
+    const overdue = tasks.filter((t) => isOverdue(t, today)).sort((a, b) => (a.date || a.due).localeCompare(b.date || b.due) || order(a, b));
+    const due = tasks.filter((t) => isDueToday(t, today)).sort(order);
+    const todo = tasks.filter((t) => isToDoToday(t, today)).sort(order);
     const done = tasks.filter((t) => isDoneToday(t, today)).sort((a, b) => b.closedAt - a.closedAt);
     const html = section('overdue', 'overdue', 'overdue', `OVERDUE · ${overdue.length}`, overdue, (t) => ({ dateLabel: formatDay(t.date && t.date < today ? t.date : t.due, today), dateCls: 'overdue' }))
       + section('due', 'deadline', 'soon', `DUE TODAY · ${due.length}`, due, { dateLabel: 'today', dateCls: 'soon' })
       + section('todo', 'task', '', `TO DO TODAY · ${todo.length}`, todo, {}, doneBtn(done.length))
       + (state.showDone && done.length ? `<ul class="rows">${done.map((t) => row(t)).join('')}</ul>` : '');
-    return html || `<p class="empty">Nothing for today.</p>`;
+    return overdue.length || due.length || todo.length ? html : html + noTasks(tasks, events, done.length);
   }
   const done = tasks.filter((t) => t.status === 'done' && t.closedAt && ymd(new Date(t.closedAt)) === sel);
   if (sel < today) {
-    const open = tasks.filter((t) => isActive(t) && (t.date === sel || t.due === sel)).sort(byOrder);
+    const open = tasks.filter((t) => isActive(t) && (t.date === sel || t.due === sel)).sort(order);
     const html = section('open', 'overdue', 'overdue', `STILL OPEN · ${open.length}`, open, { dateLabel: formatDay(sel, today), dateCls: 'overdue' }, doneBtn(done.length))
       + (state.showDone && done.length ? `<ul class="rows">${done.map((t) => row(t)).join('')}</ul>` : '');
     return html || `<p class="empty">Nothing was left open on ${formatHeading(sel)}.${done.length ? ' ' + doneBtn(done.length) : ''}</p>`;
   }
-  const due = tasks.filter((t) => isActive(t) && t.due === sel).sort(byOrder);
-  const todo = tasks.filter((t) => isActive(t) && t.date === sel && t.due !== sel).sort(byOrder);
+  const due = tasks.filter((t) => isActive(t) && t.due === sel).sort(order);
+  const todo = tasks.filter((t) => isActive(t) && t.date === sel && t.due !== sel).sort(order);
   const soon = sel <= addDays(today, 1);
   const html = section('due', 'deadline', 'soon', `DEADLINES · ${due.length}`, due, { dateLabel: formatDay(sel, today), dateCls: soon ? 'soon' : '' })
     + section('todo', 'task', '', `TO DO · ${todo.length}`, todo, {});
-  return html || `<p class="empty">Nothing planned for ${formatHeading(sel)}.</p>`;
+  return html || noTasks(tasks, events);
 }
 
 /* ---------- schedule ---------- */
@@ -92,18 +108,15 @@ function schedule(tasks, events) {
   const sel = state.selected;
   const dayEvents = eventsOn(events, sel);
   const allDay = dayEvents.filter((e) => !e.start);
-  const items = tasks.filter((t) => t.status !== 'deleted' && state.times[t.id] && (t.date === sel || t.due === sel))
+  const items = shareWidth(tasks.filter((t) => t.status !== 'deleted' && state.times[t.id] && (t.date === sel || t.due === sel))
     .map((t) => ({ t, s: toMin(state.times[t.id].start), e: toMin(state.times[t.id].start) + state.times[t.id].minutes }))
-    .concat(dayEvents.filter((e) => e.start).map((ev) => ({ ev, s: toMin(ev.start), e: ev.end ? toMin(ev.end) : toMin(ev.start) + 60 })))
-    .sort((a, b) => a.s - b.s);
-  // side-by-side lanes for overlapping items
-  const lanesEnd = [];
-  items.forEach((it) => { let l = lanesEnd.findIndex((end) => end <= it.s); if (l < 0) { l = lanesEnd.length; lanesEnd.push(0); } lanesEnd[l] = it.e; it.lane = l; });
-  const lanes = Math.max(1, lanesEnd.length);
+    .concat(dayEvents.filter((e) => e.start).map((ev) => ({ ev, s: toMin(ev.start), e: ev.end ? toMin(ev.end) : toMin(ev.start) + 60 }))));
+  const first = firstHourOf(items, FIRST_HOUR);
+  dayFirst = items.length ? items[0].s : null;
   const hours = [];
-  for (let h = FIRST_HOUR; h <= LAST_HOUR; h++) hours.push(`<div class="hr" style="top:${(h - FIRST_HOUR) * HOUR_PX}px"><span>${String(h).padStart(2, '0')}</span></div>`);
-  const blocks = items.map(({ t, ev, s, e, lane }) => {
-    const top = (s - FIRST_HOUR * 60) / 60 * HOUR_PX, h = Math.max(22, (e - s) / 60 * HOUR_PX - 2);
+  for (let h = first; h <= LAST_HOUR; h++) hours.push(`<div class="hr" style="top:${(h - first) * HOUR_PX}px"><span>${String(h).padStart(2, '0')}</span></div>`);
+  const blocks = items.map(({ t, ev, s, e, lane, lanes }) => {
+    const top = (s - first * 60) / 60 * HOUR_PX, h = Math.max(22, (e - s) / 60 * HOUR_PX - 2);
     if (ev) {
       return `<div class="blk ev${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
         <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm">${fromMin(s)}–${fromMin(e)}${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span></span>${folderMark(ev)}</div>`;
@@ -116,22 +129,23 @@ function schedule(tasks, events) {
   let now = '';
   if (sel === state.today) {
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
-    if (m >= FIRST_HOUR * 60 && m <= LAST_HOUR * 60) now = `<div class="now" style="top:${(m - FIRST_HOUR * 60) / 60 * HOUR_PX}px" aria-hidden="true"></div>`;
+    if (m >= first * 60 && m <= LAST_HOUR * 60) now = `<div class="now" style="top:${(m - first * 60) / 60 * HOUR_PX}px" aria-hidden="true"></div>`;
   }
   const hols = loadPrefs().holidays === 'off' ? [] : holidaysOn(sel);
   const holChips = hols.map((h) => `<li class="evchip holiday" title="Czech public holiday">${icon('holiday', 16)}<span class="title">${esc(h.title)}</span></li>`).join('');
   const strip = allDay.length || hols.length ? `<ul class="allday">${holChips}${allDay.map((ev) => `<li class="evchip ${ev.type}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span>${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
   return `<div class="sched"><h3>${icon('time', 16)}<span>SCHEDULE</span></h3>${strip}
-    <div class="tl" data-tl><div class="tl-grid" data-drop="timeline" data-day="${sel}" style="height:${(LAST_HOUR - FIRST_HOUR) * HOUR_PX}px" aria-label="Schedule for ${formatHeading(sel)}">${hours.join('')}<div class="tl-items">${blocks}</div>${now}<div class="tl-drop" hidden></div></div></div></div>`;
+    <div class="tl" data-tl><div class="tl-grid" data-drop="timeline" data-day="${sel}" data-first="${first}" style="height:${(LAST_HOUR - first) * HOUR_PX}px" aria-label="Schedule for ${formatHeading(sel)}">${hours.join('')}<div class="tl-items">${blocks}</div>${now}<div class="tl-drop" hidden></div></div></div></div>`;
 }
 
-// The schedule opens at the current time (today) or 8:00 (other days) the first time a day is shown,
+// The schedule opens at the current time (today), one hour before the first item (other days) or at 8:00 (a day
+// without items) the first time a day is shown,
 // and again whenever it becomes visible after being hidden (sign-in screen, another tab on phones).
-let scrolledFor = '';
+let scrolledFor = '', dayFirst = null; // dayFirst: start of the first item in minutes
 function scrollToStart(tl, sel) {
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
-  const target = sel === state.today ? Math.max(FIRST_HOUR * 60, nowMin - 60) : 8 * 60;
-  tl.scrollTop = ((target - FIRST_HOUR * 60) / 60) * HOUR_PX;
+  const target = sel === state.today ? nowMin - 60 : dayFirst != null ? dayFirst - 60 : 8 * 60;
+  tl.scrollTop = Math.max(0, target / 60 - firstHour(tl.querySelector('.tl-grid'))) * HOUR_PX;
   if (tl.clientHeight > 0) scrolledFor = sel;
 }
 let lastVisible = false;
@@ -144,32 +158,38 @@ new ResizeObserver(() => {
 export function renderDay(s, tasks, events = []) {
   const el = document.getElementById('p-day');
   const keep = el.querySelector('[data-tl]');
-  const prevScroll = keep ? keep.scrollTop : null;
+  const prevScroll = keep ? keep.scrollTop : null, prevFirst = keep ? firstHour(keep.querySelector('.tl-grid')) : 0;
   const listScroll = el.querySelector('.daylist')?.scrollTop || 0;
-  const n7 = deadlinesNext7(tasks, s.today).length;
+  const near = deadlinesNear(tasks, s.today);
   el.innerHTML = `<div class="phead">
       <h2 id="h-day">${formatHeading(s.selected)}</h2>
       <div class="navgrp"><button type="button" class="btn" data-act="day-today">Today</button>
         <button type="button" class="btn icon" data-act="day-prev" aria-label="Previous day">${icon('left', 16)}</button>
         <button type="button" class="btn icon" data-act="day-next" aria-label="Next day">${icon('right', 16)}</button></div>
       <span class="grow"></span>
-      <button type="button" class="chip dl7" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlPop" title="Show deadlines in the next 7 days">${icon('deadline', 16)}${plural(n7, 'deadline', 'deadlines')} in the next 7 days</button>
+      <button type="button" class="chip dl7" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlPop" aria-label="${nearName(near)}" title="Show these deadlines">${icon('deadline', 16)}<span>${nearText(near)}</span></button>
     </div>
-    <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${lists(tasks)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
-  renderDlBtn(deadlinesNext7(tasks, s.today), s.today);
+    <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${lists(tasks, events)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
+  renderDlBtn(near, s.today);
   el.querySelector('.daylist').scrollTop = listScroll;
   const tl = el.querySelector('[data-tl]');
-  if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll;
+  if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll + (prevFirst - firstHour(tl.querySelector('.tl-grid'))) * HOUR_PX; // the same hours stay in view
   else scrollToStart(tl, s.selected);
   lastVisible = tl.clientHeight > 0;
 }
 
-/* ---------- header "deadlines in the next 7 days" (phones, 1.0.76) ---------- */
+/* ---------- the deadline counter, in Day and in the header (phones, 1.0.76) ---------- */
+// "2 late · 2 today · 2 next 7 days"; only the parts that are not 0
+const nearText = (n) => (!n.late.length && !n.today.length ? `${plural(n.next.length, 'deadline', 'deadlines')} in the next 7 days`
+  : [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`].filter(Boolean).join(' · '));
+const nearName = (n) => `Deadlines: ${n.late.length} late, ${n.today.length} today, ${n.next.length} in the next 7 days`;
 let dlList = [], dlToday = '';
-function renderDlBtn(list, today) {
+function renderDlBtn(near, today) {
+  const list = [...near.late, ...near.today, ...near.next];
   const b = document.getElementById('dlBtn'); if (!b) return;
   dlList = list.slice().sort((a, x) => a.due.localeCompare(x.due) || a.title.localeCompare(x.title)); dlToday = today;
-  b.innerHTML = `${icon('deadline', 16)}<span>${plural(list.length, 'deadline', 'deadlines')} in the next 7 days</span>`;
+  b.innerHTML = `${icon('deadline', 16)}<span>${nearText(near)}</span>`;
+  b.setAttribute('aria-label', nearName(near));
   b.classList.toggle('none', !list.length);
   if (!dlPop().hidden) paintDl();
 }
@@ -177,16 +197,16 @@ function dlPop() {
   let p = document.getElementById('dlPop');
   if (p) return p;
   p = document.createElement('div'); p.id = 'dlPop'; p.className = 'pop dlpop'; p.hidden = true; p.tabIndex = -1;
-  p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Deadlines in the next 7 days');
+  p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Deadlines');
   document.getElementById('app').appendChild(p);
   p.addEventListener('click', (e) => { const r = e.target.closest('[data-dl]'); if (r) { toggleDl(false); openEditor(r.dataset.dl); } });
   return p;
 }
 function paintDl() {
   const p = dlPop();
-  p.innerHTML = `<p class="dlhead">${icon('deadline', 16)}Deadlines in the next 7 days</p>` + (dlList.length
+  p.innerHTML = `<p class="dlhead">${icon('deadline', 16)}Deadlines${dlList.some((t) => t.due <= dlToday) ? ' up to' : ' in'} the next 7 days</p>` + (dlList.length
     ? `<ul>${dlList.map((t) => { const f = state.folders.find((x) => x.id === t.cat);
-        return `<li><button type="button" class="dlrow" data-dl="${esc(t.id)}"><span class="dot" style="background:${esc(f ? f.color : 'var(--accent)')}"></span><span class="t">${esc(t.title)}</span><span class="d ${t.due <= addDays(dlToday, 1) ? 'soon' : ''}">${formatDay(t.due, dlToday)}</span></button></li>`; }).join('')}</ul>`
+        return `<li><button type="button" class="dlrow" data-dl="${esc(t.id)}"><span class="dot" style="background:${esc(f ? f.color : 'var(--accent)')}"></span><span class="t">${esc(t.title)}</span><span class="d ${t.due < dlToday ? 'overdue' : t.due <= addDays(dlToday, 1) ? 'soon' : ''}">${formatDay(t.due, dlToday)}</span></button></li>`; }).join('')}</ul>`
     : '<p class="empty">Nothing due in the next 7 days.</p>');
 }
 let dlAnchor = null;

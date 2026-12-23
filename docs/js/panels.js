@@ -12,7 +12,8 @@ import { openEditor } from './editor.js?v=1.0.84';
 import { wasDragging } from './dnd.js?v=1.0.84';
 import { showTab } from './layout.js?v=1.0.84';
 import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.84';
-import { HOUR_PX, FIRST_HOUR, fromMin } from './day.js?v=1.0.84';
+import { focusBar } from './cmdbar.js?v=1.0.84';
+import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.84';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,13 +101,14 @@ export function initPanels() {
     // a click on an empty time in the schedule starts a new event there (half-hour steps)
     const tlg = e.target.closest('.tl-grid');
     if (tlg && !e.target.closest('.blk, [data-open], [data-open-event], button, .now')) {
-      const m = FIRST_HOUR * 60 + Math.floor(((e.clientY - tlg.getBoundingClientRect().top) / HOUR_PX) * 2) * 30;
-      newEvent({ date: tlg.dataset.day, start: fromMin(Math.max(FIRST_HOUR * 60, Math.min(22 * 60 + 30, m))) });
+      const first = firstHour(tlg) * 60, m = first + Math.floor(((e.clientY - tlg.getBoundingClientRect().top) / HOUR_PX) * 2) * 30;
+      newEvent({ date: tlg.dataset.day, start: fromMin(Math.max(first, Math.min(22 * 60 + 30, m))) });
       return;
     }
     const tg = e.target.closest('[data-toggle]');
     if (tg) { toggleWithHamster(tg.dataset.toggle); return; }
     if (e.target.closest('[data-showdone]')) { set({ showDone: !state.showDone }); return; }
+    if (e.target.closest('[data-undated]')) { set({ showUndated: !state.showUndated }); return; }
     const oe = e.target.closest('[data-open-event]');
     if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent); return; }
     const op = e.target.closest('[data-open]');
@@ -115,6 +117,7 @@ export function initPanels() {
     if (!b || b.disabled) return;
     const act = b.dataset.act;
     if (act === 'new-event') newEvent({ date: state.selected });
+    else if (act === 'add-task') focusBar();
     else if (act === 'day-today' || act === 'cal-today') selectDay(state.today);
     else if (act === 'day-prev') selectDay(addDays(state.selected, -1));
     else if (act === 'day-next') selectDay(addDays(state.selected, 1));

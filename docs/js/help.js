@@ -58,7 +58,7 @@ document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.t
 const tour = document.getElementById('tour');
 const STEPS = [
   ['#cmdBox', 'day', 'One bar for everything', 'Type to add a task, deadline or event (“Essay due fri #uni”, “Call 15:00-15:30 online”), start a quest or a habit, or search. Ctrl+K opens it from anywhere.'],
-  ['#p-day', 'day', 'Your day', 'Shows the day you pick in the calendar. ‹ › move a day, Today jumps back. The counter on the right shows deadlines in the next 7 days.'],
+  ['#p-day', 'day', 'Your day', 'Shows the day you pick in the calendar. ‹ › move a day, Today jumps back. The counter on the right shows late deadlines, today’s, and those in the next 7 days.'],
   ['#p-calendar', 'calendar', 'Calendar', 'Click a day to open it in Day. Icons show tasks, deadlines and overdue items; past days are darker.'],
   ['#p-folders', 'folders', 'Folders', 'Open a folder to see its tasks and sub-folders. Drag tasks onto a folder, onto Done or onto Trash. Settings live here too.'],
   ['#p-folders .dsys', 'folders', 'Quests and habits', 'Quests (achieve once) and Habits (keep doing) live here with Settings, Done and Trash. Drag a task onto Quests to make it a quest.'],

@@ -11,17 +11,17 @@ import { toggleWithHamster } from './hamster.js?v=1.0.84';
 import { newHabit } from './goaleditor.js?v=1.0.84';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.84';
 import { formatHeading, isSeries } from './model.js?v=1.0.84';
-import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.84';
+import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.84';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
 
 const SNAP = 15;
 function slotAt(grid, clientY, minutes) {
-  const r = grid.getBoundingClientRect();
-  let m = FIRST_HOUR * 60 + ((clientY - r.top) / HOUR_PX) * 60 - minutes / 2;
+  const r = grid.getBoundingClientRect(), first = firstHour(grid) * 60;
+  let m = first + ((clientY - r.top) / HOUR_PX) * 60 - minutes / 2;
   m = Math.round(m / SNAP) * SNAP;
-  return Math.max(FIRST_HOUR * 60, Math.min(LAST_HOUR * 60 - minutes, m));
+  return Math.max(first, Math.min(LAST_HOUR * 60 - minutes, m));
 }
 function clearMarks() {
   document.querySelectorAll('.drop-on, .drop-above, .drop-below').forEach((n) => n.classList.remove('drop-on', 'drop-above', 'drop-below'));
@@ -258,7 +258,7 @@ function move(e) {
     const m = slotAt(tg, e.clientY, drag.minutes);
     const ind = tg.querySelector('.tl-drop');
     ind.hidden = false;
-    ind.style.top = ((m - FIRST_HOUR * 60) / 60) * HOUR_PX + 'px';
+    ind.style.top = (m / 60 - firstHour(tg)) * HOUR_PX + 'px';
     ind.style.height = (drag.minutes / 60) * HOUR_PX - 2 + 'px';
     ind.textContent = `${fromMin(m)} – ${fromMin(m + drag.minutes)}${drag.isEvent && isSeries(drag.t) ? ' · all dates' : ''}`;
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
@@ -319,11 +319,11 @@ function rzStart(e, handle) {
   e.preventDefault();
 }
 function rzMove(e) {
-  const r = rz.grid.getBoundingClientRect();
-  const m = Math.round((FIRST_HOUR * 60 + ((e.clientY - r.top) / HOUR_PX) * 60) / SNAP) * SNAP;
-  if (rz.edge === 'top') rz.s = Math.max(FIRST_HOUR * 60, Math.min(rz.e - SNAP, m));
+  const r = rz.grid.getBoundingClientRect(), first = firstHour(rz.grid) * 60;
+  const m = Math.round((first + ((e.clientY - r.top) / HOUR_PX) * 60) / SNAP) * SNAP;
+  if (rz.edge === 'top') rz.s = Math.max(first, Math.min(rz.e - SNAP, m));
   else rz.e = Math.min(LAST_HOUR * 60, Math.max(rz.s + SNAP, m));
-  rz.blk.style.top = ((rz.s - FIRST_HOUR * 60) / 60) * HOUR_PX + 'px';
+  rz.blk.style.top = ((rz.s - first) / 60) * HOUR_PX + 'px';
   rz.blk.style.height = Math.max(14, ((rz.e - rz.s) / 60) * HOUR_PX - 2) + 'px';
   if (rz.label) rz.label.textContent = `${fromMin(rz.s)}–${fromMin(rz.e)}`;
 }
