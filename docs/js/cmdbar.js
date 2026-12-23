@@ -1,16 +1,16 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.93';
-import { formatHeading, formatDay, isOverdue, newItemDay, typedDay } from './model.js?v=1.0.93';
-import { icon } from './icons.js?v=1.0.93';
-import { showToast } from './toast.js?v=1.0.93';
-import { parseQuick, parseHabit, parseQuest } from './parse.js?v=1.0.93';
-import { matchItem, findPlaces, byFit } from './search.js?v=1.0.93';
-import { addTask, addEvent } from './actions.js?v=1.0.93';
-import { presetFolder } from './folders.js?v=1.0.93';
-import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.93';
-import { windowOpen } from './ui.js?v=1.0.93';
-import { openEventEditor, newEvent, BIRTHDAY_REMINDER } from './eventeditor.js?v=1.0.93';
-import { occursOn, addDays } from './model.js?v=1.0.93';
+import { state, set } from './state.js?v=1.0.94';
+import { formatHeading, formatDay, isOverdue, newItemDay, typedDay } from './model.js?v=1.0.94';
+import { icon } from './icons.js?v=1.0.94';
+import { showToast } from './toast.js?v=1.0.94';
+import { parseQuick, parseHabit, parseQuest } from './parse.js?v=1.0.94';
+import { matchItem, findPlaces, byFit } from './search.js?v=1.0.94';
+import { addTask, addEvent } from './actions.js?v=1.0.94';
+import { presetFolder } from './folders.js?v=1.0.94';
+import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.94';
+import { windowOpen } from './ui.js?v=1.0.94';
+import { openEventEditor, newEvent, BIRTHDAY_REMINDER } from './eventeditor.js?v=1.0.94';
+import { occursOn, addDays } from './model.js?v=1.0.94';
 const newDay = () => newItemDay(state.selected, state.today); // the day of an item typed without one
 // The folder of a new item: the typed one, else the folder that is open in Folders (only while that panel is on the
 // screen), else the filter. The preview shows its name.
@@ -32,9 +32,9 @@ const badEndHtml = (p) => (p.badEnd && p.event?.type !== 'birthday' ? `<span cla
 const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice(0, 2).map((u) => `“${esc(u.text)}” is not ${u.wrong ? '' : 'used as '}a ${u.kind}`).join(' · ')}</span>` : '');
 const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`;
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.93';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.93';
-import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.93';
+import { openEditor } from './editor.js?v=1.0.94';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.94';
+import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.94';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 

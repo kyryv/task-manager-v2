@@ -1,11 +1,11 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.93';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg } from './actions.js?v=1.0.93';
-import { parseQuick } from './parse.js?v=1.0.93';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment } from './model.js?v=1.0.93';
-import { icon } from './icons.js?v=1.0.93';
-import { showToast } from './toast.js?v=1.0.93';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.93';
+import { state, set, subscribe } from './state.js?v=1.0.94';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg } from './actions.js?v=1.0.94';
+import { parseQuick } from './parse.js?v=1.0.94';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment } from './model.js?v=1.0.94';
+import { icon } from './icons.js?v=1.0.94';
+import { showToast } from './toast.js?v=1.0.94';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.94';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
