@@ -5,10 +5,10 @@ import { todayStr, addDays, dayChange } from './model.js?v=1.0.79';
 import { icon } from './icons.js?v=1.0.79';
 import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=1.0.79';
 import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.79';
-import { initBar, renderBar, focusBar, close as closeBar } from './cmdbar.js?v=1.0.79';
+import { initBar, renderBar, focusBar } from './cmdbar.js?v=1.0.79';
 import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.79';
 import { undoLast, showToast } from './toast.js?v=1.0.79';
-import { initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.79';
+import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.79';
 import { initTimePicker } from './timepick.js?v=1.0.79';
 import { initDnd } from './dnd.js?v=1.0.79';
 import { initEditorMenus } from './edmenu.js?v=1.0.79';
@@ -17,6 +17,7 @@ import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, 
 import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.79';
 import { initFolders } from './folders.js?v=1.0.79';
 import { initGoals } from './goals.js?v=1.0.79';
+import { deadlinesOpen, closeDeadlines } from './day.js?v=1.0.79';
 import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.79';
 import { initGoalEditor, goalEditorOpen, closeGoalEditor } from './goaleditor.js?v=1.0.79';
 
@@ -34,6 +35,7 @@ initFolders();
 initGoals();
 initGoalEditor();
 initReminders();
+initWindows();
 initSheetMove(loadPrefs, savePrefs);
 initMarquee();
 initAutoGrow();
@@ -49,22 +51,25 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); focusBar(); return; }
-  if (mod && e.key.toLowerCase() === 'z' && !typing(e.target)) { if (undoLast()) e.preventDefault(); return; }
   if (e.key === 'Escape') {
-    if (tourOpen()) endTour();
-    else if (!document.getElementById('stepsDlg').hidden || !document.getElementById('backupDlg').hidden) return;
+    // One Escape closes one layer: the top one. A menu, a time field or the bar has already used it when defaultPrevented.
+    if (e.defaultPrevented) return;
+    if (windowOpen()) leaveWindow();
+    else if (tourOpen()) endTour();
     else if (bellOpen()) toggleBell(false);
-    else if (editorOpen()) closeEditor();
+    else if (deadlinesOpen()) closeDeadlines();
+    else if (editorOpen()) closeEditor(); // an editor lies in front of Help
     else if (eventEditorOpen()) closeEventEditor();
     else if (goalEditorOpen()) closeGoalEditor();
-    else if (!document.getElementById('folderDlg').hidden) document.getElementById('folderDlg').hidden = true;
-    else if (state.openFolder) set({ openFolder: '' });
     else if (!document.getElementById('helpPop').hidden) toggleHelp(false);
     else if (isMaximised()) maximise(null);
-    else closeBar();
+    else if (state.openFolder) set({ openFolder: '' });
     return;
   }
+  // The other keys are for the app itself, not for what lies behind a window.
+  if (windowOpen()) { if (mod && e.key.toLowerCase() === 'k') e.preventDefault(); return; }
+  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); focusBar(); return; }
+  if (mod && e.key.toLowerCase() === 'z' && !typing(e.target)) { if (undoLast()) e.preventDefault(); return; }
   if (mod || e.altKey || typing(e.target) || e.target.getAttribute?.('role') === 'separator') return;
   if (e.key === '/' || e.key.toLowerCase() === 'n') { e.preventDefault(); focusBar(); }
   else if (e.key === '?') { e.preventDefault(); toggleHelp(); }

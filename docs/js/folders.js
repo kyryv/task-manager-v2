@@ -12,7 +12,7 @@ import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.79';
 import { questsWindow, habitsWindow, questOpen } from './goals.js?v=1.0.79';
 import { showToast } from './toast.js?v=1.0.79';
 import { startTour, account } from './help.js?v=1.0.79';
-import { ask } from './ui.js?v=1.0.79';
+import { ask, openWindow, closeWindow } from './ui.js?v=1.0.79';
 import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.79';
 import { biteFolder, playShark } from './shark.js?v=1.0.79';
 import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.79';
@@ -391,7 +391,7 @@ async function deleteFolder(id) {
     events = evs.map((e) => ({ ...e, status: 'deleted', updated: now }));
     msg = `Folder “${f.name}” and its contents moved to Trash`;
   }
-  dlg().hidden = true;
+  closeWindow(dlg());
   if (ids.includes(state.openFolder)) set({ openFolder: target });
   if (ids.includes(state.folderFilter)) set({ folderFilter: '' });
   changeFolders(list, msg, { tasks, events });
@@ -427,7 +427,7 @@ function openFolderDialog({ id = '', parent = '' } = {}) {
   d.querySelector('#fdName').value = f ? f.name : '';
   d.querySelector('[data-fdelete]').hidden = !f;
   paintChoices();
-  d.hidden = false;
+  openWindow(d, { typed: () => { const v = d.querySelector('#fdName').value; return v.trim() === (f ? f.name : '') ? '' : v; } });
   d.querySelector('#fdName').focus();
 }
 function paintChoices() {
@@ -447,7 +447,7 @@ function paintChoices() {
   if (!PALETTE.includes(String(editing.origColor).toUpperCase())) cols.push([editing.origColor, 'current (v1) colour']);
   d.querySelector('#fdColors').innerHTML = cols.map(([c, n]) => `<button type="button" class="cpick" data-color-pick="${esc(c)}" aria-pressed="${editing.color === c}" aria-label="${n}" title="${n}" style="background:${esc(c)}"></button>`).join('');
 }
-function saveFolder() {
+async function saveFolder() {
   const d = dlg();
   const name = d.querySelector('#fdName').value.trim().slice(0, 40);
   if (!name) { d.querySelector('#fdName').focus(); d.querySelector('#fdName').setAttribute('aria-invalid', 'true'); return; }
@@ -459,8 +459,8 @@ function saveFolder() {
     const sub = new Set(descendants(f.id));
     list = list.map((x) => (sub.has(x.id) && x.color === old.color ? { ...x, color: f.color } : x));
   }
-  d.hidden = true;
-  changeFolders(list, old ? `Folder “${name}” saved` : `Folder “${name}” created`);
+  const saved = await changeFolders(list, old ? `Folder “${name}” saved` : `Folder “${name}” created`);
+  if (saved) closeWindow(d); // not saved: Cancel in the backup question, so the name stays
 }
 
 /* ---------- import ---------- */
@@ -547,14 +547,13 @@ export function initFolders() {
 
   const d = dlg();
   d.addEventListener('click', (e) => {
-    if (e.target === d) { d.hidden = true; return; }
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.iconPick) { editing.icon = b.dataset.iconPick; paintChoices(); }
     else if (b.dataset.colorPick) { editing.color = b.dataset.colorPick; paintChoices(); }
     else if (b.hasAttribute('data-fup')) { editing.pos--; paintChoices(); }
     else if (b.hasAttribute('data-fdown')) { editing.pos++; paintChoices(); }
     else if (b.hasAttribute('data-fsave')) saveFolder();
-    else if (b.hasAttribute('data-fcancel')) d.hidden = true;
+    else if (b.hasAttribute('data-fcancel')) closeWindow(d);
     else if (b.hasAttribute('data-fdelete')) deleteFolder(editing.id);
   });
   d.querySelector('[data-fup]').innerHTML = icon('left', 16);
@@ -562,7 +561,6 @@ export function initFolders() {
   d.querySelector('#fdParent').addEventListener('change', (e) => { editing.parent = e.target.value; editing.pos = Infinity; paintChoices(); });
   d.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.id === 'fdName') { e.preventDefault(); saveFolder(); }
-    if (e.key === 'Escape') { e.stopPropagation(); d.hidden = true; }
   });
 }
 // The command bar presets the open folder for new tasks.

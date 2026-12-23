@@ -12,6 +12,7 @@ import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js
 import { icon } from './icons.js?v=1.0.79';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, typed } from './edmenu.js?v=1.0.79';
 import { habitChart, habitStats } from './goals.js?v=1.0.79';
+import { openWindow, closeWindow } from './ui.js?v=1.0.79';
 import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.79';
 import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.79';
 
@@ -163,7 +164,8 @@ function flushText() {
 }
 
 /* ---------- guided "new" dialogs ---------- */
-function dialog(html) {
+// `text` finds the typed text that is not saved yet (see openWindow).
+function dialog(html, text) {
   let d = document.getElementById('goalDlg');
   if (!d) {
     d = document.createElement('div');
@@ -171,7 +173,7 @@ function dialog(html) {
     document.getElementById('app').appendChild(d);
   }
   d.innerHTML = `<div class="modalcard">${html}</div>`;
-  d.hidden = false;
+  openWindow(d, { typed: () => text(d) });
   return d;
 }
 export function newQuest(title = '') {
@@ -184,21 +186,25 @@ export function newQuest(title = '') {
       <p class="muted small" id="nqHint">You add the steps next. Progress = steps done.</p></div>
     <label class="fld"><span>3 · By when?</span><input type="date" id="nqDue" value="${addDays(state.today, 30)}"></label>
     <label class="fld"><span>Folder</span><select id="nqFolder">${folderOptions(state.folderFilter)}</select></label>
-    <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create quest</button></div>`);
-  let measure = 'steps';
+    <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create quest</button></div>`, (el) => el.querySelector('#nqTitle').value.trim() || el.querySelector('#nqUnit').value);
+  let measure = 'steps', saving = false;
   d.querySelector('#nqTitle').focus();
   const go = async () => {
+    if (saving) return;
     const t = d.querySelector('#nqTitle');
     if (!t.value.trim()) { t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
-    d.hidden = true;
+    saving = true;
     const id = await addQuest({ title: t.value, measure, goal: +d.querySelector('#nqGoal').value || 10, unit: d.querySelector('#nqUnit').value.trim(),
       due: d.querySelector('#nqDue').value, cat: d.querySelector('#nqFolder').value });
-    if (id) { const { set } = await import('./state.js?v=1.0.79'); set({ openFolder: 'quests' }); openQuestEditor(id); }
+    saving = false;
+    if (!id) return; // Cancel in the backup question: the text stays
+    closeWindow(d);
+    const { set } = await import('./state.js?v=1.0.79'); set({ openFolder: 'quests' }); openQuestEditor(id);
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
-    if (e.target === d || (b && b.hasAttribute('data-x'))) { d.hidden = true; return; }
     if (!b) return;
+    if (b.hasAttribute('data-x')) { closeWindow(d); return; }
     if (b.dataset.m) {
       measure = b.dataset.m;
       d.querySelectorAll('[data-m]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
@@ -206,7 +212,7 @@ export function newQuest(title = '') {
       d.querySelector('#nqHint').textContent = measure === 'count' ? 'Count up with +1 on the card. v1 shows it as a count goal.' : 'You add the steps next. Progress = steps done.';
     } else if (b.hasAttribute('data-ok')) go();
   };
-  d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.hidden = true; } if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
 }
 export function newHabit(title = '', quest = '') {
   const d = dialog(`<h2 id="gdTitle">${icon('habit', 20)} New habit</h2>
@@ -216,21 +222,25 @@ export function newHabit(title = '', quest = '') {
       <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="true" aria-selected="true">a day</button><button type="button" role="radio" data-per="week" aria-checked="false" aria-selected="false">a week</button></div></div></div>
     <div class="fld" id="nhDaysF"><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-d="${n}" aria-pressed="true">${l}</button>`).join('')}</div></div>
     <label class="fld"><span>Folder</span><select id="nhFolder">${folderOptions(state.folderFilter)}</select></label>
-    <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create habit</button></div>`);
-  let per = 'day';
+    <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create habit</button></div>`, (el) => el.querySelector('#nhTitle').value);
+  let per = 'day', saving = false;
   d.querySelector('#nhTitle').focus();
   const go = async () => {
+    if (saving) return;
     const t = d.querySelector('#nhTitle');
     if (!t.value.trim()) { t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
     const days = [...d.querySelectorAll('[data-d][aria-pressed="true"]')].map((b) => +b.dataset.d);
-    d.hidden = true;
-    addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: d.querySelector('#nhFolder').value, quest });
+    saving = true;
+    const id = await addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: d.querySelector('#nhFolder').value, quest });
+    saving = false;
+    if (!id) return;
+    closeWindow(d);
     const { set } = await import('./state.js?v=1.0.79'); set({ openFolder: 'habits' });
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
-    if (e.target === d || (b && b.hasAttribute('data-x'))) { d.hidden = true; return; }
     if (!b) return;
+    if (b.hasAttribute('data-x')) { closeWindow(d); return; }
     if (b.dataset.per) {
       per = b.dataset.per;
       d.querySelectorAll('[data-per]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
@@ -242,7 +252,7 @@ export function newHabit(title = '', quest = '') {
       b.setAttribute('aria-pressed', on);
     } else if (b.hasAttribute('data-ok')) go();
   };
-  d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.hidden = true; } if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
 }
 
 export function initGoalEditor() {

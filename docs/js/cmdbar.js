@@ -7,6 +7,7 @@ import { parseQuick } from './parse.js?v=1.0.79';
 import { addTask, addEvent } from './actions.js?v=1.0.79';
 import { presetFolder } from './folders.js?v=1.0.79';
 import { showTab } from './layout.js?v=1.0.79';
+import { windowOpen } from './ui.js?v=1.0.79';
 import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.79';
 import { occursOn, addDays } from './model.js?v=1.0.79';
 const newDay = () => newItemDay(state.selected, state.today); // the day of an item typed without one
@@ -122,9 +123,13 @@ function choose(i) {
   const o = options[i];
   if (!o || o.disabled) return;
   if (o.kind === 'create') {
-    if (o.ev) addEvent(o.parsed, { date: noDate ? state.today : newDay(), cat: presetFolder() || state.folderFilter });
-    else addTask(o.parsed, { date: noDate ? '' : newDay(), cat: presetFolder() || state.folderFilter });
-    input.value = ''; options = []; active = -1; paint(); input.focus();
+    const text = input.value;
+    const added = o.ev ? addEvent(o.parsed, { date: noDate ? state.today : newDay(), cat: presetFolder() || state.folderFilter })
+      : addTask(o.parsed, { date: noDate ? '' : newDay(), cat: presetFolder() || state.folderFilter });
+    input.value = ''; options = []; active = -1; paint();
+    if (!windowOpen()) input.focus();
+    // Cancel in the backup question: nothing was added, so the typed line comes back.
+    Promise.resolve(added).then((ok) => { if (!ok && !input.value) { input.value = text; openBar(); refresh(); } });
     return;
   }
   close();
@@ -144,6 +149,8 @@ function choose(i) {
 }
 const phone = matchMedia('(max-width: 899px)');
 phone.addEventListener('change', () => { if (phone.matches && state.folderFilter) set({ folderFilter: '' }); });
+function refresh() { build(input.value); active = options.findIndex((o) => !o.disabled); paint(); }
+function closeList() { options = []; active = -1; paint(); }
 export function close() { options = []; active = -1; input.value = ''; paint(); input.blur(); }
 export function focusBar() { openBar(); input.select(); }
 // Phones: the bar is only a search icon until it is tapped (1.0.76).
@@ -161,12 +168,14 @@ export function renderBar(s) {
 }
 
 export function initBar() {
-  input.addEventListener('input', () => { build(input.value); active = options.findIndex((o) => !o.disabled); paint(); });
+  input.addEventListener('input', refresh);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) choose(active); }
-    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    const closed = !options.length && input.value.trim(); // text, but the list was closed: show it again first
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (closed) refresh(); else move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (closed) refresh(); else move(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (closed) refresh(); else if (active >= 0) choose(active); }
+    // Escape closes the list and keeps the text; the second one clears it. app.js leaves the panels alone then.
+    else if (e.key === 'Escape') { e.preventDefault(); if (options.length) closeList(); else close(); }
   });
   list.addEventListener('mousedown', (e) => { const li = e.target.closest('.opt'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
   input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) { options = []; paint(); foldBar(); } }, 100));

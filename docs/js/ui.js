@@ -1,3 +1,51 @@
+/* ---------- windows: every dialog that covers the app ---------- */
+// One set of rules for all of them: Tab stays inside, Escape closes the top one only, the focus goes back to where it
+// was, and typed text is never lost without a question.
+//   openWindow(el, { typed: () => the text that is not saved yet, or '', onLeave: () => closed by Escape or a click beside it })
+//   closeWindow(el): after saving, or a button such as Cancel. Never hide such an element in another way.
+const windows = []; // the open ones, the top one last
+const topWindow = () => windows[windows.length - 1];
+export const windowOpen = () => windows.length > 0;
+export function openWindow(el, { typed = () => '', onLeave = () => {} } = {}) {
+  const at = windows.findIndex((w) => w.el === el);
+  if (at >= 0) windows.splice(at, 1);
+  el.style.zIndex = 70 + windows.length; // the newest is on top, whatever its place in the page
+  windows.push({ el, typed, onLeave, back: document.activeElement });
+  el.hidden = false;
+}
+export function closeWindow(el) {
+  const at = windows.findIndex((w) => w.el === el);
+  if (at < 0) return;
+  const [w] = windows.splice(at, 1);
+  el.hidden = true;
+  if (w.back && document.contains(w.back)) w.back.focus();
+}
+// Escape, or a click beside the card (which does nothing while there is text: one wrong tap must not cost it).
+export async function leaveWindow({ beside = false } = {}) {
+  const w = topWindow(); if (!w) return;
+  const text = w.typed().trim();
+  if (text) {
+    if (beside) return;
+    const drop = await ask({ title: 'Discard your text?', text: `“${text.length > 80 ? text.slice(0, 78) + '…' : text}” is not saved yet.`,
+      buttons: [{ label: 'Discard', value: true, kind: 'danger' }, { label: 'Keep editing', value: false, kind: 'primary' }], cancel: null });
+    if (!drop || !windows.includes(w)) return;
+  }
+  closeWindow(w.el);
+  w.onLeave();
+}
+const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
+export function initWindows() {
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !topWindow()) return;
+    const all = [...topWindow().el.querySelectorAll(FOCUSABLE)].filter((x) => !x.disabled && x.getClientRects().length);
+    const at = all.indexOf(document.activeElement), end = e.shiftKey ? 0 : all.length - 1;
+    if (at >= 0 && at !== end) return; // the browser moves on to the next one
+    e.preventDefault();
+    all[all.length - 1 - end]?.focus();
+  });
+  document.addEventListener('click', (e) => { if (topWindow() && e.target === topWindow().el) leaveWindow({ beside: true }); });
+}
+
 // A styled question dialog (replaces the browser's confirm()). Resolves with the chosen value, or null.
 //   ask({ title, text, buttons: [{ label, value, kind: 'primary' | 'danger' | '' }], cancel: 'Cancel' | null, soft: true → the app stays visible behind it })
 import { icon } from './icons.js?v=1.0.79';
@@ -17,17 +65,15 @@ export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false
     <div class="modalbtns">${cancel ? `<button type="button" class="btn" data-ask="">${esc(cancel)}</button>` : ''}${buttons.map((b, i) =>
       `<button type="button" class="btn ${b.kind || ''}" data-ask="${i + 1}">${b.html || esc(b.label)}</button>`).join('')}</div></div>`;
   box.classList.toggle('soft', soft);
-  box.hidden = false;
-  const prev = document.activeElement;
+  let done;
+  openWindow(box, { onLeave: () => done(null) });
   (box.querySelector('.btn.primary') || box.querySelector('[data-ask="1"]')).focus();
   return new Promise((resolve) => {
-    const done = (v) => { if (onPick) onPick(v, box); box.hidden = true; box.onclick = null; box.onkeydown = null; if (prev && document.contains(prev)) prev.focus(); resolve(v); };
+    done = (v) => { if (onPick) onPick(v, box); closeWindow(box); box.onclick = null; resolve(v); };
     box.onclick = (e) => {
       const b = e.target.closest('[data-ask]');
       if (b) done(b.dataset.ask ? buttons[+b.dataset.ask - 1].value : null);
-      else if (e.target === box) done(null);
     };
-    box.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
   });
 }
 export const isAsking = () => !!box && !box.hidden;

@@ -16,6 +16,7 @@ import { folderDisplay } from './folders.js?v=1.0.79';
 import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.79';
 import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.79';
 import { setSetting } from './sync.js?v=1.0.79';
+import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.79';
 import { loadPrefs } from './state.js?v=1.0.79';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -194,17 +195,17 @@ function openCheckin() {
         <span class="stat ${weekHit(h, state.logs, wk, state.today) ? 'ok' : 'soon'}">${icon(weekHit(h, state.logs, wk, state.today) ? 'check' : 'time', 16)}${weekHit(h, state.logs, wk, state.today) ? 'target hit' : 'not yet'}</span></div>
         <span class="muted">${h.per === 'week' ? `${weekTotal(h, state.logs, state.today)} / ${h.target} ${esc(h.unit)}` : `${weekDays(state.today).filter((d) => dayStatus(h, state.logs, d, state.today) === 'met').length} of ${weekDays(state.today).filter((d) => plannedOn(h, d)).length} days`}</span>
         <label class="ckopt"><input type="checkbox" data-ckpause="${esc(h.id)}"> Pause it for now</label></div>`).join('')}` : ''}`;
-  dlg.hidden = false;
+  openWindow(dlg, { typed: () => [...dlg.querySelectorAll('[data-ckstep]')].map((x) => x.value.trim()).filter(Boolean).join(' · ') });
   dlg.querySelector('[data-ckdone]').focus();
   dlg.onclick = async (e) => {
-    if (e.target.closest('[data-ckcancel]') || e.target === dlg) { dlg.hidden = true; return; }
+    if (e.target.closest('[data-ckcancel]')) { leaveWindow(); return; } // "Later" does not say that typed steps go, so it asks
     if (!e.target.closest('[data-ckdone]')) return;
     const { addTask } = await import('./actions.js?v=1.0.79');
-    for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim()) await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' });
+    for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim() && !(await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' }))) return; // Cancel in the backup question
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);
     setSetting('checkin', wk);
-    dlg.hidden = true;
+    closeWindow(dlg);
   };
 }
 

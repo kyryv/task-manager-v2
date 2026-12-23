@@ -5,6 +5,7 @@ import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.79';
 import { norm, normEvent, normCats, ymd } from './model.js?v=1.0.79';
 import { normGoal } from './goals-model.js?v=1.0.79';
 import { normReminder } from './reminders-model.js?v=1.0.79';
+import { openWindow, closeWindow } from './ui.js?v=1.0.79';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 const dirty = new Set();         // task ids changed locally, not yet saved
@@ -208,9 +209,9 @@ export function beforeFirstChange() {
   if (asking) return asking;
   const dlg = document.getElementById('backupDlg');
   asking = new Promise((resolve) => {
-    dlg.hidden = false;
+    openWindow(dlg, { onLeave: () => finish(false) });
     dlg.querySelector('[data-backup]').focus();
-    const finish = (ok) => { dlg.hidden = true; asking = null; if (ok) savePrefs({ [key]: true }); resolve(ok); };
+    const finish = (ok) => { closeWindow(dlg); asking = null; if (ok) savePrefs({ [key]: true }); resolve(ok); };
     dlg.onclick = async (e) => {
       if (e.target.closest('[data-backup]')) {
         const b = e.target.closest('[data-backup]');

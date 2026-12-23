@@ -5,6 +5,7 @@ import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1
 import { icon } from './icons.js?v=1.0.79';
 import { showToast } from './toast.js?v=1.0.79';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.79';
+import { openWindow, closeWindow } from './ui.js?v=1.0.79';
 import { closeEditor, editorOpen } from './editor.js?v=1.0.79';
 
 const sheet = document.getElementById('editor');
@@ -151,7 +152,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     d.className = 'modal'; d.id = 'eventDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'neTitle');
     document.getElementById('app').appendChild(d);
   }
-  const st = { type, allDay: !start, remind: type === 'birthday' ? '1440' : '' };
+  const st = { type, allDay: !start, remind: type === 'birthday' ? '1440' : '', place: '', link: '', repeat: '', cat: state.folderFilter };
   if (start && !end) end = addMinutes(start, 60);
   const draw = () => {
     const bday = st.type === 'birthday';
@@ -164,36 +165,40 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       ${bday ? '' : `<div class="fld"><span>Time</span><div class="frow"><input type="time" id="neStart" step="900" value="${start}" aria-label="Starts" ${st.allDay ? 'disabled' : ''}><span class="muted">to</span>
         <input type="time" id="neEnd" step="900" value="${end}" aria-label="Ends" ${st.allDay ? 'disabled' : ''}>
         <label class="ckopt"><input type="checkbox" id="neAllDay" ${st.allDay ? 'checked' : ''}> All day</label></div></div>
-      ${st.type === 'online' ? '<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off"></label>' : '<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off"></label>'}
-      <div class="frow2"><label class="fld"><span>Repeat</span><select id="neRepeat">${REPEATS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
-        <label class="fld"><span>Folder</span><select id="neFolder">${folderOptions(state.folderFilter)}</select></label></div>`}
+      ${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}
+      <div class="frow2"><label class="fld"><span>Repeat</span><select id="neRepeat">${REPEATS.map(([v, l]) => `<option value="${v}"${v === st.repeat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label class="fld"><span>Folder</span><select id="neFolder">${folderOptions(st.cat)}</select></label></div>`}
       <label class="fld"><span>Reminder</span><select id="neRemind">${[['', 'None'], ['0', bday ? 'On the day, 09:00' : 'At the start'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', bday ? '1 day before, 09:00' : '1 day before'], ['10080', '1 week before'], ...(bday ? [['43200', '1 month before, 09:00']] : [])]
         .map(([v, l]) => `<option value="${v}"${v === st.remind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
   };
-  const keep = () => { // keep what was typed when the kind changes
-    title = d.querySelector('#neName')?.value || title;
-    date = d.querySelector('#neDate')?.value || date;
-    start = d.querySelector('#neStart')?.value ?? start; end = d.querySelector('#neEnd')?.value ?? end;
+  const keep = () => { // keep what was typed and chosen when the kind or "All day" changes: the form is drawn again
+    const v = (id, old) => d.querySelector('#' + id)?.value ?? old;
+    title = v('neName', title); date = v('neDate') || date; start = v('neStart', start); end = v('neEnd', end);
+    st.place = v('nePlace', st.place); st.link = v('neLink', st.link); st.repeat = v('neRepeat', st.repeat); st.cat = v('neFolder', st.cat);
   };
   draw();
-  d.hidden = false;
+  openWindow(d, { typed: () => { keep(); return title.trim() || st.place.trim() || st.link; } });
   d.querySelector('#neName').focus();
-  const go = () => {
+  let saving = false;
+  const go = async () => {
+    if (saving) return;
     const name = d.querySelector('#neName');
     if (!name.value.trim()) { name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
     const v = (id) => d.querySelector('#' + id)?.value || '';
     const s0 = !st.allDay && st.type !== 'birthday' ? v('neStart') : '';
     let e0 = s0 ? v('neEnd') : '';
     if (s0 && (!e0 || e0 <= s0)) e0 = addMinutes(s0, 60);
-    addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: s0 ? { start: s0, end: e0 } : null,
+    saving = true;
+    const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: s0 ? { start: s0, end: e0 } : null,
       place: v('nePlace').trim(), repeat: v('neRepeat'), cat: v('neFolder'), remind: v('neRemind') }, {});
-    d.hidden = true;
+    saving = false;
+    if (added) closeWindow(d); // not added: Cancel in the backup question, so the text stays
   };
   d.onclick = (e) => {
     const b = e.target.closest('button');
-    if (e.target === d || (b && b.hasAttribute('data-x'))) { d.hidden = true; return; }
+    if (b && b.hasAttribute('data-x')) { closeWindow(d); return; }
     if (b && b.dataset.netype && b.dataset.netype !== st.type) { keep(); st.remind = d.querySelector('#neRemind')?.value ?? st.remind; if (b.dataset.netype === 'birthday' && !st.remind) st.remind = '1440'; st.type = b.dataset.netype; draw(); d.querySelector('[data-netype="' + st.type + '"]').focus(); }
     else if (b && b.hasAttribute('data-ok')) go();
   };
@@ -206,5 +211,5 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       const endI = d.querySelector('#neEnd'); if (!endI.value || endI.value <= e.target.value) endI.value = addMinutes(e.target.value, 60);
     }
   };
-  d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.hidden = true; } if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); go(); } };
 }

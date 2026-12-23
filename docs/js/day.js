@@ -209,4 +209,6 @@ function toggleDl(force, anchor) {
 document.getElementById('dlBtn')?.addEventListener('click', (e) => toggleDl(undefined, e.currentTarget));
 document.getElementById('p-day')?.addEventListener('click', (e) => { const c = e.target.closest('.dl7'); if (c) toggleDl(undefined, c); });
 document.addEventListener('click', (e) => { const p = document.getElementById('dlPop'); if (p && !p.hidden && !e.target.closest('#dlPop, #dlBtn, .dl7')) toggleDl(false); });
-document.addEventListener('keydown', (e) => { const p = document.getElementById('dlPop'); if (e.key === 'Escape' && p && !p.hidden) { toggleDl(false); (dlAnchor && dlAnchor.isConnected ? dlAnchor : document.getElementById('dlBtn')).focus(); } });
+// Escape (app.js decides which layer it closes)
+export const deadlinesOpen = () => { const p = document.getElementById('dlPop'); return !!p && !p.hidden; };
+export function closeDeadlines() { toggleDl(false); (dlAnchor && dlAnchor.isConnected ? dlAnchor : document.getElementById('dlBtn')).focus(); }

@@ -4,7 +4,7 @@ import { state, savePrefs } from './state.js?v=1.0.79';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.79';
 import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem } from './model.js?v=1.0.79';
 import { showToast } from './toast.js?v=1.0.79';
-import { ask, askTrophyPlace, isAsking } from './ui.js?v=1.0.79';
+import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.79';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.79';
 import { normReminder } from './reminders-model.js?v=1.0.79';
 
@@ -135,12 +135,12 @@ function wonFacts(t) {
 function askSteps(t, n) {
   const dlg = document.getElementById('stepsDlg');
   dlg.querySelector('[data-msg]').textContent = `“${short(t.title)}” has ${n} open ${n === 1 ? 'step' : 'steps'}.`;
-  dlg.hidden = false;
-  dlg.querySelector('[data-all]').focus();
   return new Promise((resolve) => {
+    openWindow(dlg, { onLeave: () => resolve(null) });
+    dlg.querySelector('[data-all]').focus();
     dlg.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      dlg.hidden = true;
+      closeWindow(dlg);
       resolve(b.hasAttribute('data-all') ? true : b.hasAttribute('data-only') ? false : null);
     };
   });
@@ -338,8 +338,8 @@ export async function addQuest({ title, cat = '', due = '', measure = 'steps', g
   const t = norm({ id, title: title.trim().slice(0, 300), cat, due, kind: measure === 'count' ? 'count' : '', goal: measure === 'count' ? goal : 0,
     order: topOrder(), created: now, updated: now });
   const g = normGoal({ id, type: 'quest', measure, unit, focus: focus === undefined ? inFocus().length < FOCUS_MAX : focus, start: state.today });
-  await change(() => ({ tasks: [t], added: [id], goals: [g] }), `New quest “${short(t.title)}”${g.focus ? ' · in Focus' : ''}`);
-  return id;
+  const res = await change(() => ({ tasks: [t], added: [id], goals: [g] }), `New quest “${short(t.title)}”${g.focus ? ' · in Focus' : ''}`);
+  return res && id;
 }
 // Quiet edits from the quest editor. taskPatch → the v1 task, goalPatch → the v2 goal document.
 export async function updateQuest(id, taskPatch = {}, goalPatch = {}) {
@@ -378,11 +378,11 @@ export async function bumpQuest(id, delta) {
   if (res && reached) goalDone(t);
   return res;
 }
-export function addHabit({ title, target = 1, unit = 'times', per = 'day', days, cat = '', quest = '' } = {}) {
+export async function addHabit({ title, target = 1, unit = 'times', per = 'day', days, cat = '', quest = '' } = {}) {
   if (!title || !title.trim()) return null;
   const g = normGoal({ id: newId(), type: 'habit', title: title.trim(), target, unit, per, days, cat, quest, start: state.today });
-  change(() => ({ goals: [g] }), `New habit “${short(g.title)}”`);
-  return g.id;
+  const res = await change(() => ({ goals: [g] }), `New habit “${short(g.title)}”`);
+  return res && g.id;
 }
 export async function updateHabit(id, patch) {
   if (!findGoal(id) || !(await beforeFirstChange())) return;
