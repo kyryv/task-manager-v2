@@ -1,12 +1,12 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.79';
-import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.79';
-import { icon } from './icons.js?v=1.0.79';
-import { showToast } from './toast.js?v=1.0.79';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.79';
-import { openWindow, closeWindow } from './ui.js?v=1.0.79';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.79';
+import { state, subscribe } from './state.js?v=1.0.80';
+import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.80';
+import { icon } from './icons.js?v=1.0.80';
+import { showToast } from './toast.js?v=1.0.80';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.80';
+import { openWindow, closeWindow } from './ui.js?v=1.0.80';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.80';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

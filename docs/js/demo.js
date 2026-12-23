@@ -1,8 +1,8 @@
 // Demo data (open the app with ?demo): the example dataset from the Figma plan (board 10),
 // placed around the real today so it always looks current. No sign-in, nothing is saved.
-import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=1.0.79';
-import { normGoal, logKey, weekday } from './goals-model.js?v=1.0.79';
-import { normReminder, fromMs } from './reminders-model.js?v=1.0.79';
+import { norm, normCats, normEvent, todayStr, addDays } from './model.js?v=1.0.80';
+import { normGoal, logKey, weekday } from './goals-model.js?v=1.0.80';
+import { normReminder, fromMs } from './reminders-model.js?v=1.0.80';
 
 export function demoData() {
   const T = todayStr();

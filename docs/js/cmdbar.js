@@ -1,15 +1,15 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.79';
-import { formatHeading, formatDay, isOverdue, isDueSoon, newItemDay } from './model.js?v=1.0.79';
-import { icon } from './icons.js?v=1.0.79';
-import { showToast } from './toast.js?v=1.0.79';
-import { parseQuick } from './parse.js?v=1.0.79';
-import { addTask, addEvent } from './actions.js?v=1.0.79';
-import { presetFolder } from './folders.js?v=1.0.79';
-import { showTab } from './layout.js?v=1.0.79';
-import { windowOpen } from './ui.js?v=1.0.79';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.79';
-import { occursOn, addDays } from './model.js?v=1.0.79';
+import { state, set } from './state.js?v=1.0.80';
+import { formatHeading, formatDay, isOverdue, isDueSoon, newItemDay } from './model.js?v=1.0.80';
+import { icon } from './icons.js?v=1.0.80';
+import { showToast } from './toast.js?v=1.0.80';
+import { parseQuick } from './parse.js?v=1.0.80';
+import { addTask, addEvent } from './actions.js?v=1.0.80';
+import { presetFolder } from './folders.js?v=1.0.80';
+import { showTab } from './layout.js?v=1.0.80';
+import { windowOpen } from './ui.js?v=1.0.80';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.80';
+import { occursOn, addDays } from './model.js?v=1.0.80';
 const newDay = () => newItemDay(state.selected, state.today); // the day of an item typed without one
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
@@ -24,9 +24,9 @@ function eventHtml(p) {
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
 }
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.79';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.79';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.79';
+import { openEditor } from './editor.js?v=1.0.80';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.80';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.80';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
