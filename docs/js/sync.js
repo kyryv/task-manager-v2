@@ -35,7 +35,7 @@ export function receiveTasks(list) {
 export function receiveFolders(list) { if (!dirtyCats) set({ folders: list }); }
 
 /* ---------- settings that follow the account (meta/v2prefs); the rest stay on the device ---------- */
-export const SYNCED = ['theme', 'folderDisplay', 'checkin', 'deadlineReminder', 'remindersSince', 'holidays'];
+export const SYNCED = ['theme', 'folderDisplay', 'checkin', 'deadlineReminder', 'remindersSince', 'holidays', 'letterKeys'];
 // 1.0.76: the TASK-OS theme is gone; everyone (including people who had picked it) gets the teal look.
 export const applyTheme = () => { delete document.documentElement.dataset.theme; };
 export function setSetting(key, value) {

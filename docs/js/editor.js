@@ -1,10 +1,13 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
 import { state, set, subscribe } from './state.js?v=1.0.94';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg } from './actions.js?v=1.0.94';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder } from './actions.js?v=1.0.94';
 import { parseQuick } from './parse.js?v=1.0.94';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment } from './model.js?v=1.0.94';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.94';
 import { icon } from './icons.js?v=1.0.94';
 import { showToast } from './toast.js?v=1.0.94';
+import { halfTyped } from './timepick.js?v=1.0.94';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.94';
+import { remember, giveBack } from './focus.js?v=1.0.94';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.94';
 
 const sheet = document.getElementById('editor');
@@ -15,7 +18,7 @@ let openId = '', lastFocus = null, timer = 0;
 export function openEditor(id) {
   if (!find(id)) return;
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'task' })); // the event editor lets go of the sheet
-  lastFocus = document.activeElement;
+  lastFocus = remember();
   openId = id;
   wantDue = '';
   set({ editing: id });
@@ -31,7 +34,7 @@ export function closeEditor() {
   set({ editing: '' });
   sheet.hidden = true;
   sheet.innerHTML = '';
-  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+  giveBack(lastFocus);
 }
 export const editorOpen = () => !!openId;
 
@@ -59,11 +62,25 @@ function setClock(which, v) {
   updateTime(id, next, day);
 }
 
+/* ---------- part of a quest or task, and the order of steps (the same as dragging, for the keyboard) ---------- */
+const siblings = (t) => stepsOf(t.parent, state.tasks).sort((a, b) => a.order - b.order);
+function partHtml(t, parent) {
+  const gm = new Map(state.goals.map((g) => [g.id, g])), cut = (s) => (s.length > 60 ? s.slice(0, 58) + '…' : s);
+  const homes = homesFor(t.id, state.tasks).sort((a, b) => a.title.localeCompare(b.title));
+  const quests = homes.filter((x) => isQuest(x, gm) || isSubQuest(x, gm)), tasks = homes.filter((x) => !quests.includes(x));
+  const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map((x) => `<option value="${esc(x.id)}"${x.id === t.parent ? ' selected' : ''}>${esc(cut(x.title))}</option>`).join('')}</optgroup>` : '');
+  const all = parent ? siblings(t) : [], at = all.findIndex((x) => x.id === t.id);
+  const move = (id, label, off) => `<button type="button" class="btn" id="${id}" aria-disabled="${off}">${label}</button>`;
+  return `<div class="fld"><span id="partLbl">Part of</span><div class="partrow"><select id="edPart" aria-labelledby="partLbl"><option value="">Nothing – a task of its own</option>${group('Quests', quests)}${group('Tasks', tasks)}</select>
+    ${all.length > 1 ? `<span class="moves" role="group" aria-label="Order: ${at + 1} of ${all.length}">${move('edUp', 'Move up', at === 0)}${move('edDown', 'Move down', at === all.length - 1)}</span>` : ''}</div></div>`;
+}
+
 // What the sheet shows, as one string: it is redrawn only when this changes.
 let lastSig = '';
 function sigOf(t) {
   const kids = stepsOf(t.id, state.tasks).map((k) => k.id + k.status + k.title + k.date + k.due).join('|');
-  return [t.date, t.due, t.repeat, t.cat, t.status, t.parent, JSON.stringify(state.times[t.id] || null), kids, state.folders.length].join('·');
+  const order = t.parent ? siblings(t).findIndex((x) => x.id === t.id) + '/' + siblings(t).length : '';
+  return [t.date, t.due, t.repeat, t.cat, t.status, t.parent, order, JSON.stringify(state.times[t.id] || null), kids, state.folders.length].join('·');
 }
 function render() {
   const t = find(openId);
@@ -94,6 +111,7 @@ function render() {
       ${warnHtml(t, parent)}
       <div class="fld"><span id="stepsLbl">Steps</span><div id="edSteps"></div>
         <input type="text" id="edNewStep" placeholder="Add a step… (Enter; “due fri” works)" aria-labelledby="stepsLbl" autocomplete="off"></div>
+      ${partHtml(t, parent)}
       <label class="fld"><span>Notes</span><textarea id="edDesc" rows="4" maxlength="5000">${esc(t.desc)}</textarea></label>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
@@ -149,7 +167,8 @@ export function initEditor() {
     const saving = endTyping(e.target, flushText); if (saving) await saving;
     const t = find(openId); if (!t) return;
     const kind = kindOf(t);
-    if (e.target.id === 'edDay') setDay(openId, kind, e.target.value || '');
+    if (e.target.id === 'edPart') { if (e.target.value) makeStep(openId, e.target.value); else if (t.parent) moveToFolder(openId, t.cat); }
+    else if (e.target.id === 'edDay') setDay(openId, kind, e.target.value || '');
     else if (e.target.id === 'edStart') setClock('start', e.target.value);
     else if (e.target.id === 'edEnd') setClock('end', e.target.value);
   });
@@ -159,7 +178,10 @@ export function initEditor() {
     const saving = endTyping(b, flushText); if (saving) await saving;
     const t = find(openId); if (!t) return;
     const kind = kindOf(t);
-    if (b.dataset.menu) menuFor(b.dataset.menu, b);
+    if (b.id === 'edUp' || b.id === 'edDown') {
+      const all = siblings(t), to = all[all.findIndex((x) => x.id === t.id) + (b.id === 'edUp' ? -1 : 1)];
+      if (to) placeStep(openId, to.id, b.id === 'edDown');
+    } else if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEditor();
     else if (b.dataset.kind && b.dataset.kind !== kind) {
       if (!t.date && !t.due) { // no date yet: switch, and ask for one
@@ -197,8 +219,10 @@ export function initEditor() {
     lastSig = sig;
     const focus = document.activeElement && sheet.contains(document.activeElement) ? document.activeElement.id : '';
     if (focus === 'edTitle' || focus === 'edDesc' || focus === 'edNewStep') { renderSteps(); return; }
+    const half = halfTyped();
     render();
-    if (focus) sheet.querySelector('#' + focus)?.focus();
+    const f = focus && sheet.querySelector('#' + focus);
+    if (f) { f.focus(); half(f); }
   });
 }
 // For the heading of the sheet when opened from search etc.

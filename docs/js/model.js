@@ -460,6 +460,24 @@ export function dayMarkers(tasks, day, today = todayStr()) {
 // "Open tasks" in a folder = main tasks that are not done or deleted (steps count inside their task).
 export const openTasksIn = (catId, tasks) => tasks.filter((t) => isActive(t) && t.cat === catId && !t.parent).length;
 
+// The open tasks and quests that can take `id` as a step: never itself, one of its own steps, or a quest that counts a number.
+// The one it is in now is always there, also when it is done.
+export function homesFor(id, tasks) {
+  const own = new Set([id]), t = tasks.find((x) => x.id === id);
+  for (let more = true; more;) { more = false; tasks.forEach((x) => { if (own.has(x.parent) && !own.has(x.id)) { own.add(x.id); more = true; } }); }
+  return tasks.filter((x) => !own.has(x.id) && ((x.status === 'active' && x.kind !== 'count') || (t && x.id === t.parent)));
+}
+// The day that a key leads to in the calendar, '' for other keys. Weeks start on Monday; a month that is too short ends the move on its last day.
+export function moveDay(day, key) {
+  const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }, d = parseD(day), wd = (d.getDay() + 6) % 7;
+  if (steps[key]) return addDays(day, steps[key]);
+  if (key === 'Home') return addDays(day, -wd);
+  if (key === 'End') return addDays(day, 6 - wd);
+  if (key !== 'PageUp' && key !== 'PageDown') return '';
+  const y = d.getFullYear(), m = d.getMonth() + (key === 'PageUp' ? -1 : 1);
+  return ymd(new Date(y, m, Math.min(d.getDate(), new Date(y, m + 1, 0).getDate())));
+}
+
 /* ---------- Czech public holidays (státní a ostatní svátky; Good Friday and Easter Monday move with Easter) ---------- */
 // Easter Sunday, Gregorian calendar (Meeus / Jones / Butcher).
 export function easterSunday(y) {

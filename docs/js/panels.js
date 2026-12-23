@@ -1,8 +1,9 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
 import { state, set, loadPrefs } from './state.js?v=1.0.94';
+import { keepingFocus } from './focus.js?v=1.0.94';
 import {
-  formatHeading, addDays, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
+  formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
 } from './model.js?v=1.0.94';
 import { icon } from './icons.js?v=1.0.94';
 import { renderDay } from './day.js?v=1.0.94';
@@ -60,6 +61,7 @@ function renderCalendar(s) {
   const sel = parseD(s.selected);
   const { y, m } = s.month || { y: sel.getFullYear(), m: sel.getMonth() };
   const days = monthGrid(y, m);
+  const stop = days.includes(s.selected) ? s.selected : days.find((d) => parseD(d).getMonth() === m); // Tab stops here, the arrow keys do the rest
   const cells = days.map((d) => {
     const dt = parseD(d);
     const other = dt.getMonth() !== m;
@@ -81,7 +83,7 @@ function renderCalendar(s) {
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
     const items = hols.length + evs.length;
     const chips = hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`).join('') + evs.slice(0, Math.max(0, 2 - hols.length)).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '');
-    return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}">
+    return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}" tabindex="${d === stop ? 0 : -1}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
   }).join('');
   const wk = weekProgress(tasks, s.today);
@@ -91,13 +93,31 @@ function renderCalendar(s) {
     </div>
     <div class="cal">
       <div class="wk" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-      <div class="days" style="grid-template-rows:repeat(${days.length / 7},1fr)">${cells}</div>
+      <div class="days" role="group" aria-label="Days. The arrow keys move between them." style="grid-template-rows:repeat(${days.length / 7},1fr)">${cells}</div>
     </div>`;
 }
 
-export function renderPanels(s) { renderDay(s, visibleTasks(s), visibleEvents(s)); renderCalendar(s); renderFolders(s); keepHamster(); }
+export function renderPanels(s) { keepingFocus(() => { renderDay(s, visibleTasks(s), visibleEvents(s)); renderCalendar(s); renderFolders(s); sayKeys(); }); focusDay(); keepHamster(); }
+// A row is a list item that also reacts to keys: screen readers say so.
+const sayKeys = () => document.querySelectorAll('#grid [data-kbclick]').forEach((x) => x.setAttribute('aria-description', 'Enter opens, up and down arrows move'));
+
+// Arrow keys in the calendar: ← → a day, ↑ ↓ a week, Home and End the week, Page Up and Page Down the month.
+function calendarKey(e) {
+  const b = e.target.closest?.('.days .day'); if (!b || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const d = moveDay(b.dataset.day, e.key); if (!d) return;
+  e.preventDefault(); e.stopPropagation();
+  goTo = d;
+  selectDay(d);
+}
+let goTo = ''; // the day that gets the focus after the next redraw
+function focusDay() {
+  if (!goTo) return;
+  document.querySelector(`#p-calendar .day[data-day="${goTo}"]`)?.focus({ preventScroll: true });
+  goTo = '';
+}
 
 export function initPanels() {
+  document.getElementById('p-calendar').addEventListener('keydown', calendarKey);
   document.getElementById('grid').addEventListener('click', (e) => {
     if (wasDragging()) return;
     // a click on an empty time in the schedule starts a new event there (half-hour steps)

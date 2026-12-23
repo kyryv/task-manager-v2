@@ -57,7 +57,7 @@ const toHM = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 
 const field = (n) => (n && n.dataset && n.dataset.tp && !n.disabled ? n : null);
 const active = () => field(document.activeElement);
-let timer = 0, drag = null, wheelSum = 0, wheelElsewhere = 0;
+let clicked = null, timer = 0, drag = null, wheelSum = 0, wheelElsewhere = 0;
 
 function send(input) {
   const v = input.value;
@@ -85,7 +85,23 @@ function step(input, dir) {
   if (document.activeElement === input) input.select();
   if (drag) clearTimeout(timer); else commitSoon(input, SAVE_AFTER); // a swipe saves when the finger lifts
 }
+// An editor redraws itself while a time is being typed (the change before it was just saved): → a function that puts the
+// typed text into the new field, so no digit is lost.
+export function halfTyped() {
+  const i = active();
+  if (!i || i.value === i.dataset.prev) return () => {};
+  const text = i.value, at = i.selectionStart;
+  clearTimeout(timer);
+  return (input) => {
+    if (!input || input === i) return;
+    enhance(input);
+    input.value = text;
+    try { input.setSelectionRange(at, at); } catch {}
+    if (/^(\d{1,2}:\d{2}|\d[\d:.]*\s*[ap]\.?m\.?)$/i.test(text) && parseTime(text)) commitSoon(input, SAVE_AFTER * 2);
+  };
+}
 function enhance(input) {
+  if (input.dataset.tp) return;
   input.type = 'text';
   input.dataset.tp = '1';
   input.classList.add('tp');
@@ -123,11 +139,13 @@ export function initTimePicker() {
     const i = field(e.target); if (!i) return;
     i.select();
     const v = i.value; // not if a digit was typed in between: it would be selected, and the next digit would replace it
-    if (type === 'click') setTimeout(() => { if (active() === i && i.value === v) i.select(); });
+    if (type === 'click') { clicked = i; setTimeout(() => { if (clicked === i) clicked = null; if (active() === i && i.value === v) i.select(); }); }
   });
   document.addEventListener('focusout', (e) => { const i = field(e.target); if (i) commit(i); }, true);
   document.addEventListener('keydown', (e) => {
     const i = field(e.target); if (!i) return;
+    if (clicked === i) i.select(); // the first key came before the selection after the click
+    clicked = null;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); step(i, e.key === 'ArrowUp' ? 1 : -1); }
     else if (e.key === 'Enter') { commit(i); i.select(); }
     else if (e.key === 'Escape' && i.value !== i.dataset.prev) { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); i.value = i.dataset.prev; i.select(); }

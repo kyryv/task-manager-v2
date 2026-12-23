@@ -8,7 +8,7 @@
 // page asks this worker to refill the cache whenever it is missing.
 const VERSION = '1.0.94';
 const CACHE = 'tm2-' + VERSION;
-const JS = ['actions', 'app', 'cmdbar', 'day', 'demo', 'dnd', 'editor', 'edmenu', 'eventeditor', 'folders', 'goaleditor', 'goals-model', 'goals',
+const JS = ['actions', 'app', 'cmdbar', 'day', 'demo', 'dnd', 'editor', 'edmenu', 'eventeditor', 'focus', 'folders', 'goaleditor', 'goals-model', 'goals',
   'help', 'icons', 'layout', 'model', 'panels', 'parse', 'reminders-model', 'reminders', 'search', 'state', 'store', 'sync', 'toast', 'undo', 'ui', 'timepick', 'shark', 'hamster', 'decode', 'back'];
 const SHELL = [
   './', 'index.html', `css/tokens.css?v=${VERSION}`, `css/app.css?v=${VERSION}`, 'firebase-config.js', 'manifest.webmanifest', 'icon.svg',

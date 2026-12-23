@@ -10,6 +10,7 @@ import {
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.94';
 import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.94';
 import { icon } from './icons.js?v=1.0.94';
+import { remember, giveBack } from './focus.js?v=1.0.94';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed } from './edmenu.js?v=1.0.94';
 import { defaultBefore } from './reminders.js?v=1.0.94';
 import { taskReminder } from './reminders-model.js?v=1.0.94';
@@ -37,7 +38,7 @@ function takeSheet(kind, id) {
   if (editorOpen()) closeEditor();
   if (eventEditorOpen()) closeEventEditor();
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'goal' }));
-  if (!open) lastFocus = document.activeElement;
+  if (!open) lastFocus = remember();
   open = { kind, id };
   render();
   sheet.hidden = false;
@@ -53,7 +54,7 @@ export function closeGoalEditor() {
   open = null;
   sheet.hidden = true;
   sheet.innerHTML = '';
-  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+  giveBack(lastFocus);
 }
 
 // What the sheet shows, as one string: it is redrawn only when this changes.

@@ -3,9 +3,10 @@
 import { state, subscribe } from './state.js?v=1.0.94';
 import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.94';
 import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.94';
-import { putTime, notATime } from './timepick.js?v=1.0.94';
+import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.94';
 import { icon } from './icons.js?v=1.0.94';
 import { showToast } from './toast.js?v=1.0.94';
+import { remember, giveBack } from './focus.js?v=1.0.94';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.94';
 import { openWindow, closeWindow } from './ui.js?v=1.0.94';
 import { closeEditor, editorOpen } from './editor.js?v=1.0.94';
@@ -35,7 +36,7 @@ export function openEventEditor(id) {
   if (!find(id)) return;
   if (editorOpen()) closeEditor();
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'event' })); // the goal editor lets go of the sheet
-  lastFocus = document.activeElement;
+  lastFocus = remember();
   openId = id;
   render();
   sheet.hidden = false;
@@ -48,7 +49,7 @@ export function closeEventEditor() {
   openId = '';
   sheet.hidden = true;
   sheet.innerHTML = '';
-  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+  giveBack(lastFocus);
 }
 export const eventEditorOpen = () => !!openId;
 
@@ -153,8 +154,10 @@ export function initEventEditor() {
     lastSig = sig;
     const focus = document.activeElement && sheet.contains(document.activeElement) ? document.activeElement.id : '';
     if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(focus)) return;
+    const half = halfTyped();
     render();
-    if (focus) sheet.querySelector('#' + focus)?.focus();
+    const f = focus && sheet.querySelector('#' + focus);
+    if (f) { f.focus(); half(f); }
   });
 }
 

@@ -219,6 +219,9 @@ function settingsWindow() {
           : '<span class="muted">All folders use the new colours</span>'}</div>
         <div class="set"><span>Czech holidays</span>${seg('holidays', p.holidays || 'on', [['on', 'Show'], ['off', 'Hide']])}</div>
         <p class="note">“Show folder as” and holidays follow your account to every device. Holidays are the Czech public holidays, shown in Calendar and Day.</p></section>
+      <section class="kbset"><h4>Keyboard</h4>
+        <div class="set"><span>Single-letter keys</span>${seg('letterKeys', p.letterKeys || 'on', [['on', 'On'], ['off', 'Off']])}</div>
+        <p class="note">/ and N add or search, 1–3 go to a panel, T goes to today, ? opens Help. Turn them off if you press them by mistake or use voice input. Ctrl+K and the arrow keys always work.</p></section>
       <section><h4>Reminders</h4>
         <div class="set"><span>Deadlines</span>${seg('deadlineReminder', p.deadlineReminder || '1440', [['off', 'No reminder'], ['0', 'Same day 09:00'], ['1440', '1 day before']])}</div>
         <div class="set"><span>Notifications</span>${!('Notification' in window) ? '<span class="muted">not supported in this browser</span>'

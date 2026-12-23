@@ -8,6 +8,7 @@ import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.94';
 import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar } from './cmdbar.js?v=1.0.94';
 import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.94';
 import { showToast } from './toast.js?v=1.0.94';
+import { nextRow } from './focus.js?v=1.0.94';
 import { undoLast } from './actions.js?v=1.0.94';
 import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.94';
 import { initTimePicker, notATime } from './timepick.js?v=1.0.94';
@@ -103,12 +104,14 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); focusBar(); return; }
   if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.altKey && !ownUndo(e.target)) { e.preventDefault(); if (!e.repeat) undoLast(); return; }
   if (mod || e.altKey || typing(e.target) || e.target.getAttribute?.('role') === 'separator') return;
-  if (e.key === '/' || e.key.toLowerCase() === 'n') { e.preventDefault(); focusBar(); }
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && nextRow(e.target, e.key === 'ArrowUp' ? -1 : 1)) { e.preventDefault(); return; }
+  if (e.key === 'ArrowLeft') selectDay(addDays(state.selected, -1));
+  else if (e.key === 'ArrowRight') selectDay(addDays(state.selected, 1));
+  else if (loadPrefs().letterKeys === 'off') return; // Settings: a key pressed by mistake, or by voice input, does nothing
+  else if (e.key === '/' || e.key.toLowerCase() === 'n') { e.preventDefault(); focusBar(); }
   else if (e.key === '?') { e.preventDefault(); toggleHelp(); }
   else if (/^[1-4]$/.test(e.key)) focusPanel(KEY_PANELS[+e.key - 1]);
   else if (e.key.toLowerCase() === 't') selectDay(state.today);
-  else if (e.key === 'ArrowLeft' && !e.target.closest?.('.days')) selectDay(addDays(state.selected, -1));
-  else if (e.key === 'ArrowRight' && !e.target.closest?.('.days')) selectDay(addDays(state.selected, 1));
 });
 
 // Keep "today" right after midnight. Also redraw each minute so the schedule's “now” line moves.
