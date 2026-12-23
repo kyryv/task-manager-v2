@@ -7,7 +7,8 @@ import { initLayout, maximise, isMaximised, focusPanel, awayFromDay, showTab } f
 import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.91';
 import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar } from './cmdbar.js?v=1.0.91';
 import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.91';
-import { undoLast, showToast } from './toast.js?v=1.0.91';
+import { showToast } from './toast.js?v=1.0.91';
+import { undoLast } from './actions.js?v=1.0.91';
 import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.91';
 import { initTimePicker, notATime } from './timepick.js?v=1.0.91';
 import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.91';
@@ -74,6 +75,14 @@ const BACK = [
   [awayFromDay, () => showTab('day', { animate: true })],
 ];
 const typing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+// Ctrl+Z belongs to a text field while the last thing in it was typing: the browser takes back the letters. In a date, a
+// list or a box, and after the app has changed the text, it belongs to the app.
+let lastTyped = null; // { el, value }
+document.addEventListener('input', (e) => { lastTyped = e.isTrusted ? { el: e.target, value: e.target.value } : null; }, true);
+document.addEventListener('focusout', () => { lastTyped = null; }, true);
+const isText = (el) => el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && /^(text|search|email|number)$/.test(el.type));
+const ownUndo = (el) => typing(el) && ((isText(el) && !!lastTyped && lastTyped.el === el && lastTyped.value === el.value)
+  || (!!el.dataset.tp && el.value !== el.dataset.prev)); // a time that is not complete yet
 const KEY_PANELS = ['day', 'folders', 'calendar']; // reading order on screen
 // Rows and cards that open on click also open with Enter / Space (keyboard users).
 document.addEventListener('keydown', (e) => {
@@ -92,7 +101,7 @@ document.addEventListener('keydown', (e) => {
   // The other keys are for the app itself, not for what lies behind a window.
   if (windowOpen()) { if (mod && e.key.toLowerCase() === 'k') e.preventDefault(); return; }
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); focusBar(); return; }
-  if (mod && e.key.toLowerCase() === 'z' && !typing(e.target)) { if (undoLast()) e.preventDefault(); return; }
+  if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.altKey && !ownUndo(e.target)) { e.preventDefault(); if (!e.repeat) undoLast(); return; }
   if (mod || e.altKey || typing(e.target) || e.target.getAttribute?.('role') === 'separator') return;
   if (e.key === '/' || e.key.toLowerCase() === 'n') { e.preventDefault(); focusBar(); }
   else if (e.key === '?') { e.preventDefault(); toggleHelp(); }

@@ -1,8 +1,8 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
 import { state, set, subscribe } from './state.js?v=1.0.91';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.91';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg } from './actions.js?v=1.0.91';
 import { parseQuick } from './parse.js?v=1.0.91';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.91';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment } from './model.js?v=1.0.91';
 import { icon } from './icons.js?v=1.0.91';
 import { showToast } from './toast.js?v=1.0.91';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.91';
@@ -42,21 +42,21 @@ const asksDue = (t) => wantDue === t.id && !t.date && !t.due;
 const kindOf = (t) => ((t.due && !t.date) || asksDue(t) ? 'due' : 'date');
 function menuFor(name, anchor) {
   const id = openId, t = find(id); if (!t) return;
-  openMenu(name, anchor, { kind: 'task', id, cat: t.cat, repeat: t.repeat, onFolder: (v) => update(id, { cat: v }),
-    onRepeat: (v) => { const x = find(id); update(id, { repeat: v, ...(v && !x.date && !x.due ? { [kindOf(x)]: state.today } : {}) }); } });
+  openMenu(name, anchor, { kind: 'task', id, cat: t.cat, repeat: t.repeat, onFolder: (v) => update(id, { cat: v }, folderMsg(t.title, v)),
+    onRepeat: (v) => { const x = find(id); update(id, { repeat: v, ...(v && !x.date && !x.due ? { [kindOf(x)]: state.today } : {}) }, repeatMsg(x.title, v)); } });
 }
 const paint = (t) => paintTools('task', t.id, t.repeat);
 
 /* ---------- start and end time ---------- */
-// which = 'start' keeps the length; 'end' changes it. Clearing either one removes the time.
-async function setClock(which, v) {
+// which = 'start' keeps the length; 'end' changes it. Clearing either one removes the time. A deadline has one time.
+function setClock(which, v) {
   const id = openId, t = find(id); if (!t) return;
   const cur = state.times[id];
   if (!v) { if (cur) updateTime(id, null); return; }
-  const next = clockChange(which, v, cur);
+  const day = !t.date && !t.due ? { [kindOf(t)]: state.today } : null; // a time needs a day
+  const next = isMoment({ ...t, ...day }) ? { start: v, minutes: (cur && cur.minutes) || 60 } : clockChange(which, v, cur);
   if (next.error) { showToast(next.error); const at = document.activeElement?.id; render(); if (at) sheet.querySelector('#' + at)?.focus(); return; }
-  if (!t.date && !t.due) await update(id, { [kindOf(t)]: state.today }); // a time needs a day
-  updateTime(id, next);
+  updateTime(id, next, day);
 }
 
 // What the sheet shows, as one string: it is redrawn only when this changes.
@@ -87,7 +87,7 @@ function render() {
       </div>
       <div class="fld"><div class="whenrow">
         <div class="wcol whenday"><label for="edDay">${kind === 'due' ? 'Due' : 'Do on'}</label><span class="wfields"><input type="date" id="edDay" value="${day}"${asksDue(t) ? ' class="need" aria-describedby="edNeed"' : ''}>${day ? `<button type="button" class="clr" data-noday aria-label="No date" title="No date">${icon('close', 12)}</button>` : ''}</span></div>
-        <div class="wcol"><label for="edStart">Time</label><span class="wfields"><input type="time" id="edStart" value="${time ? time.start : ''}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="edEnd" value="${time ? addMinutes(time.start, time.minutes) : ''}" aria-label="End time"></span></div>
+        <div class="wcol"><label for="edStart">Time</label><span class="wfields"><input type="time" id="edStart" value="${time ? time.start : ''}" aria-label="${kind === 'due' ? 'Due at' : 'Start time'}">${kind === 'due' ? '' : `<span class="muted" aria-hidden="true">–</span><input type="time" id="edEnd" value="${time ? addMinutes(time.start, time.minutes) : ''}" aria-label="End time">`}</span></div>
       </div></div>
       ${asksDue(t) ? '<p class="note need" id="edNeed" role="status">Pick a due date to make this a deadline.</p>' : ''}
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
@@ -97,7 +97,8 @@ function render() {
       <label class="fld"><span>Notes</span><textarea id="edDesc" rows="4" maxlength="5000">${esc(t.desc)}</textarea></label>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
-      <button type="button" class="btn primary" data-close>${icon('check', 16)}Done</button></div>`;
+      ${t.status === 'deleted' ? '' : `<button type="button" class="btn" data-done>${t.status === 'done' ? 'Reopen' : `${icon('check', 16)}Complete`}</button>`}
+      <button type="button" class="btn primary" data-close>Close</button></div>`;
   lastSig = sigOf(t);
   paint(t);
   renderSteps();
@@ -171,14 +172,17 @@ export function initEditor() {
         return;
       }
       const day = t[kind];
-      update(openId, kind === 'date' ? { due: day || t.due, date: '' } : { date: day || t.date, due: '' });
+      update(openId, kind === 'date' ? { due: day || t.due, date: '' } : { date: day || t.date, due: '' }, `“${t.title.length > 40 ? t.title.slice(0, 38) + '…' : t.title}” is now a ${kind === 'date' ? 'deadline' : 'task'}`);
     } else if (b.hasAttribute('data-noday')) setDay(openId, kind, '');
-    else if (b.hasAttribute('data-dropother')) update(openId, kind === 'due' ? { date: '' } : { due: '' });
-    else if (b.dataset.fixdue) update(openId, { due: b.dataset.fixdue });
+    else if (b.hasAttribute('data-dropother')) update(openId, kind === 'due' ? { date: '' } : { due: '' }, kind === 'due' ? 'Date removed' : 'Deadline removed');
+    else if (b.dataset.fixdue) setDay(openId, 'due', b.dataset.fixdue);
     else if (b.dataset.stepdone) toggleDone(b.dataset.stepdone);
     else if (b.dataset.goto && !e.target.closest('[data-stepdone]')) { flushText(); openEditor(b.dataset.goto); }
     else if (b.hasAttribute('data-delete')) { const id = openId; if (await remove(id) && openId === id) closeEditor(); }
-    else if (b.hasAttribute('data-done')) { flushText(); toggleDone(openId); }
+    else if (b.hasAttribute('data-done')) { // a completed task closes the sheet, unless the user cancelled the question about its steps
+      const id = openId, wasDone = t.status === 'done';
+      if ((await toggleDone(id)) && !wasDone && openId === id) closeEditor();
+    }
   });
   // Keep the sheet in step with changes from elsewhere (other device, v1, Undo) without disturbing typing.
   subscribe(() => {

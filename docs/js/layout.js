@@ -2,6 +2,7 @@
 // sizes remembered per device, maximise one panel, and bottom tabs on phones.
 import { loadPrefs, savePrefs } from './state.js?v=1.0.91';
 import { showToast } from './toast.js?v=1.0.91';
+import { history } from './undo.js?v=1.0.91';
 import { icon } from './icons.js?v=1.0.91';
 
 const grid = document.getElementById('grid');
@@ -53,7 +54,8 @@ function drag(el, axes) {
     if (axes.includes('x')) c = 0.5;
     if (axes.includes('y')) r = 0.5;
     apply(); save();
-    showToast('Panel sizes reset', () => { c = before.c; r = before.r; apply(); save(); });
+    const back = history.push({ label: 'Panel sizes reset', run: () => { c = before.c; r = before.r; apply(); save(); } });
+    showToast('Panel sizes reset', () => { if (history.take(back)) back.run(); });
   });
   el.addEventListener('keydown', (e) => {
     const step = e.shiftKey ? 0.1 : 0.03;

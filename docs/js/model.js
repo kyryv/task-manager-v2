@@ -130,10 +130,15 @@ export function completeChanges(t, tasks, { now = Date.now(), today = todayStr()
 // the item when Undo is pressed. Everything edited since then stays, such as a note.
 // Pairs go back together: half a pair would give a date or time nobody chose (a day and a deadline, an end before its start).
 const PAIRS = [['date', 'due'], ['start', 'end']];
-export function undoItem(before, after, now) {
-  if (!after || !now) return { ...before };
+// The fields that an Undo puts back.
+export function undoKeys(before, after) {
   const back = new Set([...Object.keys(before), ...Object.keys(after)].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])));
   PAIRS.forEach((p) => { if (p.some((k) => back.has(k))) p.forEach((k) => back.add(k)); });
+  return [...back];
+}
+export function undoItem(before, after, now) {
+  if (!after || !now) return { ...before };
+  const back = undoKeys(before, after);
   const out = { ...now };
   back.forEach((k) => { if (k in before) out[k] = before[k]; else delete out[k]; });
   return out;
@@ -235,6 +240,8 @@ export const byTime = (times) => (a, b) => {
   const s = times[a.id]?.start || '', x = times[b.id]?.start || '';
   return (s ? 0 : 1) - (x ? 0 : 1) || s.localeCompare(x) || a.order - b.order || a.created - b.created;
 };
+// A deadline has one time of day: the moment it is due. A task (or a deadline that is planned for a day) has a start and an end.
+export const isMoment = (t) => !!t.due && !t.date;
 // Schedule items { s, e } in minutes: items that overlap (also through a third one) share the width, all others keep
 // the full width. → the same items, earliest first, with `lane` (0, 1 …) and `lanes` (how many share the width)
 export function shareWidth(items) {

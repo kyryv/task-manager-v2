@@ -3,8 +3,7 @@
 import { state, loadPrefs } from './state.js?v=1.0.91';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed,
-} from './model.js?v=1.0.91';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment } from './model.js?v=1.0.91';
 import { icon } from './icons.js?v=1.0.91';
 import { folderDisplay } from './folders.js?v=1.0.91';
 import { habitsForDay } from './goals.js?v=1.0.91';
@@ -107,13 +106,14 @@ function lists(tasks, events) {
 /* ---------- schedule ---------- */
 const toMin = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 export const fromMin = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+const MOMENT = 30; // a deadline is a line at its time; the text under it takes the room of half an hour
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function schedule(tasks, events) {
   const sel = state.selected;
   const dayEvents = eventsOn(events, sel);
   const allDay = dayEvents.filter((e) => !e.start);
   const items = shareWidth(tasks.filter((t) => t.status !== 'deleted' && state.times[t.id] && (t.date === sel || t.due === sel))
-    .map((t) => ({ t, s: toMin(state.times[t.id].start), e: toMin(state.times[t.id].start) + state.times[t.id].minutes }))
+    .map((t) => { const s = toMin(state.times[t.id].start); return { t, s, e: s + (isMoment(t) ? MOMENT : state.times[t.id].minutes) }; })
     .concat(dayEvents.filter((e) => e.start).map((ev) => ({ ev, s: toMin(ev.start), e: ev.end ? toMin(ev.end) : toMin(ev.start) + 60 }))));
   const first = firstHourOf(items, FIRST_HOUR);
   dayFirst = items.length ? items[0].s : null;
@@ -125,10 +125,10 @@ function schedule(tasks, events) {
       return `<div class="blk ev${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
         <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm">${fromMin(s)}–${fromMin(e)}${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span></span>${folderMark(ev)}</div>`;
     }
-    const [ic, cls] = statusIcon(t);
-    return `<div class="blk${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
+    const [ic, cls] = statusIcon(t), moment = isMoment(t);
+    return `<div class="blk${moment ? ` moment${cls === 'overdue' ? ' late' : ''}` : ''}${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">${moment ? '' : '<i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
       <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon(ic, 16)}</button>
-      <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm">${fromMin(s)}–${fromMin(e)}</span></span>${folderMark(t)}</div>`;
+      <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm">${moment ? 'due ' : ''}${fromMin(s)}${moment ? '' : '–' + fromMin(e)}</span></span>${folderMark(t)}</div>`;
   }).join('');
   let now = '';
   if (sel === state.today) {

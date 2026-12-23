@@ -10,7 +10,7 @@ import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder,
 import { toggleWithHamster } from './hamster.js?v=1.0.91';
 import { newHabit } from './goaleditor.js?v=1.0.91';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.91';
-import { formatHeading, isSeries } from './model.js?v=1.0.91';
+import { formatHeading, isSeries, isMoment } from './model.js?v=1.0.91';
 import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.91';
 
 let drag = null, justDragged = 0;
@@ -261,12 +261,13 @@ function move(e) {
     tg.classList.add('drop-on');
     drag.target = { kind: 'trash' }; text = `Delete${drag.isEvent && isSeries(drag.t) ? ' all dates' : ''} (you can undo)`;
   } else if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
-    const m = slotAt(tg, e.clientY, drag.minutes);
+    const moment = !drag.isEvent && isMoment(drag.t) && drag.t.due === tg.dataset.day; // a deadline on its own day keeps one time
+    const long = moment ? 30 : drag.minutes, m = slotAt(tg, e.clientY, long);
     const ind = tg.querySelector('.tl-drop');
     ind.hidden = false;
     ind.style.top = (m / 60 - firstHour(tg)) * HOUR_PX + 'px';
-    ind.style.height = (drag.minutes / 60) * HOUR_PX - 2 + 'px';
-    ind.textContent = `${fromMin(m)} – ${fromMin(m + drag.minutes)}${drag.isEvent && isSeries(drag.t) ? ' · all dates' : ''}`;
+    ind.style.height = (long / 60) * HOUR_PX - 2 + 'px';
+    ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${fromMin(m + drag.minutes)}`}${drag.isEvent && isSeries(drag.t) ? ' · all dates' : ''}`;
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');

@@ -1,7 +1,7 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.91';
-import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.91';
+import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.91';
 import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.91';
 import { putTime, notATime } from './timepick.js?v=1.0.91';
 import { icon } from './icons.js?v=1.0.91';
@@ -75,7 +75,7 @@ function render() {
       <label class="fld"><span>Notes</span><textarea id="evDesc" rows="4" maxlength="5000">${esc(e.desc)}</textarea></label>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
-      <button type="button" class="btn primary" data-close>${icon('check', 16)}Done</button></div>`;
+      <button type="button" class="btn primary" data-close>Close</button></div>`;
   lastSig = sigOf(e);
   paint(e);
 }
@@ -83,7 +83,7 @@ const NONE = { none: 'No folder', noneIcon: 'folder' };
 const paint = (e) => paintTools('event', e.id, e.type === 'birthday' ? '' : e.repeat);
 function menuFor(name, anchor) {
   const id = openId, e = find(id); if (!e) return;
-  openMenu(name, anchor, { kind: 'event', id, cat: e.cat, repeat: e.repeat, ...NONE, onFolder: (v) => updateEvent(id, { cat: v }), onRepeat: (v) => change({ repeat: v }, 'edTool-repeat') });
+  openMenu(name, anchor, { kind: 'event', id, cat: e.cat, repeat: e.repeat, ...NONE, onFolder: (v) => updateEvent(id, { cat: v }, folderMsg(e.title, v, 'no folder')), onRepeat: (v) => change({ repeat: v }, 'edTool-repeat') });
 }
 // Date, time, kind and repeat. A repeating event asks first; after Cancel the fields show the saved values again.
 async function change(patch, field = '') {

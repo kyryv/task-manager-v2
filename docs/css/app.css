@@ -684,6 +684,10 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
 .blk.short .title { flex: 0 1 auto; min-width: 0; }
 .blk.short .bm { flex: none; white-space: nowrap; }
 .blk.short.ev .eic { height: 100%; }
+/* a deadline: a line at its time, no end */
+.blk.moment { border: 0; border-top: 2px solid var(--soon); border-radius: 0 0 6px 6px; }
+.blk.moment.late { border-top-color: var(--overdue); }
+.blk.moment.done { border-top-color: var(--muted); }
 
 /* ---------- moving between Calendar and Day (1.0.76) ---------- */
 /* PC: the tapped day presses in (60 ms), then the new selected day springs back */

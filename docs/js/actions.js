@@ -1,9 +1,10 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which keeps the old
-// versions so it can be undone (Undo message for 5 s, or Ctrl+Z). Undo keeps later edits (undoItem in model.js).
+// versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
 import { state, savePrefs } from './state.js?v=1.0.91';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.91';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote, typedDay, movableToToday, skipChanges } from './model.js?v=1.0.91';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, seriesNote, typedDay, movableToToday, skipChanges, isMoment } from './model.js?v=1.0.91';
 import { showToast } from './toast.js?v=1.0.91';
+import { history, planUndo } from './undo.js?v=1.0.91';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.91';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.91';
 import { normReminder } from './reminders-model.js?v=1.0.91';
@@ -16,16 +17,18 @@ const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.n
 const endOrder = (parentId) => stepsOf(parentId, state.tasks).reduce((m, x) => Math.max(m, x.order), 0) + 1;
 
 // Run `make()` → { tasks: [new versions], times: {id: value|null}, added: [task ids], events, addedEvents: [ids],
-// folders: [whole new folder list] } and show `msg` with Undo.
-async function change(make, msg, extra) {
+// folders: [whole new folder list], goals, goalsWere: [goals that were not saved before, as they looked], logs, reminders }
+// and show `msg` with Undo. Without `msg` it is a quiet save, which Ctrl+Z still takes back: `label` says what it was,
+// and saves in a row with the same `key` are one step (`pause`: how long the row can pause, see undo.js). → { ...what make() gave, step }
+async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
   if (!(await beforeFirstChange())) return null;
   const res = make();
   if (!res) return null;
-  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], logs = {}, reminders = [] } = res;
+  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], goalsWere = [], logs = {}, reminders = [] } = res;
   const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || normReminder({ ...r, off: true }));
   // Undoing a new habit removes it; it must not turn up in the Trash.
   const newHabits = goals.filter((g) => g.type === 'habit' && !state.goals.some((x) => x.id === g.id)).map((g) => g.id);
-  const goalsBefore = goals.filter((g) => !newHabits.includes(g.id)).map((g) => state.goals.find((x) => x.id === g.id) || normGoal({ ...g, state: 'deleted' }));
+  const goalsBefore = goals.filter((g) => !newHabits.includes(g.id)).map((g) => state.goals.find((x) => x.id === g.id) || goalsWere.find((x) => x.id === g.id) || normGoal({ ...g, state: 'deleted' }));
   const logsBefore = Object.fromEntries(Object.keys(logs).map((k) => [k, state.logs[k] || 0]));
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean);
   const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
@@ -34,19 +37,44 @@ async function change(make, msg, extra) {
   if (folders) setFolders(folders);
   apply({ tasks, times, events, goals, logs, reminders });
   // Pairs of [before, after] per item; at Undo each one is compared with the item as it is then.
-  const pairs = (list, all) => list.map((b) => [b, all.find((x) => x.id === b.id)]);
-  const back = (list, all) => list.map(([b, a]) => ({ ...undoItem(b, a, all.find((x) => x.id === b.id)), updated: Date.now() }));
-  const was = { tasks: pairs(before, state.tasks), events: pairs(eventsBefore, state.events), goals: pairs(goalsBefore, state.goals), reminders: pairs(remsBefore, state.reminders) };
-  const undo = () => {
-    if (added.length) purge(added);
-    if (addedEvents.length) purgeEvents(addedEvents);
-    if (newHabits.length) purgeGoals(newHabits);
-    if (foldersBefore) setFolders(foldersBefore);
-    apply({ tasks: back(was.tasks, state.tasks), times: timesBefore, events: back(was.events, state.events),
-      goals: back(was.goals, state.goals), logs: logsBefore, reminders: back(was.reminders, state.reminders) });
-  };
-  if (msg) showToast(msg, undo, extra);
-  return { ...res, undo };
+  const pairs = (list, all) => list.map((b) => [b, all.find((x) => x.id === b.id)]).filter(([, a]) => a);
+  const both = (was, all, none) => Object.fromEntries(Object.entries(was).map(([k, v]) => [k, [v, all[k] || none]]));
+  const pick = (ids, all) => ids.map((id) => all.find((x) => x.id === id)).filter(Boolean);
+  const step = history.push({
+    label, key, pause,
+    tasks: pairs(before, state.tasks), events: pairs(eventsBefore, state.events), goals: pairs(goalsBefore, state.goals), reminders: pairs(remsBefore, state.reminders),
+    times: both(timesBefore, state.times, null), logs: both(logsBefore, state.logs, 0),
+    folders: folders ? [foldersBefore, state.folders.map((f) => ({ ...f }))] : null,
+    added: { tasks: pick(added, state.tasks), events: pick(addedEvents, state.events), goals: pick(newHabits, state.goals) },
+  });
+  if (msg) showToast(msg, step && (() => undoStep(step)), extra);
+  return { ...res, step };
+}
+
+/* ---------- Undo ---------- */
+// Take one step back and say which one. An item that was changed since then stays as it is (undo.js).
+function undoStep(step) {
+  if (!history.take(step)) return;
+  let text = `Undone: ${step.label}`;
+  if (step.run) step.run();
+  else {
+    const p = planUndo(step, state);
+    if (p.gone.tasks.length) purge(p.gone.tasks);
+    if (p.gone.events.length) purgeEvents(p.gone.events);
+    if (p.gone.goals.length) purgeGoals(p.gone.goals);
+    if (p.folders) setFolders(p.folders);
+    apply(p);
+    if (!p.did) text = `Not undone, because it was changed later: ${step.label}`;
+    else if (p.kept) text += ` · ${p.kept} ${p.kept === 1 ? 'item was' : 'items were'} changed later and ${p.kept === 1 ? 'stays' : 'stay'}`;
+    else if (p.trashed) text += ' · moved to Trash, because it was changed later';
+  }
+  const before = history.last();
+  showToast(text, before && (() => undoStep(before)), null, 'Undo one more');
+}
+// Ctrl+Z: the newest step, also when its message is gone.
+export function undoLast() {
+  const step = history.last();
+  if (step) undoStep(step); else showToast('Nothing to undo');
 }
 
 /* ---------- add ---------- */
@@ -105,30 +133,30 @@ export async function toggleDone(id, { withSteps } = {}) {
   // Done is the default place, also when a trophy was reopened and is achieved again
   const g = goalMap().get(id);
   const goals = g && g.trophy ? [{ ...g, trophy: false, updated: now }] : [];
-  const res = await change(() => ({ tasks: changes, goals, added: t.repeat ? [changes[1].id] : [] }), msg, extra);
+  const res = await change(() => ({ tasks: changes, goals, added: t.repeat ? [changes[1].id] : [] }), msg, extra, { label: msg || `Completed “${short(t.title)}”` });
   if (res && (isQuest(t, goalMap()) || isSubQuest(t, goalMap()))) goalDone(t);
-  if (res && quest) trophyAsk = trophyAsk.then(() => askTrophy(id, res.undo)).catch(() => {});
+  if (res && quest) trophyAsk = trophyAsk.then(() => askTrophy(id, res.step)).catch(() => {});
   return res;
 }
 // "Trophy shelf or Done?" in the middle of the screen, one goal at a time. The goal is already in Done; only a yes moves
 // it. It opens a moment later, so a double click on the checkbox cannot answer it.
 let trophyAsk = Promise.resolve();
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-async function askTrophy(id, undoDone) {
+async function askTrophy(id, doneStep) {
   await pause(400);
   while (isAsking()) await pause(200);
   const won = () => { const t = find(id); return t && t.status === 'done' ? t : null; };
   const t = won(); if (!t) return; // reopened meanwhile
   const yes = await askTrophyPlace(t.title, wonFacts(t));
   const now = won(); if (!now) return;
-  let undoShelf = null;
+  let step = doneStep;
   if (yes) {
     const g = questGoal(now, goalMap());
-    const res = await change(() => ({ goals: [{ ...g, state: g.state === 'deleted' ? 'active' : g.state, trophy: true, updated: Date.now() }] }), null);
-    undoShelf = res && res.undo;
+    const res = await change(() => ({ goals: [{ ...g, state: g.state === 'deleted' ? 'active' : g.state, trophy: true, updated: Date.now() }] }), null, null, { label: `Completed “${short(now.title)}”` });
+    step = history.join(doneStep, res && res.step);
   }
   // One Undo for both: the goal is open again.
-  showToast(yes ? `“${short(now.title)}” is on the Trophy shelf` : `“${short(now.title)}” is in Done`, () => { if (undoShelf) undoShelf(); undoDone(); });
+  showToast(yes ? `“${short(now.title)}” is on the Trophy shelf` : `“${short(now.title)}” is in Done`, step && (() => undoStep(step)));
 }
 // What it took: "20 / 20 clients", "6 steps", "25 days".
 function wonFacts(t) {
@@ -161,7 +189,7 @@ export function setDay(id, field, day) {
   const next = { ...t, [field]: day || '', updated: Date.now() };
   if (day) next[other] = '';
   const msg = !day ? (field === 'due' ? 'Deadline removed' : 'Date removed') : `${field === 'due' ? 'Deadline' : 'Planned for'} ${formatDay(day, state.today)} · “${short(t.title)}”`;
-  return change(() => ({ tasks: [next], times: !day && state.times[id] ? { [id]: null } : {} }), msg);
+  return change(() => ({ tasks: [next], times: !day && state.times[id] ? { [id]: null } : {} }), msg, null, inARow('day', id));
 }
 // Give a task a time on `day`. Its "do on" day becomes `day`; a deadline on another day is kept (plan it before).
 // Old plans → today, in one change with one Undo. Only `date` changes: deadlines, times, steps and amounts stay.
@@ -183,7 +211,7 @@ export function setTime(id, day, start, minutes) {
   if (t.due !== day) next.date = day;
   const old = state.times[id];
   const keep = minutes || (old && old.minutes) || 60;
-  return change(() => ({ tasks: [next], times: { [id]: { start, minutes: keep } } }), `${short(t.title)} · ${formatDay(day, state.today)} ${start}–${addMinutes(start, keep)}`);
+  return change(() => ({ tasks: [next], times: { [id]: { start, minutes: keep } } }), `${short(t.title)} · ${formatDay(day, state.today)} ${clockText(next, { start, minutes: keep })}`);
 }
 export function clearTime(id) {
   const t = find(id); if (!t || !state.times[id]) return;
@@ -191,19 +219,35 @@ export function clearTime(id) {
 }
 
 /* ---------- edit, delete ---------- */
-// Quiet edits from the task editor (saved, no Undo message). Steps follow their main task's folder (v1 rule).
-export async function update(id, patch) {
-  if (!find(id) || !(await beforeFirstChange())) return;
-  const t = find(id); if (!t) return; // read after the wait: another edit may have been saved meanwhile
-  const now = Date.now();
-  const out = [{ ...t, ...patch, updated: now }];
-  if ('cat' in patch && patch.cat !== t.cat) {
-    const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: patch.cat, updated: now }); walk(k.id); });
-    walk(id);
-  }
-  apply({ tasks: out });
+// Changes in the editors. With `msg` they show it with Undo. Typed text is saved quietly, after each short pause;
+// Ctrl+Z takes it back in pieces of a minute at most.
+// A date, time or number changed step by step with the arrow keys or the wheel is one step.
+const inARow = (kind, id, patch = {}) => ({ key: `${kind}:${id}:${Object.keys(patch).join()}!`, pause: 1500 });
+const typedText = (kind, id, title, patch) => ({ label: `text of “${short(title)}”`, key: `${kind}:${id}:${Object.keys(patch).join()}` });
+// Steps follow their main task's folder (v1 rule).
+export async function update(id, patch, msg = null) {
+  if (!find(id)) return null;
+  return change(() => {
+    const t = find(id); if (!t) return null; // read after the wait: another edit may have been saved meanwhile
+    const now = Date.now();
+    const out = [{ ...t, ...patch, updated: now }];
+    if ('cat' in patch && patch.cat !== t.cat) {
+      const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: patch.cat, updated: now }); walk(k.id); });
+      walk(id);
+    }
+    return { tasks: out };
+  }, msg, null, msg ? inARow('task', id, patch) : typedText('task', id, find(id).title, patch));
 }
-export function updateTime(id, value) { return change(() => ({ tasks: [], times: { [id]: value } }), null); }
+// The start and end from the editor. A task without a day also gets one (`patch`), in the same step.
+export function updateTime(id, value, patch = null) {
+  const t = find(id); if (!t) return null;
+  const next = { ...t, ...patch, updated: Date.now() };
+  return change(() => ({ tasks: patch ? [next] : [], times: { [id]: value } }),
+    value ? `${short(t.title)} · ${formatDay(next.date || next.due, state.today)} ${clockText(next, value)}` : `Time removed · “${short(t.title)}”`, null, inARow('time', id));
+}
+const clockText = (t, { start, minutes }) => (isMoment(t) ? start : `${start}–${addMinutes(start, minutes)}`);
+export const repeatMsg = (title, repeat) => (repeat ? `Repeats: ${repeatLabel(repeat)} · “${short(title)}”` : `Does not repeat any more · “${short(title)}”`);
+export const folderMsg = (title, cat, none = 'Inbox') => `Moved “${short(title)}” to ${cat ? folderName(cat) : none}`;
 // Everything under a task, at any depth, that passes `keep`.
 function under(id, keep) {
   const out = [];
@@ -244,15 +288,13 @@ export function addEvent(p, ctx = {}) {
   });
   const now = Date.now();
   const reminders = p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []; // p.reminder: { before, at }
-  return change(() => ({ events: [e], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${hiddenNote(e.cat)}`);
+  return change(() => ({ events: [e], addedEvents: [e.id], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${hiddenNote(e.cat)}`);
 }
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const minutesOf = (e) => { if (!e.start || !e.end) return 60; const [a, b] = [e.start, e.end].map((x) => x.split(':').map(Number)); return (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]); };
-export async function updateEvent(id, patch) {
-  if (!findEvent(id) || !(await beforeFirstChange())) return false;
+export async function updateEvent(id, patch, msg = null) {
   const e = findEvent(id); if (!e) return false;
-  apply({ events: [{ ...e, ...patch, updated: Date.now() }] });
-  return true;
+  return !!(await change(() => patched(id, patch), msg, null, msg ? inARow('event', id, patch) : typedText('event', id, e.title, patch)));
 }
 // A change to one date of a repeating event changes all its dates, so the app asks first and says what happens.
 async function seriesOk(e, patch, verb = 'Change') {
@@ -265,7 +307,12 @@ const patched = (id, patch) => { const e = findEvent(id); return e ? { events: [
 // Date, time, kind and repeat from the editor. → false: not changed, the user pressed Cancel
 export async function changeEvent(id, patch) {
   const e = findEvent(id);
-  return !!e && (await seriesOk(e, patch)) && updateEvent(id, patch);
+  return !!e && (await seriesOk(e, patch)) && updateEvent(id, patch, eventMsg({ ...e, ...patch }, patch) + allDates(e));
+}
+function eventMsg(e, patch) {
+  if (patch.type) return `“${short(e.title)}” is now ${/^o/.test(patch.type) ? 'an' : 'a'} ${patch.type === 'offline' ? 'offline event' : TYPE_WORD[patch.type]}`;
+  if ('repeat' in patch) return repeatMsg(e.title, e.repeat);
+  return `“${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ` ${e.start}${e.end ? '–' + e.end : ''}` : ' all day'}`;
 }
 // Drag: move an event to another day and/or time. A repeating event moves its whole series.
 export async function moveEvent(id, day, start) {
@@ -377,14 +424,16 @@ export async function addQuest({ title, cat = '', due = '', measure = 'steps', g
   const res = await change(() => ({ tasks: [t], added: [id], goals: [g] }), `New quest “${short(t.title)}”${g.focus ? ' · in Focus' : ''}`);
   return res && id;
 }
-// Quiet edits from the quest editor. taskPatch → the v1 task, goalPatch → the v2 goal document.
-export async function updateQuest(id, taskPatch = {}, goalPatch = {}) {
-  if (!find(id) || !(await beforeFirstChange())) return;
-  const t = find(id); if (!t) return;
-  const g = findGoal(id) || normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) });
-  const tp = { ...taskPatch };
-  if (goalPatch.measure) { tp.kind = goalPatch.measure === 'count' ? 'count' : ''; if (goalPatch.measure === 'count' && !t.goal && !tp.goal) tp.goal = 10; }
-  apply({ tasks: Object.keys(tp).length ? [{ ...t, ...tp, updated: Date.now() }] : [], goals: [{ ...g, ...goalPatch, updated: Date.now() }] });
+// Changes in the quest editor. taskPatch → the v1 task, goalPatch → the v2 goal document.
+export async function updateQuest(id, taskPatch = {}, goalPatch = {}, msg = null) {
+  if (!find(id)) return null;
+  return change(() => {
+    const t = find(id); if (!t) return null;
+    const g = findGoal(id) || normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) });
+    const tp = { ...taskPatch };
+    if (goalPatch.measure) { tp.kind = goalPatch.measure === 'count' ? 'count' : ''; if (goalPatch.measure === 'count' && !t.goal && !tp.goal) tp.goal = 10; }
+    return { tasks: Object.keys(tp).length ? [{ ...t, ...tp, updated: Date.now() }] : [], goals: [{ ...g, ...goalPatch, updated: Date.now() }], goalsWere: [g] };
+  }, msg, null, (msg ? inARow('quest', id, { ...taskPatch, ...goalPatch }) : typedText('quest', id, find(id).title, { ...taskPatch, ...goalPatch })));
 }
 const ymd0 = (ms) => { const d = new Date(ms || Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function setFocus(id, on) {
@@ -420,10 +469,9 @@ export async function addHabit({ title, target = 1, unit = 'times', per = 'day',
   const res = await change(() => ({ goals: [g] }), `New habit “${short(g.title)}”`);
   return res && g.id;
 }
-export async function updateHabit(id, patch) {
-  if (!findGoal(id) || !(await beforeFirstChange())) return;
-  const g = findGoal(id); if (!g) return;
-  apply({ goals: [{ ...g, ...patch, updated: Date.now() }] });
+export async function updateHabit(id, patch, msg = null) {
+  const h = findGoal(id); if (!h) return null;
+  return change(() => { const g = findGoal(id); return g ? { goals: [{ ...g, ...patch, updated: Date.now() }] } : null; }, msg, null, msg ? inARow('habit', id, patch) : typedText('habit', id, h.title, patch));
 }
 export function removeGoal(id) {
   const g = findGoal(id); if (!g) return;

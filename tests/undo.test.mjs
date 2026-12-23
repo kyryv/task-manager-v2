@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeHistory, mergeSteps, planUndo, undoFolders, isEmpty, changedSince } from '../docs/js/undo.js';
+import { norm, normEvent, completeChanges, isMoment } from '../docs/js/model.js';
+
+const TODAY = '2026-12-14';
+const task = (o) => norm({ id: 'a', title: 'Gym', date: TODAY, order: 1, created: 1, updated: 1, ...o });
+const data = (o) => ({ tasks: [], events: [], goals: [], reminders: [], times: {}, logs: {}, folders: [], ...o });
+const text = (from, to, id = 'a') => ({ label: 'text', key: `task:${id}:desc`, tasks: [[task({ id, desc: from }), task({ id, desc: to })]] });
+
+/* ---------- the list ---------- */
+test('five changes, five times Undo, newest first', () => {
+  const h = makeHistory();
+  for (let i = 1; i <= 5; i++) h.push({ label: i, tasks: [[task({ order: i }), task({ order: i + 1 })]] });
+  const out = [];
+  for (let s = h.last(); s; s = h.last()) { out.push(s.label); h.take(s); }
+  assert.deepEqual(out, [5, 4, 3, 2, 1]);
+});
+test('the list keeps 20 steps, and a step can be undone only once', () => {
+  const h = makeHistory();
+  for (let i = 1; i <= 25; i++) h.push({ label: i, times: { a: [null, { start: '10:00', minutes: i }] } });
+  assert.equal(h.size(), 20);
+  const s = h.last();
+  assert.equal(h.take(s), true);
+  assert.equal(h.take(s), false);
+});
+test('a change that changes nothing is not a step', () => {
+  const h = makeHistory();
+  assert.equal(h.push({ label: 'x', tasks: [[task(), task({ updated: 9 })]] }), null);
+  assert.equal(h.size(), 0);
+  assert.equal(isEmpty({ label: 'panels', run() {} }), false);
+});
+test('typing is one step while the pauses are short, but never more than a minute', () => {
+  const h = makeHistory();
+  h.push(text('', 'a'), 0); h.push(text('a', 'ab'), 5000);
+  assert.equal(h.size(), 1);
+  assert.deepEqual(h.last().tasks[0].map((x) => x.desc), ['', 'ab']);
+  h.push(text('ab', 'abc'), 30000); // a long pause
+  assert.equal(h.size(), 2);
+  for (let i = 1; i <= 9; i++) h.push(text('abc' + 'd'.repeat(i - 1), 'abc' + 'd'.repeat(i)), 30000 + i * 8000);
+  assert.equal(h.size(), 3); // more than a minute
+  h.push(text('', 'x', 'b'), 102100); // another task
+  assert.equal(h.size(), 4);
+});
+test('text that is typed and taken away again leaves no step', () => {
+  const h = makeHistory();
+  h.push(text('', 'a'), 0); h.push(text('a', ''), 1000);
+  assert.equal(h.size(), 0);
+});
+test('two steps that belong together are one: completed, then put on the Trophy shelf', () => {
+  const h = makeHistory();
+  const a = h.push({ label: 'done', tasks: [[task(), task({ status: 'done' })]] });
+  const b = h.push({ label: 'shelf', goals: [[{ id: 'a' }, { id: 'a', trophy: true }]] });
+  const s = h.join(a, b);
+  assert.equal(h.size(), 1);
+  assert.equal(s.tasks.length + s.goals.length, 2);
+  assert.equal(mergeSteps({ added: { tasks: [task()] } }, { tasks: [[task(), task({ desc: 'x' })]] }).tasks.length, 0); // Undo removes the new task anyway
+});
+
+/* ---------- what Undo does ---------- */
+test('an older step goes back and keeps a note that was typed later', () => {
+  const step = { tasks: [[task(), task({ date: '2026-12-20' })]] };
+  const p = planUndo(step, data({ tasks: [task({ date: '2026-12-20', desc: 'Ask Ivan', updated: 7 })] }), 50);
+  assert.equal(p.tasks[0].date, TODAY);
+  assert.equal(p.tasks[0].desc, 'Ask Ivan');
+  assert.equal(p.kept, 0);
+});
+test('Undo never writes old text over newer text from another device', () => {
+  const p = planUndo(text('old', 'mine'), data({ tasks: [task({ desc: 'from the phone' })] }));
+  assert.deepEqual([p.did, p.kept, p.tasks.length], [false, 1, 0]);
+  assert.equal(changedSince(task(), task({ date: '2026-12-20' }), task({ date: '', due: '2026-12-20' })), true); // day and deadline are a pair
+});
+test('many tasks: only the one that was changed later stays', () => {
+  const ids = ['a', 'b', 'c'], step = { tasks: ids.map((id) => [task({ id, date: '2026-12-10' }), task({ id })]) };
+  const p = planUndo(step, data({ tasks: ids.map((id) => task({ id, date: id === 'b' ? '2026-12-30' : TODAY })) }));
+  assert.deepEqual(p.tasks.map((t) => t.id), ['a', 'c']);
+  assert.deepEqual([p.did, p.kept], [true, 1]);
+});
+test('a day and its time go back together or not at all', () => {
+  const step = { tasks: [[task(), task({ date: '2026-12-20' })]], times: { a: [null, { start: '10:00', minutes: 60 }] } };
+  const now = (start) => data({ tasks: [task({ date: '2026-12-20' })], times: { a: { minutes: 60, start } } });
+  assert.deepEqual(planUndo(step, now('10:00')).times, { a: null });
+  const p = planUndo(step, now('12:00'));
+  assert.deepEqual([p.did, p.kept, p.times], [false, 1, {}]);
+});
+test('Undo of a new item removes it, also an event', () => {
+  const e = normEvent({ id: 'e', title: 'Call', date: TODAY, created: 1, updated: 1 });
+  const p = planUndo({ added: { events: [e], tasks: [task()] } }, data({ events: [{ ...e, updated: 5 }], tasks: [task({ order: 9 })] }));
+  assert.deepEqual(p.gone, { tasks: ['a'], events: ['e'], goals: [] });
+  assert.equal(p.trashed, 0);
+});
+test('a new item that was changed or got steps later goes to Trash instead', () => {
+  const step = { added: { tasks: [task()] } };
+  const p = planUndo(step, data({ tasks: [task({ desc: 'typed on the phone' })] }), 50);
+  assert.deepEqual([p.gone.tasks, p.trashed, p.tasks[0].status, p.tasks[0].desc], [[], 1, 'deleted', 'typed on the phone']);
+  assert.equal(planUndo(step, data({ tasks: [task(), task({ id: 'k', parent: 'a' })] })).trashed, 1);
+  assert.equal(planUndo({ added: { goals: [{ id: 'h', type: 'habit' }] } }, data({ goals: [{ id: 'h', type: 'habit' }], logs: { 'h_2026-12-14': 3 } })).goals[0].state, 'deleted');
+});
+test('an item that was deleted forever does not come back', () => {
+  const p = planUndo({ tasks: [[task(), task({ status: 'deleted' })]], added: { tasks: [task({ id: 'b' })] } }, data());
+  assert.deepEqual([p.did, p.tasks.length], [false, 0]);
+});
+test('a repeating task that was completed again keeps both records in Done', () => {
+  const before = task({ repeat: '1d' }), [moved, copy] = completeChanges(before, [before], { now: 9, today: TODAY, id: () => 'copy' });
+  const step = { tasks: [[before, moved]], added: { tasks: [copy] } };
+  const ok = planUndo(step, data({ tasks: [moved, copy] }));
+  assert.deepEqual([ok.tasks[0].date, ok.gone.tasks], [TODAY, ['copy']]);
+  const later = planUndo(step, data({ tasks: [{ ...moved, date: '2026-12-16' }, copy] }));
+  assert.deepEqual([later.did, later.gone.tasks], [false, []]);
+});
+test('reading a reminder does not block Undo', () => {
+  const r = { id: 't_a', target: 'a', before: 60, off: true, readUntil: 1 };
+  const p = planUndo({ reminders: [[r, { ...r, off: false, readUntil: 2 }]] }, data({ reminders: [{ ...r, off: false, readUntil: 99 }] }), 50);
+  assert.deepEqual([p.reminders[0].off, p.reminders[0].readUntil], [true, 99]);
+});
+test('the amount of a habit goes back, unless it was changed again', () => {
+  const step = { logs: { 'h_2026-12-14': [3, 4] } };
+  assert.deepEqual(planUndo(step, data({ logs: { 'h_2026-12-14': 4 } })).logs, { 'h_2026-12-14': 3 });
+  assert.equal(planUndo(step, data({ logs: { 'h_2026-12-14': 6 } })).did, false);
+});
+
+/* ---------- folders ---------- */
+const F = (id, o) => ({ id, name: id, color: '#111111', parent: '', icon: 'folder', ...o });
+test('a deleted folder comes back at its place, and a later name of another folder stays', () => {
+  const before = [F('a'), F('b'), F('c')], after = [F('a'), F('c')];
+  assert.deepEqual(undoFolders(before, after, after).list.map((f) => f.id), ['a', 'b', 'c']);
+  const r = undoFolders(before, after, [F('a'), F('c', { name: 'New name' })]);
+  assert.deepEqual(r.list.map((f) => f.name), ['a', 'b', 'New name']);
+});
+test('a new folder that is in use stays', () => {
+  const before = [F('a')], after = [F('a'), F('n')], now = [F('a', { name: 'x' }), F('n')];
+  assert.deepEqual(undoFolders(before, after, now).list.map((f) => f.id), ['a']);
+  assert.deepEqual(undoFolders(before, after, now, (id) => id === 'n'), { list: now, kept: 1 });
+  const p = planUndo({ folders: [before, after] }, data({ folders: after, tasks: [task({ cat: 'n' })] }));
+  assert.equal(p.folders, null);
+  assert.equal(p.kept, 1);
+});
+test('the old order of folders comes back', () => {
+  const before = [F('a'), F('b'), F('c')], after = [F('c'), F('a'), F('b')], now = [F('c'), F('a', { name: 'x' }), F('b'), F('new')];
+  assert.deepEqual(undoFolders(before, after, now).list.map((f) => f.id), ['a', 'b', 'c', 'new']);
+});
+
+test('a deadline is a moment; a task, or a deadline planned for a day, is not', () => {
+  assert.equal(isMoment(task({ date: '', due: TODAY })), true);
+  assert.equal(isMoment(task()), false);
+  assert.equal(isMoment(task({ due: '2026-12-20' })), false);
+});
