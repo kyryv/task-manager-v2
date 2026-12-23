@@ -223,7 +223,7 @@ export function addEvent(p, ctx = {}) {
     cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: p.desc || '',
   });
   const now = Date.now();
-  const reminders = p.remind != null && p.remind !== '' ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, before: +p.remind, created: now, readUntil: now, updated: now }] : [];
+  const reminders = p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []; // p.reminder: { before, at }
   return change(() => ({ events: [e], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}`);
 }
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };

@@ -3,7 +3,7 @@
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
 import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.80';
 import { formatDay, addDays } from './model.js?v=1.0.80';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, DAY_START } from './reminders-model.js?v=1.0.80';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.80';
 import { isQuest } from './goals-model.js?v=1.0.80';
 import { setReminder, readReminders } from './actions.js?v=1.0.80';
 import { setSetting } from './sync.js?v=1.0.80';
@@ -181,22 +181,23 @@ function check() {
 /* ---------- the reminder menu in the editors (edmenu.js) ---------- */
 // kind 'task' (tasks, deadlines, quests) | 'event' | 'habit'
 // What a task, deadline or event can choose from, and what is set now: { opts: [[value, label]], cur, atVal, next, label }.
-export function reminderChoices(kind, id) {
+// draft: an event that is not saved yet: { item: { type, date }, r: { before, at } or null }
+export function reminderChoices(kind, id, draft = null) {
   const byId = new Map(state.reminders.map((r) => [r.id, r]));
   if (kind === 'habit') {
     const r = byId.get(remId('habit', id)), on = !!(r && !r.off && r.time);
     return { opts: [['', 'None'], ['at', 'On planned days at…']], cur: on ? 'at' : '', atVal: on ? r.time : DAY_START, next: '', label: on ? `planned days at ${r.time}` : '' };
   }
-  const item = kind === 'task' ? state.tasks.find((t) => t.id === id) : state.events.find((e) => e.id === id);
+  const item = draft ? draft.item : kind === 'task' ? state.tasks.find((t) => t.id === id) : state.events.find((e) => e.id === id);
   if (!item) return null;
-  const r = kind === 'task' ? taskReminder(item, byId, defaultBefore()) : byId.get(remId('event', id));
+  const r = draft ? draft.r : kind === 'task' ? taskReminder(item, byId, defaultBefore()) : byId.get(remId('event', id));
   const hasDay = kind === 'event' || !!(item.due || item.date);
   const cur = r && r.auto ? String(r.before) : choiceOf(r);
   const before = kind === 'event' && item.type === 'birthday' ? [...BEFORE_OPTIONS, MONTH_OPTION] : BEFORE_OPTIONS;
   const opts = [['', 'None'], ...(hasDay ? before.map(([m, l]) => [String(m), l + (r && r.auto && r.before === m ? ' (default)' : '')]) : []), ['at', 'On a date and time…']];
   const atVal = r && r.at ? r.at : `${(kind === 'task' ? item.due || item.date : item.date) || state.today}T${DAY_START}`;
-  const st = r ? remStatus(r, ctx(), Date.now(), 0) : null;
-  const next = st && st.next ? when(st.next) : '';
+  const at = !r ? 0 : draft ? r.at && toMs(r.at) : remStatus(r, ctx(), Date.now(), 0).next;
+  const next = at ? when(at) : '';
   return { opts, cur, atVal, next, label: cur === '' ? '' : cur === 'at' ? next || 'on a date and time' : (opts.find(([v]) => v === cur) || ['', 'set'])[1] };
 }
 export function chooseReminder(kind, id, v, at) {

@@ -136,7 +136,7 @@ function choose(i) {
   }
   close();
   if (o.kind === 'newquest') { newQuest(o.title); return; }
-  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, date: p.date || p.due || newDay(), start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '' }); return; }
+  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, date: p.date || p.due || newDay(), start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '', repeat: p.repeat || '', ...(p.cat ? { cat: p.cat } : {}) }); return; }
   if (o.kind === 'newhabit') { newHabit(o.title); return; }
   if (o.kind === 'habit') { set({ openFolder: 'habits' }); openHabitEditor(o.goal.id); return; }
   if (o.kind === 'task' && [isQuest, isSubQuest].some((is) => is(o.task, new Map(state.goals.map((g) => [g.id, g]))))) { set({ openFolder: 'quests' }); openQuestEditor(o.task.id); return; }

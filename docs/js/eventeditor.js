@@ -6,14 +6,13 @@ import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.80';
 import { putTime } from './timepick.js?v=1.0.80';
 import { icon } from './icons.js?v=1.0.80';
 import { showToast } from './toast.js?v=1.0.80';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.80';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.80';
 import { openWindow, closeWindow } from './ui.js?v=1.0.80';
 import { closeEditor, editorOpen } from './editor.js?v=1.0.80';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const find = (id) => state.events.find((e) => e.id === id);
-const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];
 let openId = '', lastFocus = null, timer = 0;
 
@@ -53,15 +52,6 @@ export function closeEventEditor() {
 }
 export const eventEditorOpen = () => !!openId;
 
-function folderOptions(sel) {
-  const out = [`<option value=""${!sel ? ' selected' : ''}>No folder</option>`];
-  const add = (parent, depth) => state.folders.filter((f) => (f.parent || '') === parent).forEach((f) => {
-    out.push(`<option value="${esc(f.id)}"${f.id === sel ? ' selected' : ''}>${'— '.repeat(depth)}${esc(f.name)}</option>`);
-    add(f.id, depth + 1);
-  });
-  add('', 0);
-  return out.join('');
-}
 // What the sheet shows, as one string: it is redrawn only when this changes.
 let lastSig = '';
 const sigOf = (e) => [e.type, e.date, e.start, e.end, e.repeat, e.cat, state.folders.length].join('·');
@@ -169,32 +159,47 @@ export function initEventEditor() {
 }
 
 /* ---------- New event (Calendar "+ Event", a click on the schedule, the command bar) ---------- */
-export function newEvent({ title = '', date = state.selected, start = '', end = '', type = 'offline' } = {}) {
+// Folder, repeat and reminder: the same chip, icons and menus as in the editors. Nothing is saved before "Add event".
+export function newEvent({ title = '', date = state.selected, start = '', end = '', type = 'offline', repeat = '', cat = state.folderFilter } = {}) {
   let d = document.getElementById('eventDlg');
   if (!d) {
     d = document.createElement('div');
     d.className = 'modal'; d.id = 'eventDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'neTitle');
     document.getElementById('app').appendChild(d);
   }
-  const st = { type, remind: type === 'birthday' ? '1440' : '', place: '', link: '', repeat: '', cat: state.folderFilter };
+  const dayBefore = { before: 1440, at: '' }; // a birthday has a reminder from the start
+  const st = { type, reminder: type === 'birthday' ? dayBefore : null, place: '', link: '', repeat, cat };
   if (start && !end) end = addMinutes(start, 60);
   let badEnd = '', msg = ''; // an end that is not possible stays in its field, with the reason, until it is right
   const draw = () => {
     const bday = st.type === 'birthday';
+    closeMenu();
     d.innerHTML = `<div class="modalcard">
-      <h2 id="neTitle">${icon(st.type, 20)} New ${bday ? 'birthday' : 'event'}</h2>
+      <div class="shead"><h2 id="neTitle">${icon(st.type, 20)} New ${bday ? 'birthday' : 'event'}</h2><span class="grow"></span>${toolBtn('reminder', 'ne')}${bday ? '' : toolBtn('repeat', 'ne')}</div>
+      ${bday ? '' : '<div class="crumbs"></div>'}
       <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <div class="fld">${whenRow('ne', { date, start, end }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span></div>
-      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}
-      <div class="frow2"><label class="fld"><span>Repeat</span><select id="neRepeat">${REPEATS.map(([v, l]) => `<option value="${v}"${v === st.repeat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-        <label class="fld"><span>Folder</span><select id="neFolder">${folderOptions(st.cat)}</select></label></div>`}
-      <label class="fld"><span>Reminder</span><select id="neRemind">${[['', 'None'], ['0', bday ? 'On the day, 09:00' : 'At the start'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', bday ? '1 day before, 09:00' : '1 day before'], ['10080', '1 week before'], ...(bday ? [['43200', '1 month before, 09:00']] : [])]
-        .map(([v, l]) => `<option value="${v}"${v === st.remind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="fld">${whenRow('ne', { date, start, end }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
+      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}`}
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
     showTimes();
+    showOptions();
+  };
+  const draft = () => ({ item: { type: st.type, date }, r: st.reminder });
+  // The icons light up as in the editor. A line says what is set, because a phone shows no tooltip.
+  const showOptions = () => {
+    const chip = d.querySelector('.crumbs'), had = chip && chip.contains(document.activeElement);
+    if (chip) { chip.innerHTML = folderChip(st.cat, { ...NONE, pre: 'ne' }); if (had) chip.firstElementChild.focus(); }
+    const bday = st.type === 'birthday', set = paintTools('event', '', bday ? '' : st.repeat, { host: d, draft: draft() });
+    d.querySelector('#neOptions').textContent = [set.repeat && 'Repeats ' + set.repeat, set.reminder && 'Reminder: ' + set.reminder].filter(Boolean).join(' · ');
+  };
+  const openOptions = (name, anchor) => {
+    keep();
+    openMenu(name, anchor, { kind: 'event', id: '', cat: st.cat, repeat: st.repeat, ...NONE, host: d.querySelector('.modalcard'), draft: draft(),
+      onFolder: (v) => { st.cat = v; showOptions(); }, onRepeat: (v) => { st.repeat = v; showOptions(); },
+      onReminder: (v, at) => { st.reminder = v === '' ? null : v === 'at' ? { before: null, at: at.slice(0, 16) } : { before: +v, at: '' }; showOptions(); } });
   };
   // The fields are filled in place, not drawn again: Tab and a click on "Add event" keep their target.
   const showTimes = () => {
@@ -214,7 +219,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
   const keep = () => { // keep what was typed and chosen when the kind changes: the form is drawn again
     const v = (id, old) => d.querySelector('#' + id)?.value ?? old;
     title = v('neName', title); date = v('neDate') || date;
-    st.place = v('nePlace', st.place); st.link = v('neLink', st.link); st.repeat = v('neRepeat', st.repeat); st.cat = v('neFolder', st.cat);
+    st.place = v('nePlace', st.place); st.link = v('neLink', st.link);
   };
   draw();
   openWindow(d, { typed: () => { keep(); return title.trim() || st.place.trim() || st.link; } });
@@ -227,22 +232,27 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     const v = (id) => d.querySelector('#' + id)?.value || '';
     const timed = st.type !== 'birthday';
     if (timed && badEnd) { d.querySelector('#neEnd').focus(); return; }
+    closeMenu();
     saving = true;
     const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: timed && start ? { start, end } : null,
-      place: v('nePlace').trim(), repeat: v('neRepeat'), cat: v('neFolder'), remind: v('neRemind') }, {});
+      place: v('nePlace').trim(), repeat: timed ? st.repeat : '', cat: timed ? st.cat : '', reminder: st.reminder }, {});
     saving = false;
     if (added) closeWindow(d); // not added: Cancel in the backup question, so the text stays
   };
+  let hadMenu = false; // a click beside the card closes only the open menu
+  d.onpointerdown = () => { hadMenu = menuOpen(); };
   d.onclick = (e) => {
+    if (e.target === d && hadMenu) { e.stopPropagation(); return; }
     const b = e.target.closest('button');
+    if (b && b.dataset.menu) { openOptions(b.dataset.menu, b); return; }
     if (b && b.hasAttribute('data-x')) { closeWindow(d); return; }
     if (b && b.hasAttribute('data-allday')) { setTime('start', ''); d.querySelector('#neDate').focus(); return; }
-    if (b && b.dataset.netype && b.dataset.netype !== st.type) { keep(); st.remind = d.querySelector('#neRemind')?.value ?? st.remind; if (b.dataset.netype === 'birthday' && !st.remind) st.remind = '1440'; st.type = b.dataset.netype; draw(); d.querySelector('[data-netype="' + st.type + '"]').focus(); }
+    if (b && b.dataset.netype && b.dataset.netype !== st.type) { keep(); if (b.dataset.netype === 'birthday' && !st.reminder) st.reminder = dayBefore; st.type = b.dataset.netype; draw(); d.querySelector('[data-netype="' + st.type + '"]').focus(); }
     else if (b && b.hasAttribute('data-ok')) go();
   };
   d.onchange = (e) => {
     if (e.target.id === 'neStart') setTime('start', e.target.value);
     else if (e.target.id === 'neEnd') setTime('end', e.target.value);
   };
-  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.edmenu')) { e.preventDefault(); go(); } };
 }

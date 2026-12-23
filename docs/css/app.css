@@ -951,11 +951,13 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .fld .wfields input.tp { width: 68px; padding-left: 6px; padding-right: 6px; }
 .wfields .clr { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .whenmsg { color: var(--overdue); font-size: var(--fs-sm); }
-.whenmsg:empty { display: none; }
+.whenmsg:empty, #neOptions:empty { display: none; }
+#eventDlg .modalcard { position: relative; } /* its menus are placed in the card */
+#eventDlg .shead { padding: 0; border: 0; }
 .wfields .clr:hover { background: var(--card); color: var(--text); }
 @media (pointer: coarse) { .edmenu button { min-height: 42px; } .wfields .clr { width: 32px; height: 32px; } }
 @media (max-width: 420px) { .whenrow { gap: 8px; } .wfields { gap: 4px; } .fld .wfields input.tp { width: 60px; }
-  #eventDlg .modalcard { padding: 20px 14px; } #eventDlg .whenrow input[type="date"] { padding-left: 7px; padding-right: 7px; } } /* the year fits at 360 px */
+  #eventDlg .modalcard { padding: 16px 14px; } #eventDlg .whenrow input[type="date"] { padding-left: 7px; padding-right: 7px; } } /* the year fits at 360 px */
 .edmenu-at .small { display: block; margin-top: 6px; }
 @media (max-width: 420px) { .sfoot { gap: 6px; } .sfoot .btn { padding-left: 11px; padding-right: 11px; } }
 /* ---------- "Quest achieved": the trophy window (plain app card, line icon with the folder glow) ---------- */
