@@ -1,7 +1,7 @@
 // Task Manager v2 — app start. Phase 3: events (online, offline, birthdays) on top of Phase 2 (tasks).
 // Open with ?demo to try it on the example data from the Figma plan without signing in.
 import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.78';
-import { todayStr, addDays } from './model.js?v=1.0.78';
+import { todayStr, addDays, dayChange } from './model.js?v=1.0.78';
 import { icon } from './icons.js?v=1.0.78';
 import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=1.0.78';
 import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.78';
@@ -74,9 +74,13 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight' && !e.target.closest?.('.days')) selectDay(addDays(state.selected, 1));
 });
 
-// Keep "today" right after midnight.
-// Also redraw each minute so the schedule's “now” line moves.
-setInterval(() => { const t = todayStr(); set(t !== state.today ? { today: t } : {}); }, 60000);
+// Keep "today" right after midnight. Also redraw each minute so the schedule's “now” line moves.
+setInterval(() => set(dayChange(state, todayStr())), 60000);
+// Coming back to a tab or computer that was asleep: do not wait for the next minute. Only a new day may redraw here,
+// because a redraw at focus would swallow the click that brought the user back.
+const wake = () => { if (todayStr() !== state.today) set(dayChange(state, todayStr())); };
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('focus', wake);
 
 function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
 

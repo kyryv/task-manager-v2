@@ -99,6 +99,33 @@ export function completeChanges(t, tasks, { now = Date.now(), today = todayStr()
   return [moved, copy, ...kids];
 }
 
+/* ---------- Undo ---------- */
+// Undo puts back only the fields that the action changed. `before` and `after` are the item around the action, `now` is
+// the item when Undo is pressed. Everything edited since then stays, such as a note.
+// Pairs go back together: half a pair would give a date or time nobody chose (a day and a deadline, an end before its start).
+const PAIRS = [['date', 'due'], ['start', 'end']];
+export function undoItem(before, after, now) {
+  if (!after || !now) return { ...before };
+  const back = new Set([...Object.keys(before), ...Object.keys(after)].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])));
+  PAIRS.forEach((p) => { if (p.some((k) => back.has(k))) p.forEach((k) => back.add(k)); });
+  const out = { ...now };
+  back.forEach((k) => { if (k in before) out[k] = before[k]; else delete out[k]; });
+  return out;
+}
+
+/* ---------- the day new items get, and midnight ---------- */
+// The day shown in Day, but never a past one: the item would be late at once.
+export const newItemDay = (selected, today) => (selected < today ? today : selected);
+// The clock says `now` while the app still shows `today`. Day moves on if it showed today, and Calendar if it showed
+// this month. A day or month the user picked stays.
+export function dayChange({ today, selected, month }, now) {
+  if (now === today) return {};
+  if (selected !== today) return { today: now };
+  const was = parseD(today), is = parseD(now);
+  const thisMonth = month && month.y === was.getFullYear() && month.m === was.getMonth();
+  return { today: now, selected: now, ...(thisMonth ? { month: { y: is.getFullYear(), m: is.getMonth() } } : {}) };
+}
+
 /* ---------- task format: exactly the 18 fields v1 writes ---------- */
 export const TASK_FIELDS = ['id', 'title', 'desc', 'q', 'cat', 'date', 'due', 'repeat', 'kind', 'goal', 'count',
   'parent', 'subs', 'order', 'created', 'status', 'closedAt', 'updated'];

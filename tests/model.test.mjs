@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7, monthGrid, dayMarkers,
+  undoItem, newItemDay, dayChange, normEvent, completeChanges,
 } from '../docs/js/model.js';
 
 const TODAY = '2026-12-14'; // Monday — the date used in every Figma mockup
@@ -133,4 +134,72 @@ test('isRoot: open steps of a finished or deleted main task stand on their own',
   assert.equal(isRoot(step, parent('deleted')), true);
   assert.equal(isRoot(step, [step]), true);
   assert.equal(isRoot({ id: 'p', parent: '' }, []), true);
+});
+
+/* ---------- Undo ---------- */
+const task = (o) => norm({ id: 'a', title: 'Gym', date: TODAY, order: 1, created: 1, updated: 1, ...o });
+
+test('Undo puts the date back and keeps a note that was typed later', () => {
+  const before = task(), after = { ...before, date: '2026-12-20', updated: 2 };
+  const out = undoItem(before, after, { ...after, desc: 'Ask Ivan', title: 'Gym — legs', cat: 'work', updated: 3 });
+  assert.equal(out.date, TODAY);
+  assert.equal(out.desc, 'Ask Ivan');
+  assert.equal(out.title, 'Gym — legs');
+  assert.equal(out.cat, 'work');
+  assert.deepEqual(Object.keys(norm(out)).sort(), [...TASK_FIELDS].sort());
+});
+
+test('Undo without later edits gives the old item back', () => {
+  const before = task({ desc: 'old', due: '' }), after = { ...before, status: 'done', closedAt: 5, updated: 5 };
+  assert.deepEqual({ ...undoItem(before, after, after), updated: 0 }, { ...before, updated: 0 });
+});
+
+test('Undo of a completed repeating task moves it back and keeps later notes', () => {
+  const before = task({ repeat: '1d' });
+  const [after] = completeChanges(before, [before], { now: 9, today: TODAY, id: () => 'copy' });
+  const out = undoItem(before, after, { ...after, desc: 'later' });
+  assert.equal(after.date, '2026-12-15');
+  assert.equal(out.date, TODAY);
+  assert.equal(out.desc, 'later');
+});
+
+test('Undo puts day and deadline back together', () => {
+  // Dragged to another day, then switched to a deadline in the editor.
+  const before = task(), after = { ...before, date: '2026-12-20' };
+  const out = undoItem(before, after, { ...after, date: '', due: '2026-12-20' });
+  assert.equal(out.date, TODAY);
+  assert.equal(out.due, '');
+});
+
+test('Undo puts start and end of an event back together', () => {
+  const before = normEvent({ id: 'e', title: 'Call', date: TODAY, start: '10:00', end: '11:00', created: 1, updated: 1 });
+  const after = { ...before, end: '12:00' };
+  const out = normEvent(undoItem(before, after, { ...after, start: '11:30', place: 'Room 4' }));
+  assert.equal(out.start, '10:00');
+  assert.equal(out.end, '11:00');
+  assert.equal(out.place, 'Room 4');
+});
+
+test('Undo removes a field that the action added, and restores an item that is gone', () => {
+  assert.deepEqual(undoItem({ id: 'q', focus: true }, { id: 'q', focus: true, trophy: true }, { id: 'q', focus: false, trophy: true }), { id: 'q', focus: false });
+  assert.deepEqual(undoItem({ id: 'q', a: 1 }, { id: 'q', a: 2 }, undefined), { id: 'q', a: 1 });
+});
+
+/* ---------- the day for new items, and midnight ---------- */
+test('new items get the day shown, but never a past one', () => {
+  assert.equal(newItemDay('2026-12-13', TODAY), TODAY);
+  assert.equal(newItemDay(TODAY, TODAY), TODAY);
+  assert.equal(newItemDay('2026-12-20', TODAY), '2026-12-20');
+});
+
+test('midnight: the day moves on only if it showed today', () => {
+  assert.deepEqual(dayChange({ today: TODAY, selected: TODAY, month: null }, TODAY), {});
+  assert.deepEqual(dayChange({ today: TODAY, selected: TODAY, month: null }, '2026-12-15'), { today: '2026-12-15', selected: '2026-12-15' });
+  assert.deepEqual(dayChange({ today: TODAY, selected: '2026-12-20', month: null }, '2026-12-15'), { today: '2026-12-15' });
+});
+
+test('midnight at the end of a month: Calendar follows unless the user looks at another month', () => {
+  const s = { today: '2026-12-31', selected: '2026-12-31' };
+  assert.deepEqual(dayChange({ ...s, month: { y: 2026, m: 11 } }, '2027-01-01'), { today: '2027-01-01', selected: '2027-01-01', month: { y: 2027, m: 0 } });
+  assert.deepEqual(dayChange({ ...s, month: { y: 2027, m: 4 } }, '2027-01-01'), { today: '2027-01-01', selected: '2027-01-01' });
 });

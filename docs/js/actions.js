@@ -1,8 +1,8 @@
-// Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
-// versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
+// Everything the user can do to tasks. Each change goes through `change()`, which keeps the old
+// versions so it can be undone (Undo message for 5 s, or Ctrl+Z). Undo keeps later edits (undoItem in model.js).
 import { state, savePrefs } from './state.js?v=1.0.78';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.78';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.78';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem } from './model.js?v=1.0.78';
 import { showToast } from './toast.js?v=1.0.78';
 import { ask, askTrophyPlace, isAsking } from './ui.js?v=1.0.78';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.78';
@@ -22,25 +22,28 @@ async function change(make, msg, extra) {
   const res = make();
   if (!res) return null;
   const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], logs = {}, reminders = [] } = res;
-  const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || { ...r, off: true }).map((r) => ({ ...r }));
+  const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || normReminder({ ...r, off: true }));
   // Undoing a new habit removes it; it must not turn up in the Trash.
   const newHabits = goals.filter((g) => g.type === 'habit' && !state.goals.some((x) => x.id === g.id)).map((g) => g.id);
-  const goalsBefore = goals.filter((g) => !newHabits.includes(g.id)).map((g) => state.goals.find((x) => x.id === g.id) || { ...g, state: 'deleted' }).map((g) => ({ ...g }));
+  const goalsBefore = goals.filter((g) => !newHabits.includes(g.id)).map((g) => state.goals.find((x) => x.id === g.id) || normGoal({ ...g, state: 'deleted' }));
   const logsBefore = Object.fromEntries(Object.keys(logs).map((k) => [k, state.logs[k] || 0]));
-  const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean).map((t) => ({ ...t }));
+  const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean);
   const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
-  const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => findEvent(e.id) || { ...e, status: 'deleted' }).map((e) => ({ ...e }));
+  const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => findEvent(e.id) || normEvent({ ...e, status: 'deleted' }));
   const foldersBefore = folders ? state.folders.map((f) => ({ ...f })) : null;
   if (folders) setFolders(folders);
   apply({ tasks, times, events, goals, logs, reminders });
+  // Pairs of [before, after] per item; at Undo each one is compared with the item as it is then.
+  const pairs = (list, all) => list.map((b) => [b, all.find((x) => x.id === b.id)]);
+  const back = (list, all) => list.map(([b, a]) => ({ ...undoItem(b, a, all.find((x) => x.id === b.id)), updated: Date.now() }));
+  const was = { tasks: pairs(before, state.tasks), events: pairs(eventsBefore, state.events), goals: pairs(goalsBefore, state.goals), reminders: pairs(remsBefore, state.reminders) };
   const undo = () => {
     if (added.length) purge(added);
     if (addedEvents.length) purgeEvents(addedEvents);
     if (newHabits.length) purgeGoals(newHabits);
     if (foldersBefore) setFolders(foldersBefore);
-    apply({ tasks: before.map((t) => ({ ...t, updated: Date.now() })), times: timesBefore, events: eventsBefore.map((e) => ({ ...e, updated: Date.now() })),
-      goals: goalsBefore.map((g) => ({ ...g, updated: Date.now() })), logs: logsBefore,
-      reminders: remsBefore.map((r) => ({ ...r, updated: Date.now() })) });
+    apply({ tasks: back(was.tasks, state.tasks), times: timesBefore, events: back(was.events, state.events),
+      goals: back(was.goals, state.goals), logs: logsBefore, reminders: back(was.reminders, state.reminders) });
   };
   if (msg) showToast(msg, undo, extra);
   return { ...res, undo };

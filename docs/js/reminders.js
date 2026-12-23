@@ -11,7 +11,6 @@ import { icon } from './icons.js?v=1.0.78';
 import { openEditor } from './editor.js?v=1.0.78';
 import { openEventEditor } from './eventeditor.js?v=1.0.78';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.78';
-import { selectDay } from './panels.js?v=1.0.78';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
@@ -112,8 +111,8 @@ function findX(id) { return current().find((x) => x.r.id === id); }
 function openItem(x) {
   if (x.kind === 'task') {
     if (isQuest(x.item, new Map(state.goals.map((g) => [g.id, g])))) { set({ openFolder: 'quests' }); openQuestEditor(x.item.id); }
-    else { if (x.item.due || x.item.date) selectDay(x.item.date || x.item.due); openEditor(x.item.id); }
-  } else if (x.kind === 'event') { const d = x.st.unread || x.st.next || x.st.lastRead; if (d) selectDay(fromMs(d).slice(0, 10)); openEventEditor(x.item.id); }
+    else openEditor(x.item.id);
+  } else if (x.kind === 'event') openEventEditor(x.item.id);
   else { set({ openFolder: 'habits' }); openHabitEditor(x.item.id); }
 }
 const tomorrowAt9 = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime() - Date.now(); };
