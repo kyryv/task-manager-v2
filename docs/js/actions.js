@@ -5,7 +5,7 @@ import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } 
 import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote, typedDay } from './model.js?v=1.0.83';
 import { showToast } from './toast.js?v=1.0.83';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.83';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.83';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.83';
 import { normReminder } from './reminders-model.js?v=1.0.83';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
@@ -337,7 +337,7 @@ export function importData(data, palette) {
   const report = { inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
   if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(logs).length) return report;
   change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, reminders }),
-    `Imported ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${events.length ? ` · ${events.length} events` : ''}${newFolders ? ` · ${newFolders} folders` : ''}`);
+    `Imported ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${events.length ? ` · ${events.length} ${events.length === 1 ? 'event' : 'events'}` : ''}${newFolders ? ` · ${newFolders} ${newFolders === 1 ? 'folder' : 'folders'}` : ''}`);
   return report;
 }
 
@@ -420,7 +420,7 @@ export async function logHabit(id, amount, date = state.today) {
   const week = g.per === 'week' ? weekTotal(g, state.logs, date) : 0;
   const weekMet = g.per === 'week' && week < g.target && week - was + a >= g.target;
   const when = date === state.today ? 'today' : formatDay(date, state.today);
-  const res = await change(() => ({ logs: { [key]: a } }), `${short(g.title)}: ${a}${g.per === 'day' ? ' / ' + g.target : ''} ${g.unit} ${when}${met ? ' · done' : ''}`);
+  const res = await change(() => ({ logs: { [key]: a } }), `${short(g.title)}: ${a}${g.per === 'day' ? ' / ' + g.target : ''} ${unitFor(g.per === 'day' ? g.target : a, g.unit)} ${when}${met ? ' · done' : ''}`);
   if (res && (met || weekMet)) goalDone(g);
   return res;
 }

@@ -185,7 +185,7 @@ function dlPop() {
 function paintDl() {
   const p = dlPop();
   p.innerHTML = `<p class="dlhead">${icon('deadline', 16)}Deadlines in the next 7 days</p>` + (dlList.length
-    ? `<ul>${dlList.map((t) => { const f = state.folders.find((x) => x.id === t.folder);
+    ? `<ul>${dlList.map((t) => { const f = state.folders.find((x) => x.id === t.cat);
         return `<li><button type="button" class="dlrow" data-dl="${esc(t.id)}"><span class="dot" style="background:${esc(f ? f.color : 'var(--accent)')}"></span><span class="t">${esc(t.title)}</span><span class="d ${t.due <= addDays(dlToday, 1) ? 'soon' : ''}">${formatDay(t.due, dlToday)}</span></button></li>`; }).join('')}</ul>`
     : '<p class="empty">Nothing due in the next 7 days.</p>');
 }

@@ -122,7 +122,8 @@ export function initTimePicker() {
   for (const type of ['focusin', 'click']) document.addEventListener(type, (e) => {
     const i = field(e.target); if (!i) return;
     i.select();
-    if (type === 'click') setTimeout(() => { if (active() === i) i.select(); });
+    const v = i.value; // not if a digit was typed in between: it would be selected, and the next digit would replace it
+    if (type === 'click') setTimeout(() => { if (active() === i && i.value === v) i.select(); });
   });
   document.addEventListener('focusout', (e) => { const i = field(e.target); if (i) commit(i); }, true);
   document.addEventListener('keydown', (e) => {

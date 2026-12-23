@@ -204,8 +204,8 @@ function settingsWindow() {
       <section><h4>Look</h4>
         <div class="set"><span>Show folder as</span>${seg('folderDisplay', p.folderDisplay || 'icon', [['icon', 'Icon'], ['colour', 'Colour']])}</div>
         <div class="set"><span>Folder colours</span>${old.length
-          ? `<span class="muted">${plural(old.length, 'folder')} still ${old.length === 1 ? 'uses' : 'use'} v1 colours</span><button type="button" class="btn" data-palette>Switch to the v2 colours</button>`
-          : '<span class="muted">All folders use the v2 colours</span>'}</div>
+          ? `<span class="muted">${plural(old.length, 'folder')} still ${old.length === 1 ? 'uses' : 'use'} the old colours</span><button type="button" class="btn" data-palette>Switch to the new colours</button>`
+          : '<span class="muted">All folders use the new colours</span>'}</div>
         <div class="set"><span>Czech holidays</span>${seg('holidays', p.holidays || 'on', [['on', 'Show'], ['off', 'Hide']])}</div>
         <p class="note">“Show folder as” and holidays follow your account to every device. Holidays are the Czech public holidays, shown in Calendar and Day.</p></section>
       <section><h4>Reminders</h4>
@@ -214,11 +214,11 @@ function settingsWindow() {
           : Notification.permission === 'granted' ? '<span class="muted">allowed on this device</span>'
           : Notification.permission === 'denied' ? '<span class="muted">blocked — allow them in the browser’s site settings</span>'
           : '<button type="button" class="btn" data-notify>Allow on this device</button>'}</div>
-        <p class="note">Reminders work while v2 is open in a tab; anything that fires while it is closed shows up as missed. Set one per task, event or habit in its editor.</p></section>
+        <p class="note">Reminders work while the app is open in a tab; anything that fires while it is closed shows up as missed. Set one per task, event or habit in its editor.</p></section>
       <section><h4>Backup</h4>
         <div class="set"><span>Your data</span><button type="button" class="btn" data-export>Export (.json)</button><button type="button" class="btn" data-import>Import (.json)</button>
           <input type="file" id="importFile" accept=".json,application/json" hidden></div>
-        <p class="note">Import adds what is not in your list yet (v1 and v2 backups). Nothing is overwritten.</p></section>
+        <p class="note">Import adds what is not in your list yet (backups from version 1 and version 2). Nothing is overwritten.</p></section>
       <section><h4>Help</h4>
         <div class="set"><span>Tour</span><button type="button" class="btn" data-replaytour>Replay the tour</button></div></section>
       <section><h4>Account</h4>
@@ -229,11 +229,11 @@ function settingsWindow() {
 
 // What the save status means (shown on hover).
 const SYNC_HELP = {
-  'All saved': 'Everything is saved to your account. Your other devices (and v1) get each change within seconds.',
+  'All saved': 'Everything is saved to your account. Your other devices (and version 1) get each change within seconds.',
   'Saving…': 'Sending your latest change to your account.',
   'Offline · saved here': 'No connection. Changes are kept on this device and sent as soon as you are back online.',
   'Offline': 'No connection. You see the copy saved on this device; changes are sent when you are back online.',
-  'Not saved yet — retrying': 'The last change has not reached your account yet. v2 keeps trying every few seconds.',
+  'Not saved yet — retrying': 'The last change has not reached your account yet. The app keeps trying every few seconds.',
   'Loading…': 'Getting your data.',
   'Demo data': 'Example data. Nothing is saved.',
 };
@@ -406,7 +406,7 @@ function switchPalette() {
   });
   const rootOf = (f) => { let r = f; while (r.parent) r = list.find((x) => x.id === r.parent) || { parent: '' }; return r; };
   list.forEach((f) => { f.color = colourOf[rootOf(f).id] || f.color; });
-  changeFolders(list, 'Folders now use the v2 colours');
+  changeFolders(list, 'Folders now use the new colours');
 }
 
 /* ---------- new / edit folder dialog ---------- */
@@ -444,7 +444,7 @@ function paintChoices() {
   d.querySelector('#fdIcons').innerHTML = Object.entries(FOLDER_ICONS).map(([k, [label]]) =>
     `<button type="button" class="ipick" data-icon-pick="${k}" aria-pressed="${editing.icon === k}" title="${label}" aria-label="${label}" style="color:${editing.icon === k ? esc(editing.color) : 'var(--muted)'}">${icon(k, 20)}</button>`).join('');
   const cols = [...COLORS];
-  if (!PALETTE.includes(String(editing.origColor).toUpperCase())) cols.push([editing.origColor, 'current (v1) colour']);
+  if (!PALETTE.includes(String(editing.origColor).toUpperCase())) cols.push([editing.origColor, 'current (old) colour']);
   d.querySelector('#fdColors').innerHTML = cols.map(([c, n]) => `<button type="button" class="cpick" data-color-pick="${esc(c)}" aria-pressed="${editing.color === c}" aria-label="${n}" title="${n}" style="background:${esc(c)}"></button>`).join('');
 }
 async function saveFolder() {
@@ -468,7 +468,7 @@ async function importFile(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { data = null; }
   const rep = data && importData(data, PALETTE);
-  if (!rep) { await ask({ title: 'Not a backup file', text: 'Use a .json file made with Export in v1 or v2.', buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null }); return; }
+  if (!rep) { await ask({ title: 'Not a backup file', text: 'Use a .json file made with Export in version 1 or version 2.', buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null }); return; }
   const lines = [`${plural(rep.inFile, 'task')} in the file: ${rep.added} added, ${rep.skipped} already in your list, ${rep.rejected.length} rejected.`];
   if (rep.events) lines.push(`${plural(rep.events, 'event')} added.`);
   if (rep.folders) lines.push(`${plural(rep.folders, 'new folder')} created.`);

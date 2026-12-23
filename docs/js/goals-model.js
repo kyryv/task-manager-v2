@@ -11,6 +11,8 @@ import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.83'
 const okDate = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
 const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
 export const UNITS = ['minutes', 'times', 'pages', 'km', 'glasses', 'hours', 'steps', 'words'];
+// "1 time", "2 times". Only our own units change; a unit that the user typed stays as it is.
+export const unitFor = (n, unit) => (n === 1 && UNITS.includes(unit) && unit !== 'km' ? (unit === 'glasses' ? 'glass' : unit.slice(0, -1)) : unit);
 
 export function normGoal(g, now = Date.now()) {
   const base = { id: String(g.id), type: g.type === 'habit' ? 'habit' : 'quest', updated: +g.updated || now, created: +g.created || now };

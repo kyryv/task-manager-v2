@@ -6,10 +6,10 @@
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
 import { state, set } from './state.js?v=1.0.83';
-import { formatDay, daysBetween, addDays, stepsOf } from './model.js?v=1.0.83';
+import { formatDay, ymd, daysBetween, addDays, stepsOf } from './model.js?v=1.0.83';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
-  consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit,
+  consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor,
 } from './goals-model.js?v=1.0.83';
 import { icon } from './icons.js?v=1.0.83';
 import { folderDisplay } from './folders.js?v=1.0.83';
@@ -74,7 +74,7 @@ function questRow({ t, g }, depth = 0) {
   const due = t.due || t.date;
   const won = t.status === 'done';
   const paused = g.state === 'paused' && !won;
-  const when = won ? 'done ' + formatDay(new Date(t.closedAt).toISOString().slice(0, 10), state.today) : due ? formatDay(due, state.today) : '';
+  const when = won ? formatDay(ymd(new Date(t.closedAt)), state.today) : due ? formatDay(due, state.today) : '';
   const num = t.kind === 'count' ? `${t.count}/${t.goal}${g.unit ? ' ' + esc(g.unit) : ''}` : p.all ? `${p.done}/${p.all}` : '0 steps';
   const info = paused ? `${num} · paused` : `${num} · ${PACE_LABEL[pace.status].replace(/^./, (c) => c.toUpperCase())}`;
   const bump = !won && !paused && t.kind === 'count' ? `<button type="button" class="mini" data-bump="1" data-q="${esc(t.id)}" aria-label="One more: ${esc(t.title)}">${icon('plus', 12)}1</button>` : '';
@@ -119,14 +119,14 @@ function habitRow(h) {
   const step = stepFor(h);
   const lab = habitLabel(h, state.logs, state.today);
   const [lic, lcls] = HAB_IC[lab.key];
-  const amount = h.per === 'week' ? `${have}/${h.target} ${esc(h.unit)} this week` : plannedOn(h, state.today) ? `${have}/${h.target} ${esc(h.unit)}` : 'not today';
+  const amount = h.per === 'week' ? `${have}/${h.target} ${esc(unitFor(h.target, h.unit))} this week` : plannedOn(h, state.today) ? `${have}/${h.target} ${esc(unitFor(h.target, h.unit))}` : 'not today';
   const ok = have >= h.target;
   return `<li class="hrow2${paused ? ' muted' : ''}" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick>
     <span class="check ${paused ? 'muted' : lcls}" title="${paused ? 'paused' : lab.text}">${icon(paused ? 'habit' : lic, 16)}</span>
     <span class="title">${fmark(h.cat)}${esc(h.title)}</span><span class="dots">${DAY_DOTS(h)}</span>
     <span class="amt ${ok ? 'ok' : ''}">${amount}</span>
     <span class="acts">${paused ? `<button type="button" class="mini" data-resume="${esc(h.id)}">Resume</button>`
-      : `<button type="button" class="mini" data-log="${esc(h.id)}" data-delta="${step}" aria-label="Add ${step} ${esc(h.unit)} to ${esc(h.title)}">${icon('plus', 12)}${step}</button>${h.per === 'day' && !ok && plannedOn(h, state.today) ? `<button type="button" class="mini ok" data-log="${esc(h.id)}" data-set="${h.target}" aria-label="Done today: ${esc(h.title)}">${icon('check', 12)}</button>` : ''}`}</span></li>`;
+      : `<button type="button" class="mini" data-log="${esc(h.id)}" data-delta="${step}" aria-label="Add ${step} ${esc(unitFor(step, h.unit))} to ${esc(h.title)}">${icon('plus', 12)}${step}</button>${h.per === 'day' && !ok && plannedOn(h, state.today) ? `<button type="button" class="mini ok" data-log="${esc(h.id)}" data-set="${h.target}" aria-label="Done today: ${esc(h.title)}">${icon('check', 12)}</button>` : ''}`}</span></li>`;
 }
 export function habitsWindow(s = state) {
   const act = habitsOf(s), paused = habitsOf(s, 'paused');
@@ -193,7 +193,7 @@ function openCheckin() {
         <label class="ckopt"><input type="checkbox" data-ckfocus="${esc(t.id)}" ${g.focus ? 'checked' : ''}> Keep in Focus</label></div>`; }).join('')}` : ''}
     ${hs.length ? `<h3>${icon('habit', 16)}Habits this week</h3>${hs.map((h) => `<div class="ckq"><div class="ckline"><b>${esc(h.title)}</b>
         <span class="stat ${weekHit(h, state.logs, wk, state.today) ? 'ok' : 'soon'}">${icon(weekHit(h, state.logs, wk, state.today) ? 'check' : 'time', 16)}${weekHit(h, state.logs, wk, state.today) ? 'target hit' : 'not yet'}</span></div>
-        <span class="muted">${h.per === 'week' ? `${weekTotal(h, state.logs, state.today)} / ${h.target} ${esc(h.unit)}` : `${weekDays(state.today).filter((d) => dayStatus(h, state.logs, d, state.today) === 'met').length} of ${weekDays(state.today).filter((d) => plannedOn(h, d)).length} days`}</span>
+        <span class="muted">${h.per === 'week' ? `${weekTotal(h, state.logs, state.today)} / ${h.target} ${esc(unitFor(h.target, h.unit))}` : `${weekDays(state.today).filter((d) => dayStatus(h, state.logs, d, state.today) === 'met').length} of ${weekDays(state.today).filter((d) => plannedOn(h, d)).length} days`}</span>
         <label class="ckopt"><input type="checkbox" data-ckpause="${esc(h.id)}"> Pause it for now</label></div>`).join('')}` : ''}`;
   openWindow(dlg, { typed: () => [...dlg.querySelectorAll('[data-ckstep]')].map((x) => x.value.trim()).filter(Boolean).join(' · ') });
   dlg.querySelector('[data-ckdone]').focus();
@@ -224,8 +224,8 @@ export function habitsForDay(s) {
     return `<li class="row hrowday${ok ? ' done' : ''}" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick>
       <button type="button" class="check ${ok ? 'ok' : 'muted'}" data-log="${esc(h.id)}" data-logday="${day}" ${ok ? `data-set="${h.per === 'day' ? 0 : a}"` : `data-set="${h.per === 'day' ? h.target : a + step}"`} aria-label="${ok ? 'Undo' : 'Log'} “${esc(h.title)}”">${icon(ok ? 'done' : 'habit', 16)}</button>
       <span class="title">${esc(h.title)}</span>
-      <span class="meta"><span class="hbar"><i style="width:${Math.min(100, (have / goal) * 100).toFixed(0)}%"></i></span><span class="m">${have}/${goal} ${esc(h.unit)}${h.per === 'week' ? ' this week' : ''}</span>
-      <button type="button" class="btn icon sm" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${step}" aria-label="Add ${step} ${esc(h.unit)} to “${esc(h.title)}”">${icon('plus', 16)}</button>${fmark(h.cat)}</span></li>`;
+      <span class="meta"><span class="hbar"><i style="width:${Math.min(100, (have / goal) * 100).toFixed(0)}%"></i></span><span class="m">${have}/${goal} ${esc(unitFor(goal, h.unit))}${h.per === 'week' ? ' this week' : ''}</span>
+      <button type="button" class="btn icon sm" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${step}" aria-label="Add ${step} ${esc(unitFor(step, h.unit))} to “${esc(h.title)}”">${icon('plus', 16)}</button>${fmark(h.cat)}</span></li>`;
   }).join('');
   return `<section class="sec" aria-label="Habits"><h3 class="muted">${icon('habit', 16)}<span>HABITS · ${list.length}</span></h3><ul class="rows">${rows}</ul></section>`;
 }

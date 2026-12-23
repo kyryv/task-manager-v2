@@ -3,10 +3,16 @@ import assert from 'node:assert/strict';
 import { norm } from '../docs/js/model.js';
 import {
   normGoal, weekday, weekStart, weekDays, isQuest, isSubQuest, isTrophy, questProgress, questPace, nextStep,
-  dayStatus, weekHit, streakWeeks, consistency, habitLabel, stepFor, logKey,
+  dayStatus, weekHit, streakWeeks, consistency, habitLabel, stepFor, logKey, unitFor,
 } from '../docs/js/goals-model.js';
 
 const T = '2026-12-15'; // a Tuesday
+
+test('a unit after the number 1 has no s; a unit that the user typed stays', () => {
+  assert.deepEqual([unitFor(1, 'times'), unitFor(1, 'glasses'), unitFor(1, 'pages'), unitFor(1, 'km')], ['time', 'glass', 'page', 'km']);
+  assert.deepEqual([unitFor(0, 'times'), unitFor(2, 'times')], ['times', 'times']);
+  assert.deepEqual([unitFor(1, 'clients'), unitFor(1, '')], ['clients', '']);
+});
 
 test('weeks run Monday to Sunday', () => {
   assert.equal(weekday('2026-12-14'), 1);

@@ -67,7 +67,7 @@ export function openMenu(name, anchor, spec) {
       ${o.ic ? `<span class="mi"${o.color ? ` style="color:${esc(o.color)}"` : ''}>${o.ic}</span>` : ''}<span class="ml">${esc(o.label)}</span>${o.on ? icon('check', 16) : ''}</button>`).join('')
     + (at ? `<div class="edmenu-at"${at.cur === 'at' ? '' : ' hidden'}>${spec.kind === 'habit'
       ? `<input type="time" data-remtime="${esc(spec.id)}" value="${esc(at.atVal)}" aria-label="Remind me at"><span class="muted small">unless already done</span>`
-      : `<input type="datetime-local"${spec.onReminder ? '' : ` data-remat="${spec.kind}:${esc(spec.id)}"`} value="${esc(at.atVal)}" aria-label="Remind me on">`}</div>` : '');
+      : `<input type="datetime-local"${spec.onReminder ? '' : ` data-remat="${spec.kind}:${esc(spec.id)}"`} value="${esc(at.atVal)}" aria-label="Remind me on">`}</div><p class="edmenu-n">Reminders appear only while the app is open. If it is closed, you see them the next time.</p>` : '');
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pick]'); if (!b) return;
     e.stopPropagation(); // not a button of the editor itself

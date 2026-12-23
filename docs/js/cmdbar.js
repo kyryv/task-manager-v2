@@ -31,7 +31,7 @@ const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => 
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 import { openEditor } from './editor.js?v=1.0.83';
 import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.83';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.83';
+import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.83';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
@@ -83,7 +83,7 @@ function build(q) {
     options.push({ kind: 'newhabit', title: text, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">New habit “${esc(text)}”</span><span class="m"><span>keep doing</span></span>` });
   }
   state.goals.filter((g) => g.type === 'habit' && g.state !== 'deleted' && g.title.toLowerCase().includes(low)).slice(0, 3).forEach((g) => {
-    options.push({ kind: 'habit', goal: g, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">${esc(g.title)}</span><span class="m"><span>${g.target} ${esc(g.unit)} a ${g.per}</span></span>` });
+    options.push({ kind: 'habit', goal: g, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">${esc(g.title)}</span><span class="m"><span>${g.target} ${esc(unitFor(g.target, g.unit))} a ${g.per}</span></span>` });
   });
   state.events.filter((e) => e.status !== 'deleted' && e.title.toLowerCase().includes(low)).slice(0, 4).forEach((e) => {
     let next = e.date; for (let i = 0; i < 400 && !occursOn(e, next < state.today ? state.today : next); i++) next = addDays(next < state.today ? state.today : next, 1);

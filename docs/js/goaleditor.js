@@ -209,7 +209,7 @@ export function newQuest(title = '') {
       measure = b.dataset.m;
       d.querySelectorAll('[data-m]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
       d.querySelector('#nqCount').hidden = measure !== 'count';
-      d.querySelector('#nqHint').textContent = measure === 'count' ? 'Count up with +1 on the card. v1 shows it as a count goal.' : 'You add the steps next. Progress = steps done.';
+      d.querySelector('#nqHint').textContent = measure === 'count' ? 'Count up with +1 on the card. Version 1 shows it as a count goal.' : 'You add the steps next. Progress = steps done.';
     } else if (b.hasAttribute('data-ok')) go();
   };
   d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
@@ -273,7 +273,7 @@ export function initGoalEditor() {
       else if (id === 'qStart') updateQuest(open.id, {}, { start: val });
       else if (id === 'qGoal') updateQuest(open.id, { goal: Math.max(1, Math.round(+val) || 1) });
       else if (id === 'qCount') updateQuest(open.id, { count: Math.max(0, Math.round(+val) || 0) });
-      else if (id === 'qFocus') setFocus(open.id, ev.target.checked);
+      else if (id === 'qFocus') { await setFocus(t.id, ev.target.checked); ev.target.checked = !!goal(t.id)?.focus; } // Focus can be full
     } else {
       const h = goal(open.id); if (!h) return;
       if (id === 'hTarget') updateHabit(open.id, { target: Math.max(1, Math.round(+val) || 1) });

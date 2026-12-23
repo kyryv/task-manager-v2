@@ -4,7 +4,7 @@
 import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.83';
 import { formatDay, addDays } from './model.js?v=1.0.83';
 import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.83';
-import { isQuest } from './goals-model.js?v=1.0.83';
+import { isQuest, unitFor } from './goals-model.js?v=1.0.83';
 import { setReminder, readReminders } from './actions.js?v=1.0.83';
 import { setSetting } from './sync.js?v=1.0.83';
 import { icon } from './icons.js?v=1.0.83';
@@ -38,7 +38,7 @@ function when(ms, now = Date.now()) {
 }
 function why(x) {
   const r = x.r;
-  if (x.kind === 'habit') { const h = x.item; return `${h.target} ${h.unit} ${h.per === 'day' ? 'today' : 'this week'}`; }
+  if (x.kind === 'habit') { const h = x.item; return `${h.target} ${unitFor(h.target, h.unit)} ${h.per === 'day' ? 'today' : 'this week'}`; }
   const day = x.kind === 'event' ? null : x.item.due || x.item.date;
   const what = x.kind === 'event' ? (x.item.start ? `starts ${x.item.start}` : 'all day') : x.item.due ? `due ${formatDay(x.item.due, state.today)}` : day ? formatDay(day, state.today) : '';
   if (r.at) return what;
@@ -172,7 +172,7 @@ function check() {
     box().querySelector('.rmissed')?.remove();
     const d = document.createElement('div');
     d.className = 'ralert rmissed'; d.setAttribute('role', 'status');
-    d.innerHTML = `${icon('reminder', 16)}<span class="rtxt"><b>${missedNow} missed ${missedNow === 1 ? 'reminder' : 'reminders'}</b><span class="rwhy">while v2 was closed</span></span>
+    d.innerHTML = `${icon('reminder', 16)}<span class="rtxt"><b>${missedNow} missed ${missedNow === 1 ? 'reminder' : 'reminders'}</b><span class="rwhy">while the app was closed</span></span>
       <span class="racts"><button type="button" class="btn sm2 primary" data-rmissed>Show</button><button type="button" class="btn icon sm" data-rdismiss aria-label="Dismiss">${icon('close', 16)}</button></span>`;
     box().append(d);
   }

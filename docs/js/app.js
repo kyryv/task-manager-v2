@@ -122,6 +122,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || told) return;
     told = true;
-    showToast('A new version of v2 is ready', null, { label: 'Reload', fn: () => location.reload() });
+    showToast('A new version of the app is ready', null, { label: 'Reload', fn: () => location.reload() });
   });
 }
