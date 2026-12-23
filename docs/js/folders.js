@@ -290,6 +290,22 @@ let lastOpen;
 // invents Inbox: Inbox comes back only if you really were there.
 const HISTORY_MAX = 5;
 const history = []; // top folder ids ('inbox' for Inbox)
+// The back button in the window: a subfolder → its parent; a top folder or Inbox → the folder you were on before
+// (last 5 remembered). false = there is nothing to go back to.
+function goUp() {
+  const f = folderById(state.openFolder);
+  if (f && f.parent) { set({ openFolder: f.parent, showFolderDone: false }); return true; }
+  const cur = topOf(state.openFolder);
+  while (history.length && history[history.length - 1] === cur) history.pop();
+  if (!history.length) return false;
+  goingBack = true;
+  const to = history.pop();
+  set({ openFolder: to === 'inbox' ? '' : to, showFolderDone: false });
+  return true;
+}
+// The browser's Back does the same, but it stops at Inbox, so it always ends.
+export const inFolder = () => !!state.openFolder && state.openFolder !== 'inbox' && document.getElementById('p-folders').getClientRects().length > 0;
+export function leaveFolder() { if (!goUp()) { goingBack = true; set({ openFolder: '', showFolderDone: false }); } }
 // the top folder a folder belongs to (subfolders count as their category)
 function topOf(id) {
   if (!id || id === 'inbox') return 'inbox';
@@ -505,15 +521,7 @@ export function initFolders() {
     else if (b.dataset.editfolder) openFolderDialog({ id: b.dataset.editfolder });
     else if (b.hasAttribute('data-closefolder')) set({ openFolder: '' });
     else if (b.hasAttribute('data-up')) {
-      const f = folderById(state.openFolder);
-      if (f && f.parent) set({ openFolder: f.parent, showFolderDone: false });
-      else {
-        // top folder or Inbox: back to the folder you were on before (last 5 remembered)
-        const cur = topOf(state.openFolder);
-        while (history.length && history[history.length - 1] === cur) history.pop();
-        if (history.length) { goingBack = true; const to = history.pop(); set({ openFolder: to === 'inbox' ? '' : to, showFolderDone: false }); }
-        else nope(b);
-      }
+      if (!goUp()) nope(b);
     }
     else if (b.dataset.editquest) openQuestEditor(b.dataset.editquest);
     else if (b.dataset.edithabit) openHabitEditor(b.dataset.edithabit);

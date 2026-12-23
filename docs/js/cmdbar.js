@@ -156,13 +156,17 @@ function choose(i) {
 const phone = matchMedia('(max-width: 899px)');
 phone.addEventListener('change', () => { if (phone.matches && state.folderFilter) set({ folderFilter: '' }); });
 function refresh() { build(input.value); active = options.findIndex((o) => !o.disabled); paint(); }
-function closeList() { options = []; active = -1; paint(); }
+export const listOpen = () => options.length > 0;
+export function closeList() { options = []; active = -1; paint(); }
 export function close() { options = []; active = -1; input.value = ''; paint(); input.blur(); }
 export function focusBar() { openBar(); input.select(); }
 // Phones: the bar is only a search icon until it is tapped (1.0.76).
 const bar = document.getElementById('cmdbar');
 const openBtn = document.getElementById('cmdOpen');
 function openBar() { bar.classList.add('open'); openBtn.setAttribute('aria-expanded', 'true'); input.focus(); }
+// Text in the bar, or on phones the open bar.
+export const barOpen = () => !!input.value || (phone.matches && bar.classList.contains('open'));
+export function leaveBar() { close(); foldBar(); }
 function foldBar() { if (input.value || document.activeElement === input) return; bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); }
 
 export function renderBar(s) {

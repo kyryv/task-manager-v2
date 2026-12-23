@@ -9,7 +9,7 @@
 const VERSION = '1.0.86';
 const CACHE = 'tm2-' + VERSION;
 const JS = ['actions', 'app', 'cmdbar', 'day', 'demo', 'dnd', 'editor', 'edmenu', 'eventeditor', 'folders', 'goaleditor', 'goals-model', 'goals',
-  'help', 'icons', 'layout', 'model', 'panels', 'parse', 'reminders-model', 'reminders', 'state', 'store', 'sync', 'toast', 'ui', 'timepick', 'shark', 'hamster', 'decode'];
+  'help', 'icons', 'layout', 'model', 'panels', 'parse', 'reminders-model', 'reminders', 'state', 'store', 'sync', 'toast', 'ui', 'timepick', 'shark', 'hamster', 'decode', 'back'];
 const SHELL = [
   './', 'index.html', `css/tokens.css?v=${VERSION}`, `css/app.css?v=${VERSION}`, 'firebase-config.js', 'manifest.webmanifest', 'icon.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

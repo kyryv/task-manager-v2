@@ -103,6 +103,8 @@ export function showTab(name, { animate = false, forward } = {}) {
     tx = { out, inn, timer: setTimeout(endSlide, 260) };
   }
 }
+// Phones: another tab than Day is on screen.
+export const awayFromDay = () => tab !== 'day' && tabs.getClientRects().length > 0;
 export function focusPanel(name) {
   const el = document.getElementById('p-' + name);
   if (!el) return;

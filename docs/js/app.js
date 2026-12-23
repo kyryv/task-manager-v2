@@ -3,23 +3,24 @@
 import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.86';
 import { todayStr, addDays, dayChange } from './model.js?v=1.0.86';
 import { icon } from './icons.js?v=1.0.86';
-import { initLayout, maximise, isMaximised, focusPanel } from './layout.js?v=1.0.86';
+import { initLayout, maximise, isMaximised, focusPanel, awayFromDay, showTab } from './layout.js?v=1.0.86';
 import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.86';
-import { initBar, renderBar, focusBar } from './cmdbar.js?v=1.0.86';
-import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.86';
+import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar } from './cmdbar.js?v=1.0.86';
+import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.86';
 import { undoLast, showToast } from './toast.js?v=1.0.86';
 import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.86';
 import { initTimePicker, notATime } from './timepick.js?v=1.0.86';
 import { initDnd } from './dnd.js?v=1.0.86';
-import { initEditorMenus } from './edmenu.js?v=1.0.86';
+import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.86';
 import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.86';
 import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, applyTheme } from './sync.js?v=1.0.86';
 import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.86';
-import { initFolders } from './folders.js?v=1.0.86';
+import { initFolders, inFolder, leaveFolder } from './folders.js?v=1.0.86';
 import { initGoals } from './goals.js?v=1.0.86';
 import { deadlinesOpen, closeDeadlines } from './day.js?v=1.0.86';
 import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.86';
 import { initGoalEditor, goalEditorOpen, closeGoalEditor } from './goaleditor.js?v=1.0.86';
+import { initBack } from './back.js?v=1.0.86';
 
 document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
 
@@ -44,6 +45,31 @@ document.addEventListener('notatime', (e) => { if (!e.defaultPrevented) showToas
 initSheetGrow();
 subscribe((s) => { renderPanels(s); renderBar(s); });
 
+// Everything that lies on top of the main screen: [is it open?, close it], the top one first.
+// One Escape, or one Back, closes one of them.
+const LAYERS = [
+  [windowOpen, () => leaveWindow()],
+  [tourOpen, endTour],
+  [bellOpen, () => toggleBell(false)],
+  [deadlinesOpen, closeDeadlines],
+  [editorOpen, closeEditor], // an editor lies in front of Help
+  [eventEditorOpen, closeEventEditor],
+  [goalEditorOpen, closeGoalEditor],
+  [helpOpen, () => toggleHelp(false)],
+  [isMaximised, () => maximise(null)],
+];
+// Back also closes what handles Escape itself (a menu, the bar), and goes back in Folders and from a phone tab to Day.
+// A time that is typed but not yet saved: leaving the field saves it, as a click on × does.
+const leaveField = () => { const a = document.activeElement; if (a && a.closest('#editor')) a.blur(); };
+const saveFirst = ([open, close]) => [open, () => { leaveField(); close(); }];
+const BACK = [
+  [menuOpen, () => closeMenu(true)],
+  [listOpen, closeList],
+  ...LAYERS.map(saveFirst),
+  [barOpen, leaveBar],
+  [inFolder, leaveFolder],
+  [awayFromDay, () => showTab('day', { animate: true })],
+];
 const typing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 const KEY_PANELS = ['day', 'folders', 'calendar']; // reading order on screen
 // Rows and cards that open on click also open with Enter / Space (keyboard users).
@@ -55,15 +81,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     // One Escape closes one layer: the top one. A menu, a time field or the bar has already used it when defaultPrevented.
     if (e.defaultPrevented) return;
-    if (windowOpen()) leaveWindow();
-    else if (tourOpen()) endTour();
-    else if (bellOpen()) toggleBell(false);
-    else if (deadlinesOpen()) closeDeadlines();
-    else if (editorOpen()) closeEditor(); // an editor lies in front of Help
-    else if (eventEditorOpen()) closeEventEditor();
-    else if (goalEditorOpen()) closeGoalEditor();
-    else if (!document.getElementById('helpPop').hidden) toggleHelp(false);
-    else if (isMaximised()) maximise(null);
+    const layer = LAYERS.find(([open]) => open());
+    if (layer) layer[1]();
     else if (state.openFolder) set({ openFolder: '' });
     return;
   }
@@ -88,7 +107,7 @@ const wake = () => { if (todayStr() !== state.today) set(dayChange(state, todayS
 document.addEventListener('visibilitychange', wake);
 window.addEventListener('focus', wake);
 
-function show() { document.getElementById('app').hidden = false; maybeStartTour(); }
+function show() { document.getElementById('app').hidden = false; initBack(BACK); maybeStartTour(); }
 
 if (new URLSearchParams(location.search).has('demo')) {
   const { demoData } = await import('./demo.js?v=1.0.86');

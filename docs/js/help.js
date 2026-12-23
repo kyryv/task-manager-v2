@@ -38,6 +38,7 @@ function renderHelp() {
 }
 export const account = { email: '', signOut: null };
 export function setAccount(email, signOut) { account.email = email; account.signOut = signOut; }
+export const helpOpen = () => !pop.hidden;
 export function toggleHelp(force) {
   const open = force ?? pop.hidden;
   if (open) renderHelp();
