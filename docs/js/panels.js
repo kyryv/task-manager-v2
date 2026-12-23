@@ -13,6 +13,7 @@ import { wasDragging } from './dnd.js?v=1.0.85';
 import { showTab } from './layout.js?v=1.0.85';
 import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.85';
 import { focusBar } from './cmdbar.js?v=1.0.85';
+import { moveToToday, skipToNow } from './actions.js?v=1.0.85';
 import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.85';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
@@ -108,6 +109,9 @@ export function initPanels() {
     const tg = e.target.closest('[data-toggle]');
     if (tg) { toggleWithHamster(tg.dataset.toggle); return; }
     if (e.target.closest('[data-showdone]')) { set({ showDone: !state.showDone }); return; }
+    if (e.target.closest('[data-moveall]')) { moveToToday(visibleTasks()); return; } // only what the list shows
+    const sk = e.target.closest('[data-skipto]');
+    if (sk) { skipToNow(sk.dataset.skipto); return; }
     if (e.target.closest('[data-undated]')) { set({ showUndated: !state.showUndated }); return; }
     const oe = e.target.closest('[data-open-event]');
     if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent); return; }

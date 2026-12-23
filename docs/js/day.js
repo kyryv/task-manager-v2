@@ -2,8 +2,8 @@
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
 import { state, loadPrefs } from './state.js?v=1.0.85';
 import {
-  formatHeading, formatDay, isActive, isOverdue, isDueToday, isToDoToday, isDoneToday, isDueSoon,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay,
+  formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed,
 } from './model.js?v=1.0.85';
 import { icon } from './icons.js?v=1.0.85';
 import { folderDisplay } from './folders.js?v=1.0.85';
@@ -33,8 +33,10 @@ export function folderMark(t) {
   if (folderDisplay() === 'colour') return `<span class="fbar" style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
   return `<span class="fic" style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
 }
-function row(t, { dateLabel = '', dateCls = '' } = {}) {
-  const [ic, cls, verb] = statusIcon(t);
+// calm = not red, also with an old plan date: only a missed deadline is urgent. skip = a late repeating task gets "Skip to …".
+function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {}) {
+  const [ic, cls, verb] = calm ? [t.due ? 'deadline' : 'task', t.due ? 'soon' : 'muted', 'Complete'] : statusIcon(t);
+  const to = skip && t.repeat ? skipMissed(t, state.today) : null;
   const time = state.times[t.id];
   const parent = t.parent ? taskById(t.parent) : null;
   const p = progressOf(t, state.tasks);
@@ -47,9 +49,9 @@ function row(t, { dateLabel = '', dateCls = '' } = {}) {
     folderMark(t),
     dateLabel && `<span class="m d ${dateCls}">${esc(dateLabel)}</span>`,
   ].filter(Boolean).join('');
-  return `<li class="row${t.status === 'done' ? ' done' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick>
+  return `<li class="row${to ? ' tall' : ''}${t.status === 'done' ? ' done' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick>
     <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${verb} “${esc(t.title)}”">${icon(ic, 16)}</button>
-    <span class="title">${esc(t.title)}</span><span class="meta">${meta}</span></li>`;
+    <span class="title">${esc(t.title)}</span><span class="meta">${meta}</span>${to ? `<span class="rowact"><button type="button" class="chip" data-skipto="${esc(t.id)}" title="Skip the missed days of “${esc(t.title)}”">Skip to ${esc(formatDay(to.date || to.due, state.today))}</button></span>` : ''}</li>`;
 }
 function section(key, ic, cls, label, items, rowOpts, extra = '') {
   if (!items.length && !extra) return '';
@@ -75,15 +77,17 @@ function lists(tasks, events) {
   const sel = state.selected, today = state.today, order = byTime(state.times);
   const doneBtn = (n) => n ? `<button type="button" class="chip" data-showdone aria-expanded="${state.showDone}">${state.showDone ? 'Hide done' : '+' + n + ' done'}</button>` : '';
   if (sel === today) {
-    const overdue = tasks.filter((t) => isOverdue(t, today)).sort((a, b) => (a.date || a.due).localeCompare(b.date || b.due) || order(a, b));
-    const due = tasks.filter((t) => isDueToday(t, today)).sort(order);
-    const todo = tasks.filter((t) => isToDoToday(t, today)).sort(order);
+    const { late, due, plans, todo } = dayLists(tasks, today);
+    late.sort((a, b) => a.due.localeCompare(b.due) || order(a, b)); plans.sort((a, b) => a.date.localeCompare(b.date) || order(a, b)); due.sort(order); todo.sort(order);
+    const n = movableToToday(tasks, today).length;
+    const move = n ? `<button type="button" class="chip" data-moveall>${n < plans.length ? 'Move ' + n : n === 1 ? 'Move' : 'Move all'} to today</button>` : '';
     const done = tasks.filter((t) => isDoneToday(t, today)).sort((a, b) => b.closedAt - a.closedAt);
-    const html = section('overdue', 'overdue', 'overdue', `OVERDUE · ${overdue.length}`, overdue, (t) => ({ dateLabel: formatDay(t.date && t.date < today ? t.date : t.due, today), dateCls: 'overdue' }))
-      + section('due', 'deadline', 'soon', `DUE TODAY · ${due.length}`, due, { dateLabel: 'today', dateCls: 'soon' })
+    const html = section('late', 'overdue', 'overdue', `LATE DEADLINES · ${late.length}`, late, (t) => ({ dateLabel: formatDay(t.due, today), dateCls: 'overdue', skip: true }))
+      + section('due', 'deadline', 'soon', `DUE TODAY · ${due.length}`, due, { dateLabel: 'today', dateCls: 'soon', calm: true })
+      + section('plans', 'time', '', `PLANNED EARLIER · ${plans.length}`, plans, (t) => ({ dateLabel: formatDay(t.date, today), calm: true, skip: true }), move)
       + section('todo', 'task', '', `TO DO TODAY · ${todo.length}`, todo, {}, doneBtn(done.length))
       + (state.showDone && done.length ? `<ul class="rows">${done.map((t) => row(t)).join('')}</ul>` : '');
-    return overdue.length || due.length || todo.length ? html : html + noTasks(tasks, events, done.length);
+    return late.length || due.length || plans.length || todo.length ? html : html + noTasks(tasks, events, done.length);
   }
   const done = tasks.filter((t) => t.status === 'done' && t.closedAt && ymd(new Date(t.closedAt)) === sel);
   if (sel < today) {

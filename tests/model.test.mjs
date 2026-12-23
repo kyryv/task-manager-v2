@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7, monthGrid, dayMarkers,
-  addDays, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay,
+  addDays, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, skipChanges, isOverdue,
   undoItem, newItemDay, dayChange, normEvent, completeChanges,
 } from '../docs/js/model.js';
 
@@ -102,6 +102,48 @@ test('schedule: it starts earlier only on a day with an early item', () => {
   assert.equal(firstHourOf([{ s: 1200, e: 1260 }], 6), 6);
   assert.equal(firstHourOf([{ s: 1200, e: 1260 }, { s: 270, e: 390 }], 6), 4);
   assert.equal(firstHourOf([{ s: 5, e: 60 }], 6), 0);
+});
+
+test('Day: late deadlines and old plans are two lists', () => {
+  const t = (id, o) => norm({ id, title: id, ...o }), old = addDays(TODAY, -3), next = addDays(TODAY, 3);
+  const list = [t('late', { due: old }), t('both', { date: old, due: old }), t('plan', { date: old }), t('planDueLater', { date: old, due: next }),
+    t('planDueToday', { date: old, due: TODAY }), t('due', { due: TODAY }), t('todo', { date: TODAY }), t('todoLate', { date: TODAY, due: old }), t('next', { date: next }), t('done', { date: old, status: 'done' })];
+  const l = dayLists(list, TODAY), ids = (x) => x.map((y) => y.id);
+  assert.deepEqual([ids(l.late), ids(l.due), ids(l.plans), ids(l.todo)], [['late', 'both', 'todoLate'], ['planDueToday', 'due'], ['plan', 'planDueLater'], ['todo']]);
+  const shown = [...ids(l.late), ...ids(l.due), ...ids(l.plans), ...ids(l.todo)];
+  assert.equal(new Set(shown).size, shown.length, 'no task is in two lists');
+  list.filter((x) => isOverdue(x, TODAY)).forEach((x) => assert.ok(shown.includes(x.id), x.id + ' is not lost'));
+});
+
+test('"Move to today": plans only, and a repeating task only if its rule has today', () => {
+  const t = (id, date, o) => norm({ id, title: id, date, ...o });
+  const list = [t('plan', addDays(TODAY, -3)), t('daily', addDays(TODAY, -3), { repeat: '1d' }), t('weekly', addDays(TODAY, -3), { repeat: '1w' }),
+    t('sameWeekday', addDays(TODAY, -7), { repeat: '1w' }), t('dailyDue', addDays(TODAY, -3), { repeat: '1d', due: addDays(TODAY, 2) }), norm({ id: 'late', title: 'x', due: addDays(TODAY, -3) })];
+  assert.deepEqual(movableToToday(list, TODAY).map((x) => x.id), ['plan', 'daily', 'sameWeekday']);
+});
+
+test('"Skip to": the first date of the rule from today on (today is Monday 14 December 2026)', () => {
+  const to = (repeat, date, o = {}) => skipMissed(norm({ id: 'r', title: 'r', repeat, date, ...o }), TODAY);
+  for (const n of [1, 7, 14]) {
+    assert.equal(to('1d', addDays(TODAY, -n)).date, TODAY, 'daily, ' + n + ' days late');
+    assert.equal(to('1w:1,2,3,4,5', addDays(TODAY, -n)).date, TODAY, 'weekdays, ' + n + ' days late');
+    assert.equal(to('1m', addDays(TODAY, -n)).date, { 1: '2027-01-13', 7: '2027-01-07', 14: '2026-12-30' }[n], 'monthly, ' + n + ' days late');
+  }
+  assert.equal(to('1w', '2026-12-09').date, '2026-12-16'); // stays on Wednesday
+  assert.equal(to('2d', '2026-12-11').date, '2026-12-15');
+  assert.equal(to('1m', '2026-08-31').date, '2026-12-31'); // not the 30th, although September has 30 days
+  assert.equal(to('1y', '2024-02-29').date, '2027-02-28');
+  assert.deepEqual(to('1m', '', { due: '2026-12-01' }), { due: '2027-01-01' });
+  assert.deepEqual(to('1w', '2026-12-01', { due: '2026-12-03' }), { date: '2026-12-15', due: '2026-12-17' }); // the gap stays
+  assert.equal(to('1d', '2026-12-12', { kind: 'count', goal: 3, count: 2 }).count, 0);
+  assert.equal(to('', '2026-12-01'), null);
+});
+
+test('"Skip to": steps start again, nothing goes to Done, v1’s 18 fields stay', () => {
+  const main = norm({ id: 'r', title: 'r', date: '2026-12-10', repeat: '1d' }), step = norm({ id: 's', title: 's', parent: 'r', status: 'done', closedAt: 5 });
+  const out = skipChanges(main, [main, step, norm({ id: 'x', title: 'x', status: 'done' })], { now: 9, today: TODAY });
+  assert.deepEqual(out.map((x) => [x.id, x.status, x.date]), [['r', 'active', TODAY], ['s', 'active', '']]);
+  out.forEach((x) => assert.deepEqual(Object.keys(x).sort(), Object.keys(main).sort()));
 });
 
 test('tasks without a day: open main tasks only', () => {

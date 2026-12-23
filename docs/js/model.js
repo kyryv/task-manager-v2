@@ -97,6 +97,22 @@ export function advance(t, today = todayStr()) {
   else out.date = next;
   return out;
 }
+// Skipping missed days: a new round of a repeating task, on the first date of its rule from today on. Like advance(),
+// but as many steps as needed. Months and years count from the task's own date, so the 31st does not drift to the 28th.
+export function skipMissed(t, today = todayStr()) {
+  const p = parseSpec(t.repeat), from = t.date || t.due;
+  if (!p || !from) return null;
+  const gap = t.date && t.due ? daysBetween(t.date, t.due) : 0;
+  const ok = (d) => d >= today && addDays(d, gap) >= today;
+  let next = from;
+  for (let k = 1; !ok(next); k++) next = p.u === 'm' || p.u === 'y' ? addMonths(from, k * p.n * (p.u === 'y' ? 12 : 1)) : nextOcc(t.repeat, next);
+  return { ...(t.kind === 'count' ? { count: 0 } : {}), ...(t.date ? { date: next } : {}), ...(t.due ? { due: t.date ? addDays(next, gap) : next } : {}) };
+}
+// Everything that changes with it: the steps start again, as after completing. No copy goes to Done.
+export function skipChanges(t, tasks, { now = Date.now(), today = todayStr() } = {}) {
+  const to = skipMissed(t, today); if (!to) return [];
+  return [{ ...t, ...to, updated: now }, ...tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }))];
+}
 
 // What completing a task changes (v1 rules). Returns the new versions of every task that changes.
 // Not repeating: the task is done. Repeating: a done copy is kept for history (new id, no repeat, no parent),
@@ -237,6 +253,20 @@ export function shareWidth(items) {
 }
 // The schedule starts at `usual` o'clock, or earlier on a day with an earlier item.
 export const firstHourOf = (items, usual) => items.reduce((h, it) => Math.min(h, Math.floor(it.s / 60)), usual);
+// Today in Day: a late deadline is urgent, an old plan is not. Together, `late` and `plans` hold every overdue task,
+// except an old plan with a deadline today: that one is due today.
+export function dayLists(tasks, today = todayStr()) {
+  const open = tasks.filter(isActive);
+  return {
+    late: open.filter((t) => t.due && t.due < today),
+    due: open.filter((t) => t.due === today),
+    plans: open.filter((t) => t.date && t.date < today && !(t.due && t.due <= today)),
+    todo: open.filter((t) => t.date === today && !(t.due && t.due <= today)),
+  };
+}
+// Old plans that can move to today. A repeating task only if today is a day of its rule; otherwise a move would shift
+// the rule itself (every Monday → every Wednesday), so it keeps its own "Skip to" button.
+export const movableToToday = (tasks, today = todayStr()) => dayLists(tasks, today).plans.filter((t) => !t.repeat || (!t.due && skipMissed(t, today)?.date === today));
 // Open tasks without a day, for the first step on an empty day. Steps show with their main task.
 export const withoutDay = (tasks, all = tasks) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all));
 

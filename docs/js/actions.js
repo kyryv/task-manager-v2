@@ -2,7 +2,7 @@
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z). Undo keeps later edits (undoItem in model.js).
 import { state, savePrefs } from './state.js?v=1.0.85';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.85';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote, typedDay } from './model.js?v=1.0.85';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote, typedDay, movableToToday, skipChanges } from './model.js?v=1.0.85';
 import { showToast } from './toast.js?v=1.0.85';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.85';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.85';
@@ -157,6 +157,19 @@ export function setDay(id, field, day) {
   return change(() => ({ tasks: [next], times: !day && state.times[id] ? { [id]: null } : {} }), msg);
 }
 // Give a task a time on `day`. Its "do on" day becomes `day`; a deadline on another day is kept (plan it before).
+// Old plans → today, in one change with one Undo. Only `date` changes: deadlines, times, steps and amounts stay.
+export function moveToToday(list) {
+  const today = state.today, tasks = movableToToday(list, today).map((t) => ({ ...t, date: today, updated: Date.now() }));
+  if (!tasks.length) return null;
+  return change(() => ({ tasks }), tasks.length === 1 ? `Moved to today · “${short(tasks[0].title)}”` : `${tasks.length} tasks moved to today`);
+}
+// A late repeating task → its first date from today on. The missed days are not written to Done.
+export function skipToNow(id) {
+  const t = find(id); if (!t) return null;
+  const tasks = skipChanges(t, state.tasks, { today: state.today });
+  if (!tasks.length) return null;
+  return change(() => ({ tasks }), `Skipped to ${formatDay(tasks[0].date || tasks[0].due, state.today)} · “${short(t.title)}”`);
+}
 export function setTime(id, day, start, minutes) {
   const t = find(id); if (!t) return;
   const next = { ...t, updated: Date.now() };

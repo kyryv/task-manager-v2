@@ -219,6 +219,10 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .daylist > *, .daylist .rows > li { min-width: 0; }
 .sec h3 { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; margin: 0 0 6px; }
 .sec h3 .chip { margin-left: 4px; letter-spacing: 0; font-weight: 600; color: var(--muted); }
+.sec h3 [data-moveall], .rowact .chip { color: var(--text); }
+.row.tall { flex-wrap: wrap; row-gap: 2px; padding-bottom: 8px; }
+.rowact { flex: 0 0 100%; padding-left: 38px; }
+@media (pointer: coarse) { .sec h3 [data-moveall], .rowact .chip { min-height: 32px; padding: 3px 12px; } }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .row { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px 4px 4px; background: var(--card); border-radius: var(--r-sm); cursor: pointer; user-select: none; touch-action: manipulation; }
 .row:hover { box-shadow: inset 0 0 0 1px var(--line); }
