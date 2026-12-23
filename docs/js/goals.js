@@ -5,19 +5,19 @@
 //   Habits: a card per habit with today's amount, + / done buttons, and a Mon→Sun chart of last week and this
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
-import { state, set } from './state.js?v=1.0.89';
-import { formatDay, ymd, daysBetween, addDays, stepsOf } from './model.js?v=1.0.89';
+import { state, set } from './state.js?v=1.0.90';
+import { formatDay, ymd, daysBetween, addDays, stepsOf } from './model.js?v=1.0.90';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor,
-} from './goals-model.js?v=1.0.89';
-import { icon } from './icons.js?v=1.0.89';
-import { folderDisplay } from './folders.js?v=1.0.89';
-import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.89';
-import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.89';
-import { setSetting } from './sync.js?v=1.0.89';
-import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.89';
-import { loadPrefs } from './state.js?v=1.0.89';
+} from './goals-model.js?v=1.0.90';
+import { icon } from './icons.js?v=1.0.90';
+import { folderDisplay } from './folders.js?v=1.0.90';
+import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.90';
+import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.90';
+import { setSetting } from './sync.js?v=1.0.90';
+import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.90';
+import { loadPrefs } from './state.js?v=1.0.90';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -200,7 +200,7 @@ function openCheckin() {
   dlg.onclick = async (e) => {
     if (e.target.closest('[data-ckcancel]')) { leaveWindow(); return; } // "Later" does not say that typed steps go, so it asks
     if (!e.target.closest('[data-ckdone]')) return;
-    const { addTask } = await import('./actions.js?v=1.0.89');
+    const { addTask } = await import('./actions.js?v=1.0.90');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim() && !(await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' }))) return; // Cancel in the backup question
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);
