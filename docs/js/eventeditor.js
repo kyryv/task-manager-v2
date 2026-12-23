@@ -3,7 +3,7 @@
 import { state, subscribe } from './state.js?v=1.0.81';
 import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.81';
 import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.81';
-import { putTime } from './timepick.js?v=1.0.81';
+import { putTime, notATime } from './timepick.js?v=1.0.81';
 import { icon } from './icons.js?v=1.0.81';
 import { showToast } from './toast.js?v=1.0.81';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.81';
@@ -166,11 +166,19 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     d = document.createElement('div');
     d.className = 'modal'; d.id = 'eventDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'neTitle');
     document.getElementById('app').appendChild(d);
+    d.addEventListener('notatime', (e) => d.wrongTime(e));
   }
   const dayBefore = { before: 1440, at: '' }; // a birthday has a reminder from the start
   const st = { type, reminder: type === 'birthday' ? dayBefore : null, place: '', link: '', repeat, cat };
   if (start && !end) end = addMinutes(start, 60);
-  let badEnd = '', msg = ''; // an end that is not possible stays in its field, with the reason, until it is right
+  // Text that is not a time, or an end that is not possible, stays in its field, with the reason, until it is right.
+  let badStart = '', badEnd = '', msg = '';
+  d.wrongTime = (e) => {
+    e.preventDefault();
+    if (e.target.id === 'neStart') badStart = e.detail; else badEnd = e.detail;
+    msg = notATime(e.detail);
+    showTimes();
+  };
   const draw = () => {
     const bday = st.type === 'birthday';
     closeMenu();
@@ -185,6 +193,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
     showTimes();
+    if (badStart || badEnd) queueMicrotask(showTimes); // the new fields can hold such text only after timepick.js has seen them
     showOptions();
   };
   const draft = () => ({ item: { type: st.type, date }, r: st.reminder });
@@ -204,15 +213,18 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
   // The fields are filled in place, not drawn again: Tab and a click on "Add event" keep their target.
   const showTimes = () => {
     const s = d.querySelector('#neStart'), n = d.querySelector('#neEnd'); if (!s) return;
-    putTime(s, start); putTime(n, badEnd || end);
-    if (badEnd) n.setAttribute('aria-invalid', 'true'); else n.removeAttribute('aria-invalid');
-    d.querySelector('[data-allday]').hidden = !start;
-    d.querySelector('[data-alldaynote]').hidden = !!(start || badEnd);
+    for (const [el, v, bad] of [[s, start, badStart], [n, end, badEnd]]) {
+      putTime(el, bad || v);
+      if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+    }
+    const allDay = !(start || badStart || badEnd);
+    d.querySelector('[data-allday]').hidden = allDay;
+    d.querySelector('[data-alldaynote]').hidden = !allDay;
     d.querySelector('#neWhenMsg').textContent = msg;
   };
   const setTime = (which, v) => {
     const next = whenChange(which, v, { start, end });
-    badEnd = next.error ? v : ''; msg = next.error || next.note || '';
+    badStart = ''; badEnd = next.error ? v : ''; msg = next.error || next.note || '';
     if (!next.error) { start = next.start; end = next.end; }
     showTimes();
   };
@@ -231,7 +243,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     if (!name.value.trim()) { name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
     const v = (id) => d.querySelector('#' + id)?.value || '';
     const timed = st.type !== 'birthday';
-    if (timed && badEnd) { d.querySelector('#neEnd').focus(); return; }
+    if (timed && (badStart || badEnd)) { d.querySelector(badStart ? '#neStart' : '#neEnd').focus(); return; }
     closeMenu();
     saving = true;
     const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: timed && start ? { start, end } : null,

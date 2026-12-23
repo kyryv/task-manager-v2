@@ -43,7 +43,8 @@ export function parseSpec(s) {
   if (!m || +m[1] < 1) return null;
   return { n: +m[1], u: m[2], days: m[3] ? [...new Set(m[3].split(',').map(Number))] : null };
 }
-function addMonths(s, n) {
+// The same day `n` months later; the last day of the month when that month is shorter (31 Jan → 28 Feb).
+export function addMonths(s, n) {
   const d = parseD(s), day = d.getDate();
   const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
   t.setDate(Math.min(day, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));

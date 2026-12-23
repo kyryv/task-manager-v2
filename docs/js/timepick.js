@@ -1,7 +1,8 @@
 // Time fields, on phones and PCs: type the numbers, or move the time in 15-minute steps.
 // Every <input type="time"> in the app is turned into a small text field (same name, same "HH:MM" value), so the
 // editors keep working unchanged.
-//   Type:   9 · 930 · 1730 · 9:30 (the colon comes by itself). Empty = no time.
+//   Type:   9 · 930 · 1730 · 9:30 · 6pm · 6:30 pm · 18h (the colon comes by itself). Empty = no time.
+//           Other text is not a time: the field keeps its old time, and a message says so (event `notatime`).
 //   Arrows: ↑ later, ↓ earlier. Scroll over the field: up = later. Phone: tap the field, then swipe up or down on it.
 //   Steps start from the time shown (17:05 → 17:20); an empty field starts at the next quarter of an hour.
 // Saved shortly after the last step, on Enter, or on leaving the field. Esc puts an unsaved change back.
@@ -14,22 +15,34 @@ const WHEEL = 50;         // wheel distance per step
 const SWIPE = 16;         // px per step
 const DAY = 24 * 60;
 
-// "9" → 09:00 · "930" / "0930" → 09:30 · "9:30" / "9.30" / "9 30" / "9h30" → 09:30. '' = empty, null = not a time.
+// 12-hour clock: ap = 'a' or 'p'. 12am = 0, 12pm = 12, 6pm = 18; "18pm" is 18 too. null = not an hour ("15am").
+export function to24(h, ap) {
+  if (h > 23) return null;
+  if (ap === 'a') return h > 12 ? null : h % 12;
+  return h === 0 ? null : h < 12 ? h + 12 : h;
+}
+// "9" → 09:00 · "930" / "0930" → 09:30 · "9:30" / "9.30" / "9 30" / "9h30" → 09:30 · "18h" → 18:00 ·
+// "6pm" / "6 p.m." → 18:00 · "630pm" → 18:30. '' = empty, null = not a time.
 export function parseTime(s) {
   s = String(s || '').trim();
   if (!s) return '';
   let h, m;
-  let x = s.match(/^(\d{1,2})(?:\s*[:.,h ]\s*(\d{1,2}))?$/i);
+  const ap = s.match(/\s*([ap])\.?m\.?$/i);
+  if (ap) s = s.slice(0, ap.index);
+  let x = s.match(/^(\d{1,2})(?:\s*[:.,h ]\s*(\d{1,2})|\s*h)?$/i);
   if (x) { h = +x[1]; m = x[2] != null ? +x[2] : 0; if (x[2] && x[2].length === 1) m *= 10; }
   else if ((x = s.match(/^(\d{1,2})(\d{2})$/))) { h = +x[1]; m = +x[2]; }
   else return null;
-  if (h > 23 || m > 59) return null;
+  if (ap) h = to24(h, ap[1].toLowerCase());
+  if (h === null || h > 23 || m > 59) return null;
   return `${pad(h)}:${pad(m)}`;
 }
 
-// While typing: "1730" → 17:30, "930" → 9:30, "245" → 2:45.
+// While typing: "1730" → 17:30, "930" → 9:30, "245" → 2:45. A fifth digit is not taken. Letters stay, so that
+// "6pm" is not read as "6".
 export function formatTyping(s) {
-  s = s.replace(/[^\d:.,h ]/gi, '');
+  let n = 0;
+  s = s.replace(/\d/g, (d) => (++n > 4 ? '' : d));
   if (!/^\d{3,4}$/.test(s)) return s;
   const one = s.length === 3 && +s.slice(0, 2) > 23;
   return one ? s[0] + ':' + s.slice(1) : s.slice(0, 2) + ':' + s.slice(2);
@@ -52,19 +65,23 @@ function send(input) {
   input.dataset.prev = v;
   for (const type of ['input', 'change']) { const ev = new Event(type, { bubbles: true }); ev[MARK] = true; input.dispatchEvent(ev); }
 }
-// Tidy up what is in the field ("930" → 09:30; not a time → the last good value) and save it.
 // Put a time into a field from code: it counts as saved, so no `change` is sent.
 export function putTime(input, v) { input.value = v; if (input.dataset.tp) input.dataset.prev = v; }
+// Tidy up what is in the field ("930" → 09:30) and save it. Not a time: `notatime` is sent and the last good value
+// comes back. A window that wants to keep the text until it is right (New event) calls preventDefault.
 function commit(input) {
   clearTimeout(timer);
   const p = parseTime(input.value);
-  input.value = p === null ? input.dataset.prev || '' : p;
-  send(input);
+  if (p !== null) { input.value = p; send(input); return; }
+  const text = input.value;
+  if (input.dispatchEvent(new CustomEvent('notatime', { bubbles: true, cancelable: true, detail: text }))) input.value = parseTime(input.dataset.prev) || '';
+  else input.dataset.prev = text;
 }
+export const notATime = (text) => `“${text.trim()}” is not a time. Try 18:00 or 6pm.`;
 const commitSoon = (input, ms) => { clearTimeout(timer); timer = setTimeout(() => commit(input), ms); };
 function step(input, dir) {
   const p = parseTime(input.value);
-  input.value = stepTime(p === null ? input.dataset.prev : p, dir);
+  input.value = stepTime(p === null ? parseTime(input.dataset.prev) || '' : p, dir);
   if (document.activeElement === input) input.select();
   if (drag) clearTimeout(timer); else commitSoon(input, SAVE_AFTER); // a swipe saves when the finger lifts
 }
@@ -75,9 +92,9 @@ function enhance(input) {
   input.inputMode = 'numeric';
   input.autocomplete = 'off';
   input.placeholder = '--:--';
-  input.maxLength = 5;
+  input.maxLength = 12; // "12:30 p.m."
   input.spellcheck = false;
-  input.setAttribute('aria-description', 'Type a time, or use the up and down arrows for 15 minutes');
+  input.setAttribute('aria-description', 'Type a time such as 18:00 or 6pm, or use the up and down arrows for 15 minutes');
   input.dataset.prev = input.value;
   if (document.activeElement === input) input.select(); // an editor redrew itself and put the focus back
 }
@@ -93,15 +110,20 @@ export function initTimePicker() {
     e.stopImmediatePropagation();
     clearTimeout(timer);
     if (!String(e.inputType).startsWith('delete') && i.selectionStart === i.value.length) i.value = formatTyping(i.value);
-    if (/^\d{1,2}:\d{2}$/.test(i.value) && parseTime(i.value)) commitSoon(i, SAVE_AFTER * 2);
+    if (/^(\d{1,2}:\d{2}|\d[\d:.]*\s*[ap]\.?m\.?)$/i.test(i.value) && parseTime(i.value)) commitSoon(i, SAVE_AFTER * 2);
   }, true);
   window.addEventListener('change', (e) => {
     if (!field(e.target) || e[MARK]) return;
     e.stopImmediatePropagation();
     commit(e.target);
   }, true);
-  // Entering or clicking the field selects the time, so typing replaces it.
-  for (const type of ['focusin', 'click']) document.addEventListener(type, (e) => { const i = field(e.target); if (i) i.select(); });
+  // Entering or clicking the field selects the time, so typing replaces it. A click into selected text ends the
+  // selection after the click event, so select once more after it.
+  for (const type of ['focusin', 'click']) document.addEventListener(type, (e) => {
+    const i = field(e.target); if (!i) return;
+    i.select();
+    if (type === 'click') setTimeout(() => { if (active() === i) i.select(); });
+  });
   document.addEventListener('focusout', (e) => { const i = field(e.target); if (i) commit(i); }, true);
   document.addEventListener('keydown', (e) => {
     const i = field(e.target); if (!i) return;

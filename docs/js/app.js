@@ -9,7 +9,7 @@ import { initBar, renderBar, focusBar } from './cmdbar.js?v=1.0.81';
 import { toggleHelp, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.81';
 import { undoLast, showToast } from './toast.js?v=1.0.81';
 import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.81';
-import { initTimePicker } from './timepick.js?v=1.0.81';
+import { initTimePicker, notATime } from './timepick.js?v=1.0.81';
 import { initDnd } from './dnd.js?v=1.0.81';
 import { initEditorMenus } from './edmenu.js?v=1.0.81';
 import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.81';
@@ -40,6 +40,7 @@ initSheetMove(loadPrefs, savePrefs);
 initMarquee();
 initAutoGrow();
 initTimePicker();
+document.addEventListener('notatime', (e) => { if (!e.defaultPrevented) showToast(notATime(e.detail)); }); // the field has its old time again
 initSheetGrow();
 subscribe((s) => { renderPanels(s); renderBar(s); });
 
