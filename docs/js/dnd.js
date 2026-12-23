@@ -1,6 +1,7 @@
 // Drag a task or an event (a Day row, a folder-window row, a schedule block or an all-day chip):
 //   onto the schedule   → give it a time on that day (15-minute steps)
 //   onto a calendar day or the Day panel's list → plan it for that day (hold Shift: make it the deadline)
+//   (an event can also start from its chip in the calendar)
 //   onto a folder       → move it there (desktop icon, sub-folder row, path, or a folder chip in the bar)
 //   onto Done / Trash   → complete it / delete it
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
@@ -10,7 +11,7 @@ import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder,
 import { toggleWithHamster } from './hamster.js?v=1.0.92';
 import { newHabit } from './goaleditor.js?v=1.0.92';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.92';
-import { formatHeading, isSeries, isMoment } from './model.js?v=1.0.92';
+import { formatHeading, isSeries, isMoment, occursOn } from './model.js?v=1.0.92';
 import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.92';
 
 let drag = null, justDragged = 0;
@@ -271,7 +272,8 @@ function move(e) {
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');
-    if (drag.isEvent) {
+    if (drag.isEvent && occursOn(drag.t, tg.dataset.day)) text = `Already on ${formatHeading(tg.dataset.day)}`;
+    else if (drag.isEvent) {
       drag.target = { kind: 'day', day: tg.dataset.day };
       text = `Move to ${formatHeading(tg.dataset.day)}` + (isSeries(drag.t) ? ' (all dates)' : drag.t.repeat ? ' (every year)' : '');
     } else {
@@ -346,14 +348,21 @@ async function rzEnd(ok) {
   else setTime(d.id, d.grid.dataset.day, fromMin(d.s), d.e - d.s);
 }
 
+// An event chip in a calendar day. On phones it is an icon of 16 px, so a finger may miss it by up to 10 px.
+function chipAt(day, e) {
+  const slack = e.pointerType === 'mouse' ? 0 : 10;
+  const far = (n) => { const r = n.getBoundingClientRect(); return !r.width ? 999 : Math.max(r.left - e.clientX, e.clientX - r.right, r.top - e.clientY, e.clientY - r.bottom, 0); };
+  return [...day.querySelectorAll('[data-drag-event]')].map((n) => [far(n), n]).filter(([d]) => d <= slack).sort((a, b) => a[0] - b[0])[0]?.[1] || null;
+}
 export function initDnd() {
   let pending = null;
   document.addEventListener('pointerdown', (e) => {
     if (e.button === 0 && !drag && !rz && e.pointerType === 'mouse') { const h = e.target.closest('.rz'); if (h) { rzStart(e, h); return; } } // touch: no resizing (scrolling could catch an edge)
     if (e.button !== 0 || drag) return;
-    const item = e.target.closest('[data-drag-id], [data-drag-event], [data-drag-folder]');
+    const day = e.target.closest('.day');
+    const item = day ? chipAt(day, e) : e.target.closest('[data-drag-id], [data-drag-event], [data-drag-folder]');
     const control = e.target.closest('button, input, select, textarea, a');
-    if (!item || (control && control !== item)) return;
+    if (!item || (control && control !== item && !day)) return;
     pending = { x: e.clientX, y: e.clientY, item, touch: e.pointerType !== 'mouse', t0: Date.now(), ev: e };
     if (pending.touch) {
       hold(true);

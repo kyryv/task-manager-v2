@@ -2,7 +2,7 @@
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
 import { state, set, loadPrefs } from './state.js?v=1.0.92';
 import {
-  formatHeading, addDays, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive,
+  formatHeading, addDays, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
 } from './model.js?v=1.0.92';
 import { icon } from './icons.js?v=1.0.92';
 import { renderDay } from './day.js?v=1.0.92';
@@ -64,7 +64,7 @@ function renderCalendar(s) {
     const dt = parseD(d);
     const other = dt.getMonth() !== m;
     const wd = (dt.getDay() + 6) % 7;
-    const mk = other ? null : dayMarkers(tasks, d, s.today);
+    const mk = dayMarkers(tasks, d, s.today);
     const cls = ['day', other && 'other', !other && d < s.today && 'past', !other && wd > 4 && d >= s.today && 'weekend',
       d === s.today && 'today', d === s.selected && 'sel', !other && holidaysOn(d).length && loadPrefs().holidays !== 'off' && 'holiday'].filter(Boolean).join(' ');
     const marks = [];
@@ -74,8 +74,8 @@ function renderCalendar(s) {
       if (mk.tasks) { marks.push(`<span class="muted">${icon('task', 12)}${mk.tasks}</span>`); words.push(plural(mk.tasks, 'task', 'tasks')); }
       if (mk.deadlines) { marks.push(`<span class="soon">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline', 'deadlines')); }
     }
-    const evs = other ? [] : eventsOn(events, d);
-    const hols = other || loadPrefs().holidays === 'off' ? [] : holidaysOn(d);
+    const evs = eventsOn(events, d);
+    const hols = loadPrefs().holidays === 'off' ? [] : holidaysOn(d);
     if (hols.length) words.unshift(hols.map((h) => h.title).join(', '));
     if (evs.length) words.push(plural(evs.length, 'event', 'events'));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
@@ -84,8 +84,9 @@ function renderCalendar(s) {
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
   }).join('');
+  const wk = weekProgress(tasks, s.today);
   el.innerHTML = `<div class="phead">
-      <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}<span class="grow"></span>
+      <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}${wk.done || wk.left ? `<p class="wkprog" title="Tasks finished since Monday, and open tasks up to Sunday (late ones too)">This week: <b>${wk.done} done</b> · ${wk.left} left</p>` : ''}<span class="grow"></span>
       <button type="button" class="btn" data-act="new-event" title="Add an event on ${formatHeading(s.selected)}">${icon('plus', 16)}Event</button>
     </div>
     <div class="cal">

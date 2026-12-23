@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normEvent, occursOn, eventsOn, isSeries, seriesNote } from '../docs/js/model.js';
+import { norm, normEvent, occursOn, eventsOn, isSeries, seriesNote, laterRepeats, weekProgress, advance, addDays } from '../docs/js/model.js';
 import { parseQuick } from '../docs/js/parse.js';
 
 const today = '2026-12-14';
@@ -76,4 +76,40 @@ test('quick add recognises events', () => {
   p = P('Standup 9:30 https://meet.example.com/abc');
   assert.deepEqual([p.title, p.event.type, p.event.link], ['Standup', 'online', 'https://meet.example.com/abc']);
   assert.equal(P('Gym 17:00').event, null); // one time only: a timed task
+});
+test('later dates of repeating tasks: only after the task’s own date, and only on days of the rule', () => {
+  const t = (o) => norm({ id: 'a', title: 'x', ...o });
+  const on = (task, day) => laterRepeats([task], day).map((x) => x.field).join();
+  const daily = t({ date: today, repeat: '1d' });
+  assert.deepEqual([on(daily, '2026-12-13'), on(daily, today), on(daily, '2026-12-15')], ['', '', 'date']);
+  assert.equal(on(t({ date: today, repeat: '3d' }), '2026-12-17') + on(t({ date: today, repeat: '3d' }), '2026-12-18'), 'date');
+  const days = t({ date: today, repeat: '1w:1,3' }); // Mon and Wed, from Mon 14 Dec
+  assert.deepEqual(['2026-12-15', '2026-12-16', '2026-12-21', '2026-12-22'].map((d) => on(days, d)), ['', 'date', 'date', '']);
+  const two = t({ date: today, repeat: '2w' });
+  assert.deepEqual([on(two, '2026-12-21'), on(two, '2026-12-28')], ['', 'date']);
+  const bill = t({ due: '2027-01-31', repeat: '1m' });
+  assert.deepEqual([on(bill, '2027-02-28'), on(bill, '2027-03-03')], ['due', '']);
+  assert.equal(on(t({ due: '2026-02-01', repeat: '1y' }), '2028-02-01'), 'due');
+  // a planned day and a deadline: both move together
+  const both = t({ date: today, due: '2026-12-16', repeat: '1w' });
+  assert.deepEqual(['2026-12-16', '2026-12-21', '2026-12-23', '2026-12-24'].map((d) => on(both, d)), ['', 'date', 'due', '']);
+  assert.equal(on(t({ date: today }), '2026-12-15') + on(t({ date: today, repeat: '1d', status: 'done' }), '2026-12-15'), '');
+});
+test('later dates agree with what completing the task does', () => {
+  for (const repeat of ['1d', '2d', '1w', '1w:1,3,5', '2w:2', '1m', '1y']) for (const o of [{ date: '2026-12-31' }, { due: '2027-01-31' }, { date: '2026-12-29', due: '2026-12-31' }]) {
+    let t = norm({ id: 'a', title: 'x', repeat, ...o });
+    const first = t, real = new Set();
+    for (let i = 0; i < 60; i++) { t = { ...t, ...advance(t) }; for (const d of [t.date, t.due]) if (d) real.add(d); }
+    const from = first.date || first.due;
+    for (let i = 1; i <= 50; i++) { const d = addDays(from, i); if (d === first.due) continue; assert.equal(laterRepeats([first], d).length > 0, real.has(d), `${repeat} ${JSON.stringify(o)} ${d}`); }
+  }
+});
+test('the progress of the week: Monday to Sunday, late items count as left', () => {
+  const at = (d) => new Date(d + 'T12:00').getTime();
+  const list = [norm({ title: 'a', status: 'done', closedAt: at('2026-12-14') }), norm({ title: 'b', status: 'done', closedAt: at('2026-12-13') }),
+    norm({ title: 'c', date: '2026-12-20' }), norm({ title: 'd', due: '2026-12-21' }), norm({ title: 'e', due: '2026-12-01' }), norm({ title: 'f' }),
+    norm({ title: 'g', date: '2026-12-16', status: 'deleted' }), norm({ title: 'h', date: '2026-12-18', due: '2026-12-30' })];
+  assert.deepEqual(weekProgress(list, today), { done: 1, left: 3 });
+  assert.deepEqual(weekProgress(list, '2026-12-20'), { done: 1, left: 3 }); // Sunday is still the same week
+  assert.deepEqual(weekProgress([], today), { done: 0, left: 0 });
 });

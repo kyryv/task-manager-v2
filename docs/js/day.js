@@ -3,7 +3,7 @@
 import { state, loadPrefs } from './state.js?v=1.0.92';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment } from './model.js?v=1.0.92';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats } from './model.js?v=1.0.92';
 import { icon } from './icons.js?v=1.0.92';
 import { folderDisplay } from './folders.js?v=1.0.92';
 import { habitsForDay } from './goals.js?v=1.0.92';
@@ -58,14 +58,22 @@ function section(key, ic, cls, label, items, rowOpts, extra = '') {
     <ul class="rows">${items.map((t) => row(t, typeof rowOpts === 'function' ? rowOpts(t) : rowOpts)).join('')}</ul></section>`;
 }
 
+// Later dates of repeating tasks, only to see what is coming: no check button, no drag, no editor.
+function laterSection(items) {
+  if (!items.length) return '';
+  return `<section class="sec later" aria-label="Repeats on this day"><h3>${icon('repeat', 16)}<span>REPEATS ON THIS DAY · ${items.length}</span></h3>
+    <ul class="rows">${items.map(({ t, field }) => `<li class="row later" title="It comes to this day when you complete the earlier one">
+    <span class="lic">${icon(field === 'due' ? 'deadline' : 'repeat', 16, field === 'due' ? 'Deadline' : '')}</span>
+    <span class="title">${esc(t.title)}</span><span class="meta">${state.times[t.id] ? `<span class="m">${icon('time', 16)}${state.times[t.id].start}</span>` : ''}<span class="m">${esc(repeatLabel(t.repeat))}</span>${folderMark(t)}</span></li>`).join('')}</ul></section>`;
+}
 // A day without tasks: say what else is planned, and offer a first step.
-function noTasks(tasks, events, done = 0) {
+function noTasks(tasks, events, done = 0, later = 0) {
   const sel = state.selected, today = state.today, evs = eventsOn(events, sel);
   const now = new Date(), hm = fromMin(now.getHours() * 60 + now.getMinutes());
   const left = sel === today ? evs.filter((e) => e.start && (e.end || e.start) > hm) : evs.filter((e) => e.start); // today: what is still to come
   const name = left[0] || (evs.length === 1 && !evs[0].start ? evs[0] : null);
-  const text = !evs.length ? (done ? 'Everything for today is done.' : sel === today ? 'Nothing for today.' : `Nothing planned for ${formatHeading(sel)}.`)
-    : `No tasks${done ? ' left' : ''}. ${plural(evs.length, 'event', 'events')}${name ? `${evs.length > 1 ? (sel === today ? ', next' : ', first') : ''}: <b>${esc(name.title)}</b>${name.start ? ' at ' + name.start : ''}` : ''}.`;
+  const text = !evs.length ? (later ? 'No other tasks.' : done ? 'Everything for today is done.' : sel === today ? 'Nothing for today.' : `Nothing planned for ${formatHeading(sel)}.`)
+    : `No ${later ? 'other ' : ''}tasks${done ? ' left' : ''}. ${plural(evs.length, 'event', 'events')}${name ? `${evs.length > 1 ? (sel === today ? ', next' : ', first') : ''}: <b>${esc(name.title)}</b>${name.start ? ' at ' + name.start : ''}` : ''}.`;
   const goals = new Map(state.goals.map((g) => [g.id, g]));
   const free = withoutDay(tasks, state.tasks).filter((t) => !isQuest(t, goals)).sort(byTime({}));
   return `<div class="empty dayfree"><p>${text}</p><button type="button" class="btn" data-act="add-task">${icon('plus', 16)}Add a task</button>${free.length
@@ -100,7 +108,8 @@ function lists(tasks, events) {
   const soon = sel <= addDays(today, 1);
   const html = section('due', 'deadline', 'soon', `DEADLINES · ${due.length}`, due, { dateLabel: formatDay(sel, today), dateCls: soon ? 'soon' : '' })
     + section('todo', 'task', '', `TO DO · ${todo.length}`, todo, {});
-  return html || noTasks(tasks, events);
+  const later = laterRepeats(tasks, sel).sort((a, b) => order(a.t, b.t));
+  return html + laterSection(later) + (html ? '' : noTasks(tasks, events, 0, later.length));
 }
 
 /* ---------- schedule ---------- */

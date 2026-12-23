@@ -97,6 +97,29 @@ export function advance(t, today = todayStr()) {
   else out.date = next;
   return out;
 }
+// The later dates of repeating tasks: a task is one document with one date, and completing it moves it on (advance).
+// So on a day after that date it is only expected. field = 'date' or 'due', whichever falls on the day.
+export function laterRepeats(tasks, day) {
+  const lands = (spec, from) => {
+    if (!from || from >= day) return false;
+    const p = parseSpec(spec);
+    if (p.u === 'd') return daysBetween(from, day) % p.n === 0;
+    let d = from;
+    while (d < day) d = nextOcc(spec, d);
+    return d === day;
+  };
+  const out = [];
+  for (const t of tasks) {
+    if (!isActive(t) || !parseSpec(t.repeat)) continue;
+    const from = t.date || t.due;
+    if (lands(t.repeat, from)) out.push({ t, field: t.date ? 'date' : 'due' });
+    else if (t.date && t.due) { // the deadline keeps its distance from the planned day
+      const gap = daysBetween(t.date, t.due);
+      if (gap && t.due < day && laterRepeats([{ ...t, due: '' }], addDays(day, -gap)).length) out.push({ t, field: 'due' });
+    }
+  }
+  return out;
+}
 // Skipping missed days: a new round of a repeating task, on the first date of its rule from today on. Like advance(),
 // but as many steps as needed. Months and years count from the task's own date, so the 31st does not drift to the 28th.
 export function skipMissed(t, today = todayStr()) {
@@ -277,6 +300,16 @@ export const movableToToday = (tasks, today = todayStr()) => dayLists(tasks, tod
 // Open tasks without a day, for the first step on an empty day. Steps show with their main task.
 export const withoutDay = (tasks, all = tasks) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all));
 
+// This week, Monday to Sunday: what was finished, and what is still open up to Sunday (late items too).
+// A repeating task counts once for each time it was completed, and once while it is open.
+export function weekProgress(tasks, today = todayStr()) {
+  const mon = ymd(weekStart(today)), sun = addDays(mon, 6);
+  const day = (t) => ymd(new Date(t.closedAt));
+  return {
+    done: tasks.filter((t) => t.status === 'done' && t.closedAt && day(t) >= mon && day(t) <= sun).length,
+    left: tasks.filter((t) => isActive(t) && [t.date, t.due].some((d) => d && d <= sun)).length,
+  };
+}
 export function dayCounts(tasks, today = todayStr()) {
   return {
     overdue: tasks.filter((t) => isOverdue(t, today)).length,

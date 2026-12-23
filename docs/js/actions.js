@@ -2,7 +2,7 @@
 // versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
 import { state, savePrefs } from './state.js?v=1.0.92';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.92';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, seriesNote, typedDay, movableToToday, skipChanges, isMoment } from './model.js?v=1.0.92';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, seriesNote, occursOn, typedDay, movableToToday, skipChanges, isMoment } from './model.js?v=1.0.92';
 import { showToast } from './toast.js?v=1.0.92';
 import { history, planUndo } from './undo.js?v=1.0.92';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.92';
@@ -317,10 +317,12 @@ function eventMsg(e, patch) {
 // Drag: move an event to another day and/or time. A repeating event moves its whole series.
 export async function moveEvent(id, day, start) {
   const e = findEvent(id); if (!e) return null;
-  const patch = { date: day || e.date };
+  // a day that the series already has: its first date stays, so no earlier date goes away
+  const patch = { date: !day || occursOn(e, day) ? e.date : day };
+  if (patch.date === e.date && (!start || start === e.start)) return null; // it is already there
   if (start) { patch.start = start; patch.end = addMinutes(start, minutesOf(e)); }
   if (!(await seriesOk(e, patch, 'Move'))) return null;
-  return change(() => patched(id, patch), `Moved “${short(e.title)}”${allDates(e)} · ${formatDay(patch.date, state.today)}${patch.start ? ' ' + patch.start : e.start ? ' ' + e.start : ''}`);
+  return change(() => patched(id, patch), `Moved “${short(e.title)}”${allDates(e)} · ${[isSeries(e) && patch.date === e.date ? '' : formatDay(patch.date, state.today), patch.start || e.start].filter(Boolean).join(' ')}`);
 }
 export async function removeEvent(id) {
   const e = findEvent(id); if (!e) return null;

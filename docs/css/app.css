@@ -305,7 +305,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 /* ---------- events ---------- */
 .blk.ev { border: 0; background: var(--card); padding: 4px 6px; }
 .blk.ev .eic { flex: none; display: grid; place-items: center; width: 22px; height: 18px; color: var(--text); }
-.allday { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: none; }
+.allday { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; flex: none; }
 .evchip { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 10px; background: var(--card); border-radius: var(--r-sm); cursor: pointer; user-select: none; }
 .evchip .title { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day .evs { display: grid; gap: 2px; min-width: 0; margin-top: auto; }
@@ -713,7 +713,7 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
 .day.holiday:not(.sel) { background: var(--weekend); }
 .day .evc.holiday { background: rgba(199,146,234,.18); color: #E3C6F5; }
 .evchip.holiday { cursor: default; background: rgba(199,146,234,.14); color: #E3C6F5; }
-.evchip.holiday .title { color: var(--text); }
+.evchip.holiday .title { color: var(--text); white-space: normal; } /* it cannot be opened, so the full name shows */
 
 /* touch screens: no resize handles on schedule blocks (1.0.76) */
 @media (pointer: coarse) { .blk .rz { display: none; } }
@@ -1053,3 +1053,18 @@ button.chip.dl7:hover { border-color: var(--accent); }
   .mini { min-width: 34px; justify-content: center; }
   .sheet .fld input:not([type="checkbox"]), .modalcard .fld input:not([type="checkbox"]) { min-height: 40px; }
 }
+
+/* ---------- Calendar and the week (group 14) ---------- */
+/* days of the other month show their items too, quieter than this month's */
+.day.other { --evc: var(--card); }
+.day.other .evc { color: var(--muted); }
+.day .evc[data-drag-event] { user-select: none; }
+.phead .wkprog { margin: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.phead .wkprog b { font-weight: 600; color: var(--text); }
+/* no room in the heading's row: a short line of its own, so “+ Event” stays where it is */
+@container panel (min-width: 390px) and (max-width: 590px) { .phead .wkprog { order: 1; flex: 0 0 100%; margin-top: -6px; line-height: 1.2; } }
+/* later dates of repeating tasks: pale, nothing to press */
+.sec.later h3, .row.later, .row.later .title { color: var(--muted); }
+.row.later { cursor: default; background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.row.later .title { font-weight: 400; }
+.row.later .lic { display: grid; place-items: center; width: 28px; flex: none; }
