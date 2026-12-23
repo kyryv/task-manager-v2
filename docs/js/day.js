@@ -33,7 +33,7 @@ export function folderMark(t) {
   if (folderDisplay() === 'colour') return `<span class="fbar" style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
   return `<span class="fic" style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
 }
-// calm = not red, also with an old plan date: only a missed deadline is urgent. skip = a late repeating task gets "Skip to …".
+// calm = not red, also with an old plan date: a deadline of today is still in time. skip = a late repeating task gets "Skip to …".
 function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {}) {
   const [ic, cls, verb] = calm ? [t.due ? 'deadline' : 'task', t.due ? 'soon' : 'muted', 'Complete'] : statusIcon(t);
   const to = skip && t.repeat ? skipMissed(t, state.today) : null;
@@ -84,7 +84,7 @@ function lists(tasks, events) {
     const done = tasks.filter((t) => isDoneToday(t, today)).sort((a, b) => b.closedAt - a.closedAt);
     const html = section('late', 'overdue', 'overdue', `LATE DEADLINES · ${late.length}`, late, (t) => ({ dateLabel: formatDay(t.due, today), dateCls: 'overdue', skip: true }))
       + section('due', 'deadline', 'soon', `DUE TODAY · ${due.length}`, due, { dateLabel: 'today', dateCls: 'soon', calm: true })
-      + section('plans', 'time', '', `PLANNED EARLIER · ${plans.length}`, plans, (t) => ({ dateLabel: formatDay(t.date, today), calm: true, skip: true }), move)
+      + section('plans', 'time', 'overdue', `PLANNED EARLIER · ${plans.length}`, plans, (t) => ({ dateLabel: formatDay(t.date, today), dateCls: 'overdue', skip: true }), move)
       + section('todo', 'task', '', `TO DO TODAY · ${todo.length}`, todo, {}, doneBtn(done.length))
       + (state.showDone && done.length ? `<ul class="rows">${done.map((t) => row(t)).join('')}</ul>` : '');
     return late.length || due.length || plans.length || todo.length ? html : html + noTasks(tasks, events, done.length);
