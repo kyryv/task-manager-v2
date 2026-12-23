@@ -978,3 +978,6 @@ button.chip.dl7:hover { border-color: var(--accent); }
 @keyframes tpGlow { from { opacity: 0; transform: scale(.6); } }
 /* time fields open the number keyboard: iPhones zoom in on fields with smaller text */
 @media (pointer: coarse) { .fld input.tp, .fld .wfields input.tp, .modalcard input.tp, .edmenu-at input.tp { font-size: 16px; padding-left: 4px; padding-right: 4px; } }
+/* 1.0.78: "Deadline" chosen without a date — the date field asks for one */
+.fld input[type="date"].need { border-color: var(--soon); }
+.note.need { color: var(--soon); }

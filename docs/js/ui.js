@@ -1,6 +1,6 @@
 // A styled question dialog (replaces the browser's confirm()). Resolves with the chosen value, or null.
 //   ask({ title, text, buttons: [{ label, value, kind: 'primary' | 'danger' | '' }], cancel: 'Cancel' | null, soft: true → the app stays visible behind it })
-import { icon } from './icons.js?v=1.0.77';
+import { icon } from './icons.js?v=1.0.78';
 let box = null;
 export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false, html = '', card = '', onPick = null }) {
   if (!box) {

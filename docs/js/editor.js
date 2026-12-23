@@ -1,11 +1,11 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.77';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.77';
-import { parseQuick } from './parse.js?v=1.0.77';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.77';
-import { icon } from './icons.js?v=1.0.77';
-import { showToast } from './toast.js?v=1.0.77';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.77';
+import { state, set, subscribe } from './state.js?v=1.0.78';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes } from './actions.js?v=1.0.78';
+import { parseQuick } from './parse.js?v=1.0.78';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue } from './model.js?v=1.0.78';
+import { icon } from './icons.js?v=1.0.78';
+import { showToast } from './toast.js?v=1.0.78';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.78';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,6 +17,7 @@ export function openEditor(id) {
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'task' })); // the event editor lets go of the sheet
   lastFocus = document.activeElement;
   openId = id;
+  wantDue = '';
   set({ editing: id });
   render();
   sheet.hidden = false;
@@ -34,11 +35,15 @@ export function closeEditor() {
 }
 export const editorOpen = () => !!openId;
 
-const kindOf = (t) => (t.due && !t.date ? 'due' : 'date');
+// "Deadline" chosen for a task that has no date yet: the sheet shows a deadline and asks for the date.
+// Nothing is saved until a date is given, so closing the sheet leaves it a task.
+let wantDue = '';
+const asksDue = (t) => wantDue === t.id && !t.date && !t.due;
+const kindOf = (t) => ((t.due && !t.date) || asksDue(t) ? 'due' : 'date');
 function menuFor(name, anchor) {
   const id = openId, t = find(id); if (!t) return;
   openMenu(name, anchor, { kind: 'task', id, cat: t.cat, repeat: t.repeat, onFolder: (v) => update(id, { cat: v }),
-    onRepeat: (v) => { const x = find(id); update(id, { repeat: v, ...(v && !x.date && !x.due ? { date: state.today } : {}) }); } });
+    onRepeat: (v) => { const x = find(id); update(id, { repeat: v, ...(v && !x.date && !x.due ? { [kindOf(x)]: state.today } : {}) }); } });
 }
 const paint = (t) => paintTools('task', t.id, t.repeat);
 
@@ -50,7 +55,7 @@ async function setClock(which, v) {
   if (!v) { if (cur) updateTime(id, null); return; }
   const next = clockChange(which, v, cur);
   if (next.error) { showToast(next.error); const at = document.activeElement?.id; render(); if (at) sheet.querySelector('#' + at)?.focus(); return; }
-  if (!t.date && !t.due) await update(id, { date: state.today }); // a time needs a day
+  if (!t.date && !t.due) await update(id, { [kindOf(t)]: state.today }); // a time needs a day
   updateTime(id, next);
 }
 
@@ -64,6 +69,7 @@ function render() {
   const t = find(openId);
   if (!t) { closeEditor(); return; }
   closeMenu();
+  if (t.date || t.due) wantDue = '';
   const kind = kindOf(t);
   const day = t[kind] || '';
   const other = kind === 'due' ? t.date : t.due;
@@ -80,9 +86,10 @@ function render() {
         <button type="button" role="radio" data-kind="due" aria-checked="${kind === 'due'}" aria-selected="${kind === 'due'}">${icon('deadline', 16)}Deadline</button>
       </div>
       <div class="fld"><div class="whenrow">
-        <div class="wcol whenday"><label for="edDay">${kind === 'due' ? 'Due' : 'Do on'}</label><span class="wfields"><input type="date" id="edDay" value="${day}">${day ? `<button type="button" class="clr" data-noday aria-label="No date" title="No date">${icon('close', 12)}</button>` : ''}</span></div>
+        <div class="wcol whenday"><label for="edDay">${kind === 'due' ? 'Due' : 'Do on'}</label><span class="wfields"><input type="date" id="edDay" value="${day}"${asksDue(t) ? ' class="need" aria-describedby="edNeed"' : ''}>${day ? `<button type="button" class="clr" data-noday aria-label="No date" title="No date">${icon('close', 12)}</button>` : ''}</span></div>
         <div class="wcol"><label for="edStart">Time</label><span class="wfields"><input type="time" id="edStart" value="${time ? time.start : ''}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="edEnd" value="${time ? addMinutes(time.start, time.minutes) : ''}" aria-label="End time"></span></div>
       </div></div>
+      ${asksDue(t) ? '<p class="note need" id="edNeed" role="status">Pick a due date to make this a deadline.</p>' : ''}
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
       ${warnHtml(t, parent)}
       <div class="fld"><span id="stepsLbl">Steps</span><div id="edSteps"></div>
@@ -140,7 +147,7 @@ export function initEditor() {
     if (!openId) return; // the event or goal editor has the sheet
     const saving = endTyping(e.target, flushText); if (saving) await saving;
     const t = find(openId); if (!t) return;
-    const kind = t.due && !t.date ? 'due' : 'date';
+    const kind = kindOf(t);
     if (e.target.id === 'edDay') setDay(openId, kind, e.target.value || '');
     else if (e.target.id === 'edStart') setClock('start', e.target.value);
     else if (e.target.id === 'edEnd') setClock('end', e.target.value);
@@ -150,10 +157,19 @@ export function initEditor() {
     if (!openId) return;
     const saving = endTyping(b, flushText); if (saving) await saving;
     const t = find(openId); if (!t) return;
-    const kind = t.due && !t.date ? 'due' : 'date';
+    const kind = kindOf(t);
     if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEditor();
     else if (b.dataset.kind && b.dataset.kind !== kind) {
+      if (!t.date && !t.due) { // no date yet: switch, and ask for one
+        wantDue = b.dataset.kind === 'due' ? openId : '';
+        flushText();
+        render();
+        const f = sheet.querySelector(wantDue ? '#edDay' : '[data-kind="date"]');
+        f.focus();
+        if (wantDue) try { f.showPicker(); } catch {}
+        return;
+      }
       const day = t[kind];
       update(openId, kind === 'date' ? { due: day || t.due, date: '' } : { date: day || t.date, due: '' });
     } else if (b.hasAttribute('data-noday')) setDay(openId, kind, '');

@@ -1,12 +1,12 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which snapshots the old
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z).
-import { state, savePrefs } from './state.js?v=1.0.77';
-import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.77';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.77';
-import { showToast } from './toast.js?v=1.0.77';
-import { ask, askTrophyPlace, isAsking } from './ui.js?v=1.0.77';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.77';
-import { normReminder } from './reminders-model.js?v=1.0.77';
+import { state, savePrefs } from './state.js?v=1.0.78';
+import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.78';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD } from './model.js?v=1.0.78';
+import { showToast } from './toast.js?v=1.0.78';
+import { ask, askTrophyPlace, isAsking } from './ui.js?v=1.0.78';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.78';
+import { normReminder } from './reminders-model.js?v=1.0.78';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
