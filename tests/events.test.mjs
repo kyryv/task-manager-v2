@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normEvent, occursOn, eventsOn } from '../docs/js/model.js';
+import { normEvent, occursOn, eventsOn, isSeries, seriesNote } from '../docs/js/model.js';
 import { parseQuick } from '../docs/js/parse.js';
 
 const today = '2026-12-14';
@@ -37,6 +37,34 @@ test('events on a day: all-day first, then by time', () => {
     normEvent({ id: 'c', title: 'Anna’s birthday', date: '2025-12-14', type: 'birthday' }),
     normEvent({ id: 'd', title: 'Gone', date: today, status: 'deleted' })];
   assert.deepEqual(eventsOn(list, today).map((e) => e.id), ['c', 'a', 'b']);
+});
+test('a change to a repeating event says what happens to all its dates', () => {
+  const e = normEvent({ id: 'l', title: 'Lecture', date: '2026-12-07', repeat: '1w', start: '09:00', end: '10:30', cat: 'uni' });
+  const note = (patch, ev = e) => seriesNote(ev, patch, today);
+  assert.match(note({ status: 'deleted' }), /every week.*All its dates go to Trash, also past ones/);
+  assert.match(note({ start: '10:00', end: '11:30' }), /applies to all its dates, also past ones\.$/);
+  assert.match(note({ date: '2026-12-15' }), /starts on Tue 15 Dec\. The dates before that day go away/);
+  assert.match(note({ date: '2026-12-01' }), /starts on Tue 1 Dec\.$/);
+  assert.match(note({ repeat: '' }), /Only the first date stays: Mon 7 Dec/);
+  assert.match(note({ repeat: '2w' }), /applies to all its dates/);
+  assert.match(note({ type: 'birthday' }), /only once a year, first on Mon 7 Dec, without a time/);
+  assert.match(note({ date: '2027-01-04' }), /Mon 4 Jan 2027/); // another year is written out
+  assert.doesNotMatch(note({ status: 'deleted' }, { ...e, date: '2026-12-21' }), /past/); // the series starts later
+});
+test('no question when no date or time of a series changes', () => {
+  const e = normEvent({ id: 'l', title: 'Lecture', date: '2026-12-07', repeat: '1w', start: '09:00', end: '10:30' });
+  for (const patch of [{ title: 'Seminar' }, { place: 'Room 4' }, { type: 'offline' }, { cat: 'uni' }, { start: '09:00' }]) assert.equal(seriesNote(e, patch, today), '');
+  const once = normEvent({ ...e, repeat: '' }), bday = normEvent({ title: 'Anna', type: 'birthday', date: '2026-12-14' });
+  assert.deepEqual([isSeries(e), isSeries(once), isSeries(bday)], [true, false, false]);
+  assert.equal(seriesNote(once, { status: 'deleted' }, today), '');
+  assert.equal(seriesNote(bday, { date: '2026-12-15' }, today), '');
+});
+test('quick add marks an end that is not after the start', () => {
+  for (const [text, end] of [['Party 23:00-02:00', '02:00'], ['meet 15:00-14:00', '14:00'], ['meet 15:00-15:00', '15:00'], ['Call 10:00-11:00', undefined], ['Gym 17:00', undefined]]) {
+    const p = P(text);
+    assert.equal(p.badEnd, end, text);
+    assert.deepEqual(Object.keys(p.time), ['start', 'minutes'], text); // the stored time has no extra field
+  }
 });
 test('quick add recognises events', () => {
   let p = P('Team call 10:00-11:00 online #work');

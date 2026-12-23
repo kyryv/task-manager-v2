@@ -65,6 +65,8 @@ button.chip:hover { background: var(--card); }
 .cmdpop .opt[aria-selected="true"] { outline: 2px solid var(--accent-text); outline-offset: -2px; }
 .cmdpop .opt[aria-disabled="true"] { cursor: default; }
 .cmdpop .opt .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdpop .opt:has(.bad) { flex-wrap: wrap; row-gap: 2px; }
+.cmdpop .opt .bad { flex: 0 0 100%; padding-left: 26px; color: var(--overdue); font-size: var(--fs-sm); }
 .cmdpop .opt .m { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); }
 .pophint { font-size: var(--fs-xs); color: var(--muted); padding: 8px 8px 2px; }
 
@@ -948,9 +950,12 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .wfields input[type="date"] { flex: 1; min-width: 0; }
 .fld .wfields input.tp { width: 68px; padding-left: 6px; padding-right: 6px; }
 .wfields .clr { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.whenmsg { color: var(--overdue); font-size: var(--fs-sm); }
+.whenmsg:empty { display: none; }
 .wfields .clr:hover { background: var(--card); color: var(--text); }
 @media (pointer: coarse) { .edmenu button { min-height: 42px; } .wfields .clr { width: 32px; height: 32px; } }
-@media (max-width: 420px) { .whenrow { gap: 8px; } .wfields { gap: 4px; } .fld .wfields input.tp { width: 60px; } }
+@media (max-width: 420px) { .whenrow { gap: 8px; } .wfields { gap: 4px; } .fld .wfields input.tp { width: 60px; }
+  #eventDlg .modalcard { padding: 20px 14px; } #eventDlg .whenrow input[type="date"] { padding-left: 7px; padding-right: 7px; } } /* the year fits at 360 px */
 .edmenu-at .small { display: block; margin-top: 6px; }
 @media (max-width: 420px) { .sfoot { gap: 6px; } .sfoot .btn { padding-left: 11px; padding-right: 11px; } }
 /* ---------- "Quest achieved": the trophy window (plain app card, line icon with the folder glow) ---------- */

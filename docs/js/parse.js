@@ -124,7 +124,7 @@ export function parseQuick(text, { today, folders = [] }) {
     if (m[4] === '.' && !/^at\s/i.test(m[2])) continue;
     const start = hhmm(m[3], m[5]);
     let minutes = 60;
-    if (m[6] != null) { const mins = minutesBetween(start, hhmm(m[6], m[7])); if (mins > 0) minutes = mins; }
+    if (m[6] != null) { const mins = minutesBetween(start, hhmm(m[6], m[7])); if (mins > 0) minutes = mins; else out.badEnd = hhmm(m[6], m[7]); } // the end is not after the start: the preview says so
     out.time = { start, minutes };
     if (m[6] != null) range = true;
     out.tokens.push({ kind: 'time', label: m[6] != null ? `${start}–${hhmm(m[6], m[7])}` : start });

@@ -10,7 +10,7 @@ import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder,
 import { toggleWithHamster } from './hamster.js?v=1.0.80';
 import { newHabit } from './goaleditor.js?v=1.0.80';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.80';
-import { formatHeading } from './model.js?v=1.0.80';
+import { formatHeading, isSeries } from './model.js?v=1.0.80';
 import { HOUR_PX, FIRST_HOUR, LAST_HOUR, fromMin } from './day.js?v=1.0.80';
 
 let drag = null, justDragged = 0;
@@ -253,20 +253,20 @@ function move(e) {
     else { drag.target = { kind: 'quest' }; text = 'Make it a quest'; }
   } else if (tg && tg.dataset.drop === 'trash') {
     tg.classList.add('drop-on');
-    drag.target = { kind: 'trash' }; text = 'Delete (you can undo)';
+    drag.target = { kind: 'trash' }; text = `Delete${drag.isEvent && isSeries(drag.t) ? ' all dates' : ''} (you can undo)`;
   } else if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
     const m = slotAt(tg, e.clientY, drag.minutes);
     const ind = tg.querySelector('.tl-drop');
     ind.hidden = false;
     ind.style.top = ((m - FIRST_HOUR * 60) / 60) * HOUR_PX + 'px';
     ind.style.height = (drag.minutes / 60) * HOUR_PX - 2 + 'px';
-    ind.textContent = `${fromMin(m)} – ${fromMin(m + drag.minutes)}`;
+    ind.textContent = `${fromMin(m)} – ${fromMin(m + drag.minutes)}${drag.isEvent && isSeries(drag.t) ? ' · all dates' : ''}`;
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');
     if (drag.isEvent) {
       drag.target = { kind: 'day', day: tg.dataset.day };
-      text = `Move to ${formatHeading(tg.dataset.day)}` + (drag.t.repeat ? ' (whole series)' : '');
+      text = `Move to ${formatHeading(tg.dataset.day)}` + (isSeries(drag.t) ? ' (all dates)' : drag.t.repeat ? ' (every year)' : '');
     } else {
       const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
       const tm = state.times[drag.t.id];
@@ -314,7 +314,7 @@ function rzStart(e, handle) {
   const blk = handle.closest('.blk'), grid = blk.closest('.tl-grid');
   const isEvent = !!blk.dataset.dragEvent;
   rz = { blk, grid, edge: handle.dataset.rz, isEvent, id: isEvent ? blk.dataset.dragEvent : blk.dataset.dragId, s: +blk.dataset.s, e: +blk.dataset.e, label: blk.querySelector('.bm') };
-  rz.s0 = rz.s; rz.e0 = rz.e;
+  rz.s0 = rz.s; rz.e0 = rz.e; rz.top = blk.style.top; rz.height = blk.style.height; rz.text = rz.label && rz.label.textContent;
   document.body.classList.add('is-resizing');
   e.preventDefault();
 }
@@ -327,12 +327,14 @@ function rzMove(e) {
   rz.blk.style.height = Math.max(14, ((rz.e - rz.s) / 60) * HOUR_PX - 2) + 'px';
   if (rz.label) rz.label.textContent = `${fromMin(rz.s)}–${fromMin(rz.e)}`;
 }
-function rzEnd(ok) {
+// Escape, or Cancel in the question: the block gets its old size back.
+const rzBack = (d) => { d.blk.style.top = d.top; d.blk.style.height = d.height; if (d.label) d.label.textContent = d.text; };
+async function rzEnd(ok) {
   const d = rz; rz = null;
   document.body.classList.remove('is-resizing');
   justDragged = Date.now();
-  if (!ok || (d.s === d.s0 && d.e === d.e0)) { if (!ok) { d.blk.style.top = ''; d.blk.style.height = ''; } return; }
-  if (d.isEvent) resizeEvent(d.id, fromMin(d.s), fromMin(d.e));
+  if (!ok || (d.s === d.s0 && d.e === d.e0)) { if (!ok) rzBack(d); return; }
+  if (d.isEvent) { if (!(await resizeEvent(d.id, fromMin(d.s), fromMin(d.e)))) rzBack(d); }
   else setTime(d.id, d.grid.dataset.day, fromMin(d.s), d.e - d.s);
 }
 

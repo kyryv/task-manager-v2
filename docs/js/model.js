@@ -244,6 +244,24 @@ export function normEvent(e, now = Date.now()) {
   };
 }
 // Does an event (with its repeat rule) happen on `day`?
+// An event is one record with one repeat rule, so a change to one date is a change to all of them. (A birthday is
+// every year by nature: its date is changed for all years on purpose.)
+export const isSeries = (e) => !!e.repeat && e.type !== 'birthday';
+// What a change does to the dates of a repeating event, in words. '' = no question needed: it does not repeat, or
+// its dates and times stay the same.
+export function seriesNote(e, patch, today = todayStr()) {
+  if (!isSeries(e)) return '';
+  const n = normEvent({ ...e, ...patch });
+  const on = (d) => formatHeading(d) + (d.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + d.slice(0, 4));
+  const now = `It repeats ${repeatLabel(e.repeat)}.`, past = e.date < today ? ', also past ones' : '';
+  if (n.status === 'deleted') return `${now} All its dates go to Trash${past}.`;
+  if (n.type === 'birthday') return `${now} As a birthday it is only once a year, first on ${on(n.date)}, without a time and a folder.`;
+  if (!n.repeat) return `${now} Only the first date stays: ${on(n.date)}. All other dates go away.`;
+  const all = `${now} The change applies to all its dates${past}.`;
+  if (n.date > e.date) return `${all}\nThe series then starts on ${on(n.date)}. The dates before that day go away.`;
+  if (n.date < e.date) return `${all}\nThe series then starts on ${on(n.date)}.`;
+  return n.start === e.start && n.end === e.end && n.repeat === e.repeat ? '' : all;
+}
 export function occursOn(e, day) {
   if (e.status === 'deleted' || day < e.date) return false;
   if (day === e.date) return true;

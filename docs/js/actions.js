@@ -2,7 +2,7 @@
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z). Undo keeps later edits (undoItem in model.js).
 import { state, savePrefs } from './state.js?v=1.0.80';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.80';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem } from './model.js?v=1.0.80';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote } from './model.js?v=1.0.80';
 import { showToast } from './toast.js?v=1.0.80';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.80';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.80';
@@ -229,20 +229,36 @@ export function addEvent(p, ctx = {}) {
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const minutesOf = (e) => { if (!e.start || !e.end) return 60; const [a, b] = [e.start, e.end].map((x) => x.split(':').map(Number)); return (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]); };
 export async function updateEvent(id, patch) {
-  if (!findEvent(id) || !(await beforeFirstChange())) return;
-  const e = findEvent(id); if (!e) return;
+  if (!findEvent(id) || !(await beforeFirstChange())) return false;
+  const e = findEvent(id); if (!e) return false;
   apply({ events: [{ ...e, ...patch, updated: Date.now() }] });
+  return true;
+}
+// A change to one date of a repeating event changes all its dates, so the app asks first and says what happens.
+async function seriesOk(e, patch, verb = 'Change') {
+  const text = seriesNote(e, patch, state.today);
+  return !text || !!(await ask({ title: `${verb} all dates of “${short(e.title)}”?`, text, buttons: [{ label: `${verb} all dates`, value: true, kind: verb === 'Delete' ? 'danger' : 'primary' }] }));
+}
+const allDates = (e) => (isSeries(e) ? ' · all dates' : '');
+// The event as it is after the question (another device can change it meanwhile), with the change; null = it is gone.
+const patched = (id, patch) => { const e = findEvent(id); return e ? { events: [{ ...e, ...patch, updated: Date.now() }] } : null; };
+// Date, time, kind and repeat from the editor. → false: not changed, the user pressed Cancel
+export async function changeEvent(id, patch) {
+  const e = findEvent(id);
+  return !!e && (await seriesOk(e, patch)) && updateEvent(id, patch);
 }
 // Drag: move an event to another day and/or time. A repeating event moves its whole series.
-export function moveEvent(id, day, start) {
-  const e = findEvent(id); if (!e) return;
-  const patch = { date: day || e.date, updated: Date.now() };
+export async function moveEvent(id, day, start) {
+  const e = findEvent(id); if (!e) return null;
+  const patch = { date: day || e.date };
   if (start) { patch.start = start; patch.end = addMinutes(start, minutesOf(e)); }
-  return change(() => ({ events: [{ ...e, ...patch }] }), `Moved “${short(e.title)}” · ${formatDay(patch.date, state.today)}${patch.start ? ' ' + patch.start : e.start ? ' ' + e.start : ''}`);
+  if (!(await seriesOk(e, patch, 'Move'))) return null;
+  return change(() => patched(id, patch), `Moved “${short(e.title)}”${allDates(e)} · ${formatDay(patch.date, state.today)}${patch.start ? ' ' + patch.start : e.start ? ' ' + e.start : ''}`);
 }
-export function removeEvent(id) {
-  const e = findEvent(id); if (!e) return;
-  return change(() => ({ events: [{ ...e, status: 'deleted', updated: Date.now() }] }), `Deleted “${short(e.title)}”`);
+export async function removeEvent(id) {
+  const e = findEvent(id); if (!e) return null;
+  if (!(await seriesOk(e, { status: 'deleted' }, 'Delete'))) return null;
+  return change(() => patched(id, { status: 'deleted' }), `Deleted “${short(e.title)}”${allDates(e)}`);
 }
 
 /* ---------- folders ---------- */
@@ -475,10 +491,11 @@ export function placeStep(id, targetId, below) {
 }
 
 // Resize an event in the schedule (start and end in 15-minute steps). A repeating event changes its whole series.
-export function resizeEvent(id, start, end) {
-  const e = findEvent(id); if (!e) return;
-  if (e.start === start && e.end === end) return;
-  return change(() => ({ events: [{ ...e, start, end, updated: Date.now() }] }), `“${short(e.title)}” · ${start}–${end}`);
+export async function resizeEvent(id, start, end) {
+  const e = findEvent(id); if (!e) return null;
+  if (e.start === start && e.end === end) return null;
+  if (!(await seriesOk(e, { start, end }))) return null;
+  return change(() => patched(id, { start, end }), `“${short(e.title)}”${allDates(e)} · ${start}–${end}`);
 }
 
 // Reorder top-level tasks in a folder (drag above / below). Tasks with a date stay in date order, so the drag order

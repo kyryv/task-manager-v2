@@ -1,7 +1,9 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.80';
-import { updateEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.80';
+import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent } from './actions.js?v=1.0.80';
+import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.80';
+import { putTime } from './timepick.js?v=1.0.80';
 import { icon } from './icons.js?v=1.0.80';
 import { showToast } from './toast.js?v=1.0.80';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.80';
@@ -14,6 +16,21 @@ const find = (id) => state.events.find((e) => e.id === id);
 const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];
 let openId = '', lastFocus = null, timer = 0;
+
+/* ---------- date and time: the same row and the same rules in the editor (ids ev…) and in "New event" (ids ne…) ---------- */
+// An empty time means all day.
+const whenRow = (pre, { date, start, end }, bday) => `<div class="whenrow">
+        <div class="wcol whenday"><label for="${pre}Date">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="${pre}Date" value="${date}"></span></div>
+        ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" value="${end}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
+      </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span>`;
+// A new start keeps the length, a new end changes it, an empty field makes it all day.
+// → { start, end, note } (note: the time is not exactly what was typed) or { error }
+function whenChange(which, v, { start, end }) {
+  if (!v) return { start: '', end: '' };
+  const next = clockChange(which, v, start ? { start, minutes: end ? minutesBetween(start, end) : 60 } : null);
+  if (next.error) return { error: next.error + ', on the same day' };
+  return { start: next.start, end: addMinutes(next.start, next.minutes), note: which === 'start' && next.start !== v ? `An event can start at ${next.start} at the latest` : '' };
+}
 
 export function openEventEditor(id) {
   if (!find(id)) return;
@@ -60,11 +77,8 @@ function render() {
       <textarea id="evTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <div class="fld"><div class="whenrow">
-        <div class="wcol whenday"><label for="evDate">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="evDate" value="${e.date}"></span></div>
-        ${bday ? '' : `<div class="wcol"><label for="evStart">Time</label><span class="wfields"><input type="time" id="evStart" value="${e.start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="evEnd" value="${e.end}" aria-label="End time">${e.start
-          ? `<button type="button" class="clr" data-allday aria-label="All day" title="All day">${icon('close', 12)}</button>` : ''}</span></div>`}
-      </div>${bday || e.start ? '' : '<span class="muted small">All day</span>'}</div>
+      <div class="fld">${whenRow('ev', e, bday)}
+        ${isSeries(e) ? `<span class="muted small" id="evSeries">Repeats ${esc(repeatLabel(e.repeat))}, first on ${formatHeading(e.date)}. Changes here apply to all its dates${e.date < state.today ? ', also past ones' : ''}.</span>` : ''}</div>
       ${e.type === 'online' ? `<label class="fld"><span>Link</span><span class="frow"><input type="text" id="evLink" value="${esc(e.link)}" placeholder="https://…" autocomplete="off">
         ${e.link ? `<a class="btn primary" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Join</a>` : ''}</span></label>` : ''}
       ${e.type === 'offline' ? `<label class="fld"><span>Place</span><input type="text" id="evPlace" value="${esc(e.place)}" placeholder="Where?" autocomplete="off"></label>` : ''}
@@ -79,15 +93,25 @@ const NONE = { none: 'No folder', noneIcon: 'folder' };
 const paint = (e) => paintTools('event', e.id, e.type === 'birthday' ? '' : e.repeat);
 function menuFor(name, anchor) {
   const id = openId, e = find(id); if (!e) return;
-  openMenu(name, anchor, { kind: 'event', id, cat: e.cat, repeat: e.repeat, ...NONE, onFolder: (v) => updateEvent(id, { cat: v }), onRepeat: (v) => updateEvent(id, { repeat: v }) });
+  openMenu(name, anchor, { kind: 'event', id, cat: e.cat, repeat: e.repeat, ...NONE, onFolder: (v) => updateEvent(id, { cat: v }), onRepeat: (v) => change({ repeat: v }, 'edTool-repeat') });
 }
-// Clearing the start or the end makes it an all-day event.
+// Date, time, kind and repeat. A repeating event asks first; after Cancel the fields show the saved values again.
+async function change(patch, field = '') {
+  const id = openId;
+  const ok = await changeEvent(id, patch);
+  if (openId !== id) return;
+  if (!ok) redraw(field);
+  else if (field && document.activeElement === document.body) sheet.querySelector('#' + field)?.focus();
+}
+function redraw(field = '') {
+  const at = sheet.contains(document.activeElement) ? document.activeElement.id : field;
+  render();
+  if (at) sheet.querySelector('#' + at)?.focus();
+}
 function setClock(which, v) {
-  const e = find(openId);
-  if (!v) { updateEvent(openId, { start: '', end: '' }); return; }
-  const next = clockChange(which, v, e.start ? { start: e.start, minutes: e.end ? minutesBetween(e.start, e.end) : 60 } : null);
-  if (next.error) { showToast(next.error); const at = document.activeElement?.id; render(); if (at) sheet.querySelector('#' + at)?.focus(); return; }
-  updateEvent(openId, { start: next.start, end: addMinutes(next.start, next.minutes) });
+  const { error, note, ...times } = whenChange(which, v, find(openId));
+  if (error || note) showToast(error || note);
+  if (error) redraw(); else change(times, which === 'start' ? 'evStart' : 'evEnd');
 }
 function flushText() {
   clearTimeout(timer);
@@ -113,7 +137,7 @@ export function initEventEditor() {
     const saving = endTyping(ev.target, flushText); if (saving) await saving;
     const e = find(openId); if (!e) return;
     const id = ev.target.id, val = ev.target.value;
-    if (id === 'evDate' && val) updateEvent(openId, { date: val });
+    if (id === 'evDate' && val) change({ date: val }, 'evDate');
     else if (id === 'evStart') setClock('start', val);
     else if (id === 'evEnd') setClock('end', val);
   });
@@ -124,9 +148,9 @@ export function initEventEditor() {
     if (!find(openId)) return;
     if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEventEditor();
-    else if (b.dataset.type && b.dataset.type !== find(openId).type) updateEvent(openId, { type: b.dataset.type });
-    else if (b.hasAttribute('data-allday')) updateEvent(openId, { start: '', end: '' });
-    else if (b.hasAttribute('data-delete')) { removeEvent(openId); closeEventEditor(); }
+    else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
+    else if (b.hasAttribute('data-allday')) change({ start: '', end: '' }, 'evDate');
+    else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id)) && openId === id) closeEventEditor(); }
   });
   subscribe(() => {
     if (!openId) return;
@@ -152,8 +176,9 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     d.className = 'modal'; d.id = 'eventDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'neTitle');
     document.getElementById('app').appendChild(d);
   }
-  const st = { type, allDay: !start, remind: type === 'birthday' ? '1440' : '', place: '', link: '', repeat: '', cat: state.folderFilter };
+  const st = { type, remind: type === 'birthday' ? '1440' : '', place: '', link: '', repeat: '', cat: state.folderFilter };
   if (start && !end) end = addMinutes(start, 60);
+  let badEnd = '', msg = ''; // an end that is not possible stays in its field, with the reason, until it is right
   const draw = () => {
     const bday = st.type === 'birthday';
     d.innerHTML = `<div class="modalcard">
@@ -161,21 +186,34 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <label class="fld"><span>${bday ? 'Date (every year)' : 'Date'}</span><input type="date" id="neDate" value="${date}"></label>
-      ${bday ? '' : `<div class="fld"><span>Time</span><div class="frow"><input type="time" id="neStart" step="900" value="${start}" aria-label="Starts" ${st.allDay ? 'disabled' : ''}><span class="muted">to</span>
-        <input type="time" id="neEnd" step="900" value="${end}" aria-label="Ends" ${st.allDay ? 'disabled' : ''}>
-        <label class="ckopt"><input type="checkbox" id="neAllDay" ${st.allDay ? 'checked' : ''}> All day</label></div></div>
-      ${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}
+      <div class="fld">${whenRow('ne', { date, start, end }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span></div>
+      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}
       <div class="frow2"><label class="fld"><span>Repeat</span><select id="neRepeat">${REPEATS.map(([v, l]) => `<option value="${v}"${v === st.repeat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
         <label class="fld"><span>Folder</span><select id="neFolder">${folderOptions(st.cat)}</select></label></div>`}
       <label class="fld"><span>Reminder</span><select id="neRemind">${[['', 'None'], ['0', bday ? 'On the day, 09:00' : 'At the start'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', bday ? '1 day before, 09:00' : '1 day before'], ['10080', '1 week before'], ...(bday ? [['43200', '1 month before, 09:00']] : [])]
         .map(([v, l]) => `<option value="${v}"${v === st.remind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
+    showTimes();
   };
-  const keep = () => { // keep what was typed and chosen when the kind or "All day" changes: the form is drawn again
+  // The fields are filled in place, not drawn again: Tab and a click on "Add event" keep their target.
+  const showTimes = () => {
+    const s = d.querySelector('#neStart'), n = d.querySelector('#neEnd'); if (!s) return;
+    putTime(s, start); putTime(n, badEnd || end);
+    if (badEnd) n.setAttribute('aria-invalid', 'true'); else n.removeAttribute('aria-invalid');
+    d.querySelector('[data-allday]').hidden = !start;
+    d.querySelector('[data-alldaynote]').hidden = !!(start || badEnd);
+    d.querySelector('#neWhenMsg').textContent = msg;
+  };
+  const setTime = (which, v) => {
+    const next = whenChange(which, v, { start, end });
+    badEnd = next.error ? v : ''; msg = next.error || next.note || '';
+    if (!next.error) { start = next.start; end = next.end; }
+    showTimes();
+  };
+  const keep = () => { // keep what was typed and chosen when the kind changes: the form is drawn again
     const v = (id, old) => d.querySelector('#' + id)?.value ?? old;
-    title = v('neName', title); date = v('neDate') || date; start = v('neStart', start); end = v('neEnd', end);
+    title = v('neName', title); date = v('neDate') || date;
     st.place = v('nePlace', st.place); st.link = v('neLink', st.link); st.repeat = v('neRepeat', st.repeat); st.cat = v('neFolder', st.cat);
   };
   draw();
@@ -187,11 +225,10 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     const name = d.querySelector('#neName');
     if (!name.value.trim()) { name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
     const v = (id) => d.querySelector('#' + id)?.value || '';
-    const s0 = !st.allDay && st.type !== 'birthday' ? v('neStart') : '';
-    let e0 = s0 ? v('neEnd') : '';
-    if (s0 && (!e0 || e0 <= s0)) e0 = addMinutes(s0, 60);
+    const timed = st.type !== 'birthday';
+    if (timed && badEnd) { d.querySelector('#neEnd').focus(); return; }
     saving = true;
-    const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: s0 ? { start: s0, end: e0 } : null,
+    const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: timed && start ? { start, end } : null,
       place: v('nePlace').trim(), repeat: v('neRepeat'), cat: v('neFolder'), remind: v('neRemind') }, {});
     saving = false;
     if (added) closeWindow(d); // not added: Cancel in the backup question, so the text stays
@@ -199,17 +236,13 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
   d.onclick = (e) => {
     const b = e.target.closest('button');
     if (b && b.hasAttribute('data-x')) { closeWindow(d); return; }
+    if (b && b.hasAttribute('data-allday')) { setTime('start', ''); d.querySelector('#neDate').focus(); return; }
     if (b && b.dataset.netype && b.dataset.netype !== st.type) { keep(); st.remind = d.querySelector('#neRemind')?.value ?? st.remind; if (b.dataset.netype === 'birthday' && !st.remind) st.remind = '1440'; st.type = b.dataset.netype; draw(); d.querySelector('[data-netype="' + st.type + '"]').focus(); }
     else if (b && b.hasAttribute('data-ok')) go();
   };
   d.onchange = (e) => {
-    if (e.target.id === 'neAllDay') {
-      keep(); st.allDay = e.target.checked;
-      if (!st.allDay && !start) { start = '09:00'; end = '10:00'; }
-      draw(); d.querySelector('#neAllDay').focus();
-    } else if (e.target.id === 'neStart' && e.target.value) {
-      const endI = d.querySelector('#neEnd'); if (!endI.value || endI.value <= e.target.value) endI.value = addMinutes(e.target.value, 60);
-    }
+    if (e.target.id === 'neStart') setTime('start', e.target.value);
+    else if (e.target.id === 'neEnd') setTime('end', e.target.value);
   };
-  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
 }

@@ -21,8 +21,10 @@ function eventHtml(p) {
   bits.push(`<span>${formatDay(day, state.today)}</span>`);
   if (p.time && ev.type !== 'birthday') bits.push(`<span>${icon('time', 16)}${p.time.start}–${addMinutesLabel(p.time)}</span>`);
   if (ev.type === 'birthday') bits.push('<span>every year</span>');
-  return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
+  return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
 }
+// "23:00-02:00": the end must be after the start, on the same day. Say what the item gets instead, on a line of its own.
+const badEndHtml = (p) => (p.badEnd && p.event?.type !== 'birthday' ? `<span class="bad">Ends at ${addMinutesLabel(p.time)}, not at ${esc(p.badEnd)}</span>` : '');
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 import { openEditor } from './editor.js?v=1.0.80';
 import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.80';
@@ -60,7 +62,7 @@ function createHtml(p) {
   if (p.time) bits.push(`<span>${icon('time', 16)}${p.time.start}</span>`);
   if (p.repeat) bits.push(`<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`);
   if (p.unknownFolder) bits.push(`<span title="There is no folder with this name">no folder #${esc(p.unknownFolder)}</span>`);
-  return `<span class="muted">${icon('plus', 16)}</span><span class="t">New ${p.due ? 'deadline' : 'task'} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>`;
+  return `<span class="muted">${icon('plus', 16)}</span><span class="t">New ${p.due ? 'deadline' : 'task'} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
 }
 
 function build(q) {

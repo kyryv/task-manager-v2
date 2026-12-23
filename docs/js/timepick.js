@@ -53,6 +53,8 @@ function send(input) {
   for (const type of ['input', 'change']) { const ev = new Event(type, { bubbles: true }); ev[MARK] = true; input.dispatchEvent(ev); }
 }
 // Tidy up what is in the field ("930" → 09:30; not a time → the last good value) and save it.
+// Put a time into a field from code: it counts as saved, so no `change` is sent.
+export function putTime(input, v) { input.value = v; if (input.dataset.tp) input.dataset.prev = v; }
 function commit(input) {
   clearTimeout(timer);
   const p = parseTime(input.value);
