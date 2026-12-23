@@ -48,5 +48,12 @@ export function initBack(list) {
   // Layers open and close in many places. All of them show, hide or add something, so watch for that.
   new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'aria-expanded', 'data-max'] });
   for (const type of ['pointerup', 'click', 'keyup', 'input']) document.addEventListener(type, later, true);
+  // The Back and Forward buttons of a mouse (3 and 4) are not a click. Without this, the press closes a menu or the
+  // list of the bar as "a click beside it" and moves the focus, and Back then closes one layer too many.
+  for (const type of ['pointerdown', 'mousedown']) window.addEventListener(type, (e) => {
+    if (e.button !== 3 && e.button !== 4) return;
+    e.stopImmediatePropagation();
+    if (type === 'mousedown') e.preventDefault(); // keeps the focus; the browser goes back when the button is released
+  }, true);
   later();
 }
