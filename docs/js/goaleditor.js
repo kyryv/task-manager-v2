@@ -164,6 +164,7 @@ function flushText() {
 }
 
 /* ---------- guided "new" dialogs ---------- */
+const STEPS_HINT = 'You add the steps next. Progress = steps done.', COUNT_HINT = 'Count up with +1 on the card. Version 1 shows it as a count goal.';
 // `text` finds the typed text that is not saved yet (see openWindow).
 function dialog(html, text) {
   let d = document.getElementById('goalDlg');
@@ -176,18 +177,20 @@ function dialog(html, text) {
   openWindow(d, { typed: () => text(d) });
   return d;
 }
-export function newQuest(title = '') {
+// The bar fills in what the typed line says: due, goal and unit (a number instead of steps), cat.
+export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = state.folderFilter } = {}) {
+  const count = goal > 0;
   const d = dialog(`<h2 id="gdTitle">${icon('quest', 20)} New quest</h2>
     <label class="fld"><span>1 · What do you want to achieve?</span><input type="text" id="nqTitle" value="${esc(title)}" placeholder="e.g. Get 20 clients" maxlength="300" autocomplete="off"></label>
     <div class="fld"><span>2 · How will you know it is done?</span><div class="seg" role="radiogroup" aria-label="Measure">
-      <button type="button" role="radio" data-m="steps" aria-checked="true" aria-selected="true">${icon('task', 16)}Steps</button>
-      <button type="button" role="radio" data-m="count" aria-checked="false" aria-selected="false">${icon('plus', 16)}A number</button></div>
-      <div class="frow" id="nqCount" hidden><input type="number" id="nqGoal" min="1" value="10" aria-label="Target" class="num"><input type="text" id="nqUnit" placeholder="unit, e.g. clients" maxlength="30" aria-label="Unit"></div>
-      <p class="muted small" id="nqHint">You add the steps next. Progress = steps done.</p></div>
-    <label class="fld"><span>3 · By when?</span><input type="date" id="nqDue" value="${addDays(state.today, 30)}"></label>
-    <label class="fld"><span>Folder</span><select id="nqFolder">${folderOptions(state.folderFilter)}</select></label>
+      <button type="button" role="radio" data-m="steps" aria-checked="${!count}" aria-selected="${!count}">${icon('task', 16)}Steps</button>
+      <button type="button" role="radio" data-m="count" aria-checked="${count}" aria-selected="${count}">${icon('plus', 16)}A number</button></div>
+      <div class="frow" id="nqCount"${count ? '' : ' hidden'}><input type="number" id="nqGoal" min="1" value="${goal || 10}" aria-label="Target" class="num"><input type="text" id="nqUnit" value="${esc(unit)}" placeholder="unit, e.g. clients" maxlength="30" aria-label="Unit"></div>
+      <p class="muted small" id="nqHint">${count ? COUNT_HINT : STEPS_HINT}</p></div>
+    <label class="fld"><span>3 · By when?</span><input type="date" id="nqDue" value="${due || addDays(state.today, 30)}"></label>
+    <label class="fld"><span>Folder</span><select id="nqFolder">${folderOptions(cat)}</select></label>
     <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create quest</button></div>`, (el) => el.querySelector('#nqTitle').value.trim() || el.querySelector('#nqUnit').value);
-  let measure = 'steps', saving = false;
+  let measure = count ? 'count' : 'steps', saving = false;
   d.querySelector('#nqTitle').focus();
   const go = async () => {
     if (saving) return;
@@ -209,21 +212,21 @@ export function newQuest(title = '') {
       measure = b.dataset.m;
       d.querySelectorAll('[data-m]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
       d.querySelector('#nqCount').hidden = measure !== 'count';
-      d.querySelector('#nqHint').textContent = measure === 'count' ? 'Count up with +1 on the card. Version 1 shows it as a count goal.' : 'You add the steps next. Progress = steps done.';
+      d.querySelector('#nqHint').textContent = measure === 'count' ? COUNT_HINT : STEPS_HINT;
     } else if (b.hasAttribute('data-ok')) go();
   };
   d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } };
 }
-export function newHabit(title = '', quest = '') {
+export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes', per = 'day', days = null, cat = state.folderFilter } = {}) {
   const d = dialog(`<h2 id="gdTitle">${icon('habit', 20)} New habit</h2>
     <label class="fld"><span>What will you keep doing?</span><input type="text" id="nhTitle" value="${esc(title)}" placeholder="e.g. Read" maxlength="300" autocomplete="off"></label>
-    <div class="fld"><span>How much?</span><div class="frow"><input type="number" id="nhTarget" min="1" value="20" class="num" aria-label="Amount">
-      <input type="text" id="nhUnit" list="unitList2" value="minutes" maxlength="30" aria-label="Unit"><datalist id="unitList2">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
-      <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="true" aria-selected="true">a day</button><button type="button" role="radio" data-per="week" aria-checked="false" aria-selected="false">a week</button></div></div></div>
-    <div class="fld" id="nhDaysF"><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-d="${n}" aria-pressed="true">${l}</button>`).join('')}</div></div>
-    <label class="fld"><span>Folder</span><select id="nhFolder">${folderOptions(state.folderFilter)}</select></label>
+    <div class="fld"><span>How much?</span><div class="frow"><input type="number" id="nhTarget" min="1" value="${target}" class="num" aria-label="Amount">
+      <input type="text" id="nhUnit" list="unitList2" value="${esc(unit)}" maxlength="30" aria-label="Unit"><datalist id="unitList2">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
+      <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${per === 'day'}" aria-selected="${per === 'day'}">a day</button><button type="button" role="radio" data-per="week" aria-checked="${per === 'week'}" aria-selected="${per === 'week'}">a week</button></div></div></div>
+    <div class="fld" id="nhDaysF"${per === 'week' ? ' hidden' : ''}><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-d="${n}" aria-pressed="${!days || days.includes(n)}">${l}</button>`).join('')}</div></div>
+    <label class="fld"><span>Folder</span><select id="nhFolder">${folderOptions(cat)}</select></label>
     <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create habit</button></div>`, (el) => el.querySelector('#nhTitle').value);
-  let per = 'day', saving = false;
+  let saving = false;
   d.querySelector('#nhTitle').focus();
   const go = async () => {
     if (saving) return;

@@ -107,6 +107,8 @@ export function showTab(name, { animate = false, forward } = {}) {
     tx = { out, inn, timer: setTimeout(endSlide, 260) };
   }
 }
+// A panel can be behind another tab (phones) or behind a large panel.
+export const onScreen = (name) => document.getElementById('p-' + name).getClientRects().length > 0;
 // Phones: another tab than Day is on screen.
 export const awayFromDay = () => tab !== 'day' && onPhone();
 export function focusPanel(name) {

@@ -69,6 +69,8 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .cmdpop .opt .bad { flex: 0 0 100%; padding-left: 26px; color: var(--overdue); font-size: var(--fs-sm); }
 .cmdpop .opt .m { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); }
 .cmdpop .opt .m span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cmdpop .opt .infolder i { display: inline-flex; }
+.cmdpop .opt .m .fn { display: block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .pophint { font-size: var(--fs-xs); color: var(--muted); padding: 8px 8px 2px; }
 
 /* grid + splitters */

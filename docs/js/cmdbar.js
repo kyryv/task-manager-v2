@@ -1,26 +1,29 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
 import { state, set } from './state.js?v=1.0.89';
-import { formatHeading, formatDay, isOverdue, isDueSoon, newItemDay, typedDay } from './model.js?v=1.0.89';
+import { formatHeading, formatDay, isOverdue, newItemDay, typedDay } from './model.js?v=1.0.89';
 import { icon } from './icons.js?v=1.0.89';
 import { showToast } from './toast.js?v=1.0.89';
-import { parseQuick } from './parse.js?v=1.0.89';
+import { parseQuick, parseHabit, parseQuest } from './parse.js?v=1.0.89';
+import { matchItem, findPlaces, byFit } from './search.js?v=1.0.89';
 import { addTask, addEvent } from './actions.js?v=1.0.89';
 import { presetFolder } from './folders.js?v=1.0.89';
-import { showTab } from './layout.js?v=1.0.89';
+import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.89';
 import { windowOpen } from './ui.js?v=1.0.89';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.89';
+import { openEventEditor, newEvent, BIRTHDAY_REMINDER } from './eventeditor.js?v=1.0.89';
 import { occursOn, addDays } from './model.js?v=1.0.89';
 const newDay = () => newItemDay(state.selected, state.today); // the day of an item typed without one
+// The folder of a new item: the typed one, else the folder that is open in Folders (only while that panel is on the
+// screen), else the filter. The preview shows its name.
+const newFolder = (p) => p.cat || (onScreen('folders') && presetFolder()) || state.folderFilter;
 const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthday' };
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
-  const ev = p.event; const f = ev.type === 'birthday' ? null : folderOf(p.cat || presetFolder() || state.folderFilter);
+  const ev = p.event; const f = ev.type === 'birthday' ? null : folderOf(newFolder(p));
   const day = typedDay(p, noDate ? state.today : newDay(), state.today);
-  const bits = [];
-  if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
+  const bits = f ? [folderBit(f)] : [];
   bits.push(`<span>${formatDay(day, state.today)}</span>`);
   if (p.time && ev.type !== 'birthday') bits.push(`<span>${icon('time', 16)}${p.time.start}–${addMinutesLabel(p.time)}</span>`);
-  if (ev.type === 'birthday') bits.push('<span>every year</span>'); else if (p.repeat) bits.push(repeatBit(p));
+  if (ev.type === 'birthday') bits.push('<span>every year</span>', `<span title="Reminder 1 day before">${icon('reminder', 16, 'Reminder 1 day before')}</span>`); else if (p.repeat) bits.push(repeatBit(p));
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
 }
 // "23:00-02:00": the end must be after the start, on the same day. Say what the item gets instead, on a line of its own.
@@ -40,12 +43,14 @@ const box = document.getElementById('cmdBox');
 const pop = document.getElementById('cmdPop');
 const list = document.getElementById('cmdList');
 const chips = document.getElementById('cmdChips');
+const hint = pop.querySelector('.pophint');
 const legend = document.getElementById('legend');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let options = [];
 let active = -1;
 
+const folderBit = (f) => `<span class="infolder"><i style="color:${esc(f.color)}">${icon(f.icon, 16)}</i><span class="fn">${esc(f.name)}</span></span>`;
 const folderOf = (id) => state.folders.find((f) => f.id === id);
 function taskIcon(t) {
   if (t.status === 'done') return `<span class="ok">${icon('done', 16)}</span>`;
@@ -55,10 +60,9 @@ function taskIcon(t) {
 }
 
 function createHtml(p) {
-  const f = folderOf(p.cat || presetFolder() || state.folderFilter);
+  const f = folderOf(newFolder(p));
   const day = p.due || typedDay(p, noDate ? '' : newDay(), state.today); // a repeating task always gets a day
-  const bits = [];
-  if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
+  const bits = f ? [folderBit(f)] : [];
   if (p.due) bits.push(`<span>${icon('deadline', 16)}due ${formatDay(p.due, state.today)}</span>`);
   else if (day) bits.push(`<span>${formatDay(day, state.today)}</span>`);
   else bits.push('<span>no date</span>');
@@ -68,51 +72,76 @@ function createHtml(p) {
   return `<span class="muted">${icon('plus', 16)}</span><span class="t">New ${p.due ? 'deadline' : 'task'} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
 }
 
+const plainAmount = (h) => (h.target ? `${h.target} ${unitFor(h.target, h.unit)} a ${h.per}` : 'keep doing');
+const MAX_MATCHES = 12;
+// Items that fit the text, the best first. `full`: the text is the full title of an item that is still open.
+function findItems(text) {
+  const goals = new Map(state.goals.map((g) => [g.id, g])), found = [];
+  const add = (hit, closed, day, option, meta) => {
+    if (!hit) return;
+    const where = hit.where && `<span class="where">in ${esc(hit.where)}</span>`;
+    found.push({ ...option, rank: hit.rank, closed, day, full: hit.rank === 4 && !closed, html: `${option.icon}<span class="t">${esc(option.title)}</span><span class="m">${where}${meta}</span>` });
+  };
+  for (const g of state.goals) {
+    if (g.type !== 'habit' || g.state === 'deleted') continue;
+    add(matchItem(text, g.title), g.state !== 'active', '', { kind: 'habit', goal: g, title: g.title, icon: `<span class="muted">${icon('habit', 16)}</span>` }, `<span>${g.target} ${esc(unitFor(g.target, g.unit))} a ${g.per}</span>`);
+  }
+  for (const e of state.events) {
+    const hit = e.status !== 'deleted' && matchItem(text, e.title, [['the place', e.place], ['notes', e.desc], ['the link', e.link]]);
+    if (!hit) continue;
+    let when = e.date < state.today ? state.today : e.date;
+    for (let i = 0; i < 400 && !occursOn(e, when); i++) when = addDays(when, 1);
+    const past = !occursOn(e, when); if (past) when = e.date;
+    add(hit, past, when, { kind: 'event', event: e, title: e.title, icon: `<span class="muted">${icon(TYPE_ICON[e.type], 16)}</span>` }, `<span>${formatDay(when, state.today)}${e.start ? ' ' + e.start : ''}</span>`);
+  }
+  for (const t of state.tasks) {
+    if (t.status === 'deleted') continue;
+    const g = goals.get(t.id), f = folderOf(t.cat), when = t.due || t.date;
+    add(matchItem(text, t.title, [['notes', [t.desc, g && g.doneWhen, g && g.why, g && g.obstacle, g && g.plan].filter(Boolean).join(' ')]]), t.status === 'done', when, { kind: 'task', task: t, title: t.title, icon: taskIcon(t) },
+      `${f ? `<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>` : ''}${when ? `<span>${formatDay(when, state.today)}</span>` : ''}`);
+  }
+  return found.sort((a, b) => b.full - a.full || byFit(a, b)).slice(0, MAX_MATCHES);
+}
+// What Enter does: it opens an item, folder or place if the text is its full name; else it adds. The first row is that one.
 function build(q) {
   const text = q.trim();
   options = [];
   if (!text) return;
-  const low = text.toLowerCase();
   const p = parseQuick(text, { today: state.today, folders: state.folders, day: noDate || newDay() === state.today ? '' : newDay() });
   const asTask = p.asTask || p; // as a task, "online", "birthday" and a link stay in the title
-  if (p.title && p.event) options.push({ kind: 'create', ev: true, parsed: p, html: eventHtml(p) + unusedHtml(p) });
-  if (asTask.title) options.push({ kind: 'create', parsed: asTask, html: createHtml(asTask) + (p.title && p.event ? '' : unusedHtml(p)) });
-  if (p.title && !p.event) options.push({ kind: 'newevent', parsed: p, html: `<span class="muted">${icon(TYPE_ICON[p.maybe?.type || 'offline'], 16)}</span><span class="t">New ${TYPE_LABEL[p.maybe?.type || 'offline']} “${esc(p.maybe?.title || p.title)}”…</span><span class="m"><span>${formatDay(typedDay(p, newDay(), state.today), state.today)}${p.time ? ' ' + p.time.start : ''}</span></span>` });
+  const create = [], more = [], go = [];
+  if (p.title && p.event) create.push({ kind: 'create', ev: true, parsed: p, html: eventHtml(p) + unusedHtml(p) });
+  if (asTask.title) create.push({ kind: 'create', parsed: asTask, html: createHtml(asTask) + (p.title && p.event ? '' : unusedHtml(p)) });
+  if (p.title && !p.event) more.push({ kind: 'newevent', parsed: p, html: `<span class="muted">${icon(TYPE_ICON[p.maybe?.type || 'offline'], 16)}</span><span class="t">New ${TYPE_LABEL[p.maybe?.type || 'offline']} “${esc(p.maybe?.title || p.title)}”…</span><span class="m"><span>${formatDay(typedDay(p, newDay(), state.today), state.today)}${p.time ? ' ' + p.time.start : ''}</span></span>` });
   if (p.title) {
-    options.push({ kind: 'newquest', title: text, html: `<span class="muted">${icon('quest', 16)}</span><span class="t">New quest “${esc(text)}”</span><span class="m"><span>achieve once</span></span>` });
-    options.push({ kind: 'newhabit', title: text, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">New habit “${esc(text)}”</span><span class="m"><span>keep doing</span></span>` });
+    const at = { today: state.today, folders: state.folders }, quest = parseQuest(text, at), habit = parseHabit(text, at);
+    more.push({ kind: 'newquest', parsed: quest, html: `<span class="muted">${icon('quest', 16)}</span><span class="t">New quest “${esc(quest.title)}”…</span><span class="m"><span>${quest.due ? 'by ' + formatDay(quest.due, state.today) : 'achieve once'}</span></span>` });
+    more.push({ kind: 'newhabit', parsed: habit, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">New habit “${esc(habit.title)}”…</span><span class="m"><span>${esc(plainAmount(habit))}</span></span>` });
   }
-  state.goals.filter((g) => g.type === 'habit' && g.state !== 'deleted' && g.title.toLowerCase().includes(low)).slice(0, 3).forEach((g) => {
-    options.push({ kind: 'habit', goal: g, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">${esc(g.title)}</span><span class="m"><span>${g.target} ${esc(unitFor(g.target, g.unit))} a ${g.per}</span></span>` });
-  });
-  state.events.filter((e) => e.status !== 'deleted' && e.title.toLowerCase().includes(low)).slice(0, 4).forEach((e) => {
-    let next = e.date; for (let i = 0; i < 400 && !occursOn(e, next < state.today ? state.today : next); i++) next = addDays(next < state.today ? state.today : next, 1);
-    const when = next < state.today ? state.today : next;
-    options.push({ kind: 'event', event: e, html: `<span class="muted">${icon(TYPE_ICON[e.type], 16)}</span><span class="t">${esc(e.title)}</span><span class="m"><span>${formatDay(occursOn(e, when) ? when : e.date, state.today)}${e.start ? ' ' + e.start : ''}</span></span>` });
-  });
-  const hits = state.tasks.filter((t) => t.status !== 'deleted' && t.title.toLowerCase().includes(low))
-    .sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.date || a.due || '9').localeCompare(b.date || b.due || '9'))
-    .slice(0, 8);
-  hits.forEach((t) => {
-    const f = folderOf(t.cat);
-    const when = t.due || t.date;
-    const meta = `${f ? `<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>` : ''}${when ? `<span>${formatDay(when, state.today)}</span>` : ''}`;
-    options.push({ kind: 'task', task: t, html: `${taskIcon(t)}<span class="t">${esc(t.title)}</span><span class="m">${meta}</span>` });
-  });
-  state.folders.filter((f) => f.name.toLowerCase().includes(low)).slice(0, 3).forEach((f) => {
-    options.push({ kind: 'folder', folder: f, html: `<span style="color:${esc(f.color)}">${icon(f.icon, 16)}</span><span class="t">Show folder ${esc(f.name)}</span>` });
-  });
+  const items = findItems(text);
+  for (const place of findPlaces(text)) go.push({ kind: 'place', place, full: place.exact, html: `<span class="muted">${icon(place.icon, 16)}</span><span class="t">Open ${esc(place.name)}</span>` });
+  for (const f of state.folders) {
+    const hit = matchItem(text, f.name);
+    if (hit) go.push({ kind: 'folder', folder: f, full: hit.rank === 4, html: `<span style="color:${esc(f.color)}">${icon(f.icon, 16)}</span><span class="t">Show folder ${esc(f.name)}</span>` });
+  }
+  go.sort((a, b) => b.full - a.full);
+  const group = (sec, list) => options.push(...list.map((o) => ({ ...o, sec })));
+  const parts = [['Create', create], ['Matches', items], [items.length ? 'Create something else' : 'Create', more], ['Go to', go.slice(0, 5)]];
+  // The part with the full name comes first; an item goes before a place.
+  const first = parts.findIndex(([, list]) => list.some((o) => o.full));
+  if (first > 0) parts.unshift(...parts.splice(first, 1));
+  parts.forEach(([sec, list]) => group(sec, list));
 }
 
 function paint() {
   if (!options.length) { pop.hidden = true; box.setAttribute('aria-expanded', 'false'); return; }
   let html = '', sec = '';
   options.forEach((o, i) => {
-    const s = ['create', 'newevent', 'newquest', 'newhabit'].includes(o.kind) ? 'Create' : ['task', 'event', 'habit'].includes(o.kind) ? 'Matches' : 'Go to';
-    if (s !== sec) { sec = s; html += `<li class="sec" role="presentation">${s}</li>`; }
+    if (o.sec !== sec) { sec = o.sec; html += `<li class="sec" role="presentation">${sec}</li>`; }
     html += `<li class="opt" role="option" id="opt${i}" data-i="${i}" aria-selected="${i === active}" ${o.disabled ? 'aria-disabled="true"' : ''}>${o.html}</li>`;
   });
   list.innerHTML = html;
+  hint.textContent = `Enter ${options[active]?.kind === 'create' ? 'adds' : 'opens'} · ↑↓ pick a match · Esc close`;
   pop.hidden = false;
   box.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-activedescendant', active >= 0 ? 'opt' + active : '');
@@ -130,8 +159,9 @@ function choose(i) {
   if (!o || o.disabled) return;
   if (o.kind === 'create') {
     const text = input.value;
-    const added = o.ev ? addEvent(o.parsed, { date: noDate ? state.today : newDay(), cat: presetFolder() || state.folderFilter })
-      : addTask(o.parsed, { date: noDate ? '' : newDay(), cat: presetFolder() || state.folderFilter });
+    const cat = newFolder(o.parsed), reminder = o.ev && o.parsed.event.type === 'birthday' ? BIRTHDAY_REMINDER : null;
+    const added = o.ev ? addEvent({ ...o.parsed, reminder }, { date: noDate ? state.today : newDay(), cat })
+      : addTask(o.parsed, { date: noDate ? '' : newDay(), cat });
     input.value = ''; options = []; active = -1; paint();
     if (!windowOpen()) input.focus();
     // Cancel in the backup question: nothing was added, so the typed line comes back.
@@ -139,9 +169,15 @@ function choose(i) {
     return;
   }
   close();
-  if (o.kind === 'newquest') { newQuest(o.title); return; }
-  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, ...p.maybe, date: typedDay(p, newDay(), state.today), start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '', repeat: p.repeat || '', ...(p.cat ? { cat: p.cat } : {}) }); return; }
-  if (o.kind === 'newhabit') { newHabit(o.title); return; }
+  if (o.kind === 'newquest') { newQuest(o.parsed.title, { ...o.parsed, cat: newFolder(o.parsed) }); return; }
+  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, ...p.maybe, date: typedDay(p, newDay(), state.today), start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '', repeat: p.repeat || '', cat: newFolder(p) }); return; }
+  if (o.kind === 'newhabit') { newHabit(o.parsed.title, '', { ...o.parsed, cat: newFolder(o.parsed) }); return; }
+  if (o.kind === 'place') {
+    set({ openFolder: o.place.id });
+    if (phone.matches) showTab('folders', { animate: true });
+    else { if (!onScreen('folders')) maximise(null); focusPanel('folders'); }
+    return;
+  }
   if (o.kind === 'habit') { set({ openFolder: 'habits' }); openHabitEditor(o.goal.id); return; }
   if (o.kind === 'task' && [isQuest, isSubQuest].some((is) => is(o.task, new Map(state.goals.map((g) => [g.id, g]))))) { set({ openFolder: 'quests' }); openQuestEditor(o.task.id); return; }
   // Day stays where it is: new items get the day it shows, and looking something up must not change that.

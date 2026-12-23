@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuick } from '../docs/js/parse.js';
+import { parseQuick, parseHabit, parseQuest } from '../docs/js/parse.js';
 import { norm, completeChanges, repeatLabel, firstOcc, typedDay } from '../docs/js/model.js';
 
 const today = '2026-12-14'; // Monday
@@ -191,4 +191,35 @@ test('time picker: typed times are tidied up, nonsense is refused', async () => 
   eq('9', '09:00'); eq('930', '09:30'); eq('0930', '09:30'); eq('9:30', '09:30'); eq('9.30', '09:30');
   eq('21', '21:00'); eq('21:5', '21:50'); eq('2359', '23:59'); eq('', '');
   eq('24', null); eq('9:75', null); eq('abc', null);
+});
+
+test('"sun cream" and "Daily Mail" are names', () => {
+  days([['Put on sun cream every day', null, null, 'Put on sun cream'], ['Dinner on sun with Anna', null, '2026-12-20', 'Dinner with Anna'], ['Buy sun hat for sun', null, '2026-12-20', 'Buy sun hat'],
+    ['Read Daily Mail', null, null, 'Read Daily Mail'], ['Send Weekly Report fri', null, '2026-12-18', 'Send Weekly Report']]);
+  assert.deepEqual(['Put on sun cream every day', 'Read Daily Mail', 'Read Daily Mail every day', 'Weekly review', 'Send weekly report', 'Write 2 comments Daily'].map((x) => P(x).repeat), ['1d', null, '1d', '1w', '1w', '1d']);
+  assert.deepEqual(P('Send Weekly Report').unused.map((u) => u.text), ['Weekly']); // the preview says that it does not repeat
+});
+test('a habit takes the amount and the days from the text', () => {
+  const H = (s) => { const h = parseHabit(s, { today, folders }); return [h.title, h.target, h.unit, h.per, h.days]; };
+  for (const [text, ...want] of [
+    ['Meditate 10 minutes every day', 'Meditate', 10, 'minutes', 'day', null], ['Read 20 pages every mon wed sun', 'Read', 20, 'pages', 'day', [1, 3, 7]],
+    ['Drink 8 glasses of water a day', 'Drink water', 8, 'glasses', 'day', null], ['Gym 3x a week', 'Gym', 3, 'times', 'week', null], ['Gym 3 times/week', 'Gym', 3, 'times', 'week', null],
+    ['Call mum once a week', 'Call mum', 1, 'times', 'week', null], ['Brush teeth twice a day', 'Brush teeth', 2, 'times', 'day', null], ['Call mum every week', 'Call mum', 1, 'times', 'week', null],
+    ['Walk 10,000 steps', 'Walk', 10000, 'steps', 'day', null], ['Walk 10k steps', 'Walk', 10000, 'steps', 'day', null], ['Study 1.5 hours a day', 'Study', 90, 'minutes', 'day', null],
+    ['Read for 20 min before bed', 'Read before bed', 20, 'minutes', 'day', null], ['10 minutes every day', '10 minutes every day', 10, 'minutes', 'day', null],
+    // no field for it: it stays in the title
+    ['Run 2.5 km', 'Run 2.5 km', 1, 'times', 'day', null], ['Do 20 push-ups every day', 'Do 20 push-ups', 1, 'times', 'day', null], ['Clean every 2 weeks', 'Clean every 2 weeks', 1, 'times', 'day', null],
+    ['Stretch every 10 minutes', 'Stretch every 10 minutes', 1, 'times', 'day', null], ['Meditate 10 min at 7:00', 'Meditate at 7:00', 10, 'minutes', 'day', null],
+    ['Read', 'Read', undefined, undefined, 'day', null], ['Plan a day off', 'Plan a day off', undefined, undefined, 'day', null], ['Play once', 'Play once', undefined, undefined, 'day', null],
+  ]) assert.deepEqual(H(text), want, text);
+  assert.equal(parseHabit('Read 5 pages #uni', { today, folders }).cat, 'uni');
+});
+test('a quest takes the date and the number from the text', () => {
+  const Q = (s) => { const q = parseQuest(s, { today, folders }); return [q.title, q.due, q.goal, q.unit]; };
+  for (const [text, ...want] of [
+    ['Lose 5 kg by 1 march', 'Lose 5 kg', '2027-03-01', 5, 'kg'], ['Get 20 clients', 'Get 20 clients', '', 20, 'clients'], ['Save 10 000 eur by june 1', 'Save 10 000 eur', '2027-06-01', 10000, 'eur'],
+    ['Learn Spanish in 3 months', 'Learn Spanish', '2027-03-14', undefined, undefined], ['Finish chapter 3 fri', 'Finish chapter 3', '2026-12-18', undefined, undefined],
+    ['Chapter 3 exam', 'Chapter 3 exam', '', undefined, undefined], ['Lose 5 kg every month', 'Lose 5 kg every month', '', undefined, undefined], ['Run a marathon', 'Run a marathon', '', undefined, undefined],
+  ]) assert.deepEqual(Q(text), want, text);
+  assert.equal(parseQuest('Finish thesis #uni', { today, folders }).cat, 'uni');
 });

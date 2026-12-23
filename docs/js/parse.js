@@ -56,6 +56,7 @@ const ONLY_DAY = new RegExp('^\\s*(?:(?:due|by|on|for|do)\\s+)?' + DAY + '?,?\\s
 const FOLLOW = new RegExp('^\\s*(?:$|[,;!?(@' + REPEAT + ']|[-–]\\s|(?:with|in|on|for|by|from|near|about|after|before|via)\\s|(?:and|to|at)\\s+(?!\\d)|(?:(?:due|deadline|until|till)\\s+)?(?:' + DATE_EXPR + ')' + STOP + ')', 'i');
 const MONTH_NEXT = new RegExp('^\\s*' + MON_RE + STOP, 'i'); // "sun 16-18 dec" are days
 const EVENING = 18 * 60;
+const SUN_THING = /^[\s-]*(?:cream|screen|block|lotion|glasses|hat|shade|bed|beds|dress|oil|tan|roof|flowers?|lamp|protection|umbrella|salutations?|dried)(?=[\s,;!?])/i; // "put on sun cream"
 
 const clock = (h, min, ap) => (h === undefined ? null : { h: +h, min: min === undefined ? null : +min, ap: ap ? ap.toLowerCase() : '', zero: h[0] === '0', full: min !== undefined || !!ap });
 const typedMin = (c) => c.h * 60 + (c.min || 0);
@@ -243,7 +244,7 @@ function leftovers(s, today, out) {
   return found;
 }
 
-// One reading of the text. `plain` says which event words are ordinary words here: { bday, place, link }.
+// One reading of the text. `plain` says what stays ordinary text here: { bday, place, link, repeat, time, date }.
 function read(text, today, folders, plain) {
   const out = { title: '', cat: null, unknownFolder: null, date: null, due: null, repeat: null, time: null, tokens: [], event: null, unused: [] };
   let s = ' ' + text.replace(ALL_MARKS, '') + ' ';
@@ -272,23 +273,27 @@ function read(text, today, folders, plain) {
   if (!plain.place && (m = /(^|\s)(online|offline|in person)(?=\s)/i.exec(s))) { place = true; type = /^online$/i.test(m[2]) ? 'online' : 'offline'; cut(m.index + m[1].length, m[2].length); }
   if (!plain.bday && (m = /(^|\s)(b-?day|birthday)(?=[\s,;:!?])/i.exec(s))) { bday = true; type = 'birthday'; cut(m.index + m[1].length, m[2].length, BDAY); }
   // repeat (before dates, so "every fri" is not read as a date); "every …" wins over a bare "weekly"
+  // "Read Daily Mail": in the middle of the text and with capitals, it is a name.
+  const isName = (x) => /^[A-Z][a-z]+ly$/.test(x[2]) && s.slice(0, x.index).trim() !== '' && /^\s+[A-Z][a-z]/.test(s.slice(x.index + x[0].length));
+  let names = [];
   const setRepeat = (spec, at, len) => { out.repeat = spec; out.tokens.push({ kind: 'repeat', label: repeatLabel(spec) }); cut(at, len, REPEAT); };
-  m = OF_MONTH.exec(s); let nth = m && { m, n: /^other$/i.test(m[5] || '') ? 2 : Math.max(1, +m[5] || 1) };
-  if (!nth && (m = EVERY_TH.exec(s))) {
+  m = plain.repeat ? null : OF_MONTH.exec(s); let nth = m && { m, n: /^other$/i.test(m[5] || '') ? 2 : Math.max(1, +m[5] || 1) };
+  if (!nth && !plain.repeat && (m = EVERY_TH.exec(s))) {
     const rest = s.slice(m.index + m[0].length);
     if (m[5] || (!WD_NEXT.test(rest) && (FOLLOW.test(rest) || /^\s*(?:at\s+)?\d/.test(rest)))) nth = { m, n: 1 }; // not "every 2nd tuesday", "every 5th guest"
   }
-  const first = nth && nextDayOfMonth(today, +nth.m[4]), year = !first && EVERY_DATE.exec(s), yearDay = year && resolveDate(year[3], today);
+  const first = nth && nextDayOfMonth(today, +nth.m[4]), year = !first && !plain.repeat && EVERY_DATE.exec(s), yearDay = year && resolveDate(year[3], today);
   if (yearDay) { setRepeat('1y', year.index + year[1].length, year[2].length); setDate(yearDay, false); }
   else if (first) { setRepeat(nth.n + 'm', nth.m.index + nth.m[1].length, nth.m[2].length); setDate(first, IS_DUE.includes((nth.m[3] || '').toLowerCase())); }
-  else {
-    const all = [...s.matchAll(new RegExp(REPEAT_SRC, 'gi'))];
+  else if (!plain.repeat) {
+    const found = [...s.matchAll(new RegExp(REPEAT_SRC, 'gi'))], all = found.filter((x) => !isName(x));
+    names = found.filter(isName);
     m = all.find((x) => /^(every|each)\s/i.test(x[2])) || all[0] || null;
     const spec = m && repeatFrom(m[2], m[3], m[4] || '');
     if (spec) setRepeat(spec, m.index + m[1].length, m[2].length);
   }
   // time of day
-  const t = findTime(s);
+  const t = plain.time ? null : findTime(s);
   if (t) {
     const start = hhmm(t.start);
     out.time = { start, minutes: t.minutes };
@@ -299,7 +304,7 @@ function read(text, today, folders, plain) {
   }
   // dates: "fri", "due 20.11", "next monday", "in 3 days"… · with a repeat also "from 4 jan"
   const dateRe = new RegExp(dateSrc(out.repeat ? '|from|starting(?:\\s+from)?' : ''), 'gi');
-  for (let guard = 0; guard < 6 && (out.date == null || out.due == null); guard++) {
+  for (let guard = 0; guard < 6 && !plain.date && (out.date == null || out.due == null); guard++) {
     let found = null;
     // Second try, for "mon 10-11 team meeting": a weak word beside a time is a date, when there is no clearer one.
     for (const secondTry of [false, true]) {
@@ -311,6 +316,7 @@ function read(text, today, folders, plain) {
         if (AFTER_EVERY.test(before + m[1])) continue; // "every 2nd tuesday" is not one Tuesday
         const besideTime = secondTry && (NEXT_TO_TIME.test(rest) || AFTER_TIME.test(before));
         const strong = day ? dayIsDate(day, prefix, before, rest, besideTime) : prefix || tidy(rest) === '' || besideTime;
+        if (/^sun$/i.test(expr) && SUN_THING.test(rest)) continue;
         if ((day || WEAK.test(expr)) && !strong) continue; // "sun cream", "chapter 3.4", "5th floor" stay text
         if (isDue ? out.due != null : out.date != null) continue;
         let d = resolveDate(expr, today);
@@ -324,7 +330,7 @@ function read(text, today, folders, plain) {
     setDate(found.d, found.isDue);
     cut(found.m.index + found.m[1].length, found.phrase.length, DATE);
   }
-  out.unused = leftovers(s, today, out);
+  out.unused = [...(out.repeat ? [] : names).map((x) => ({ kind: 'repeat', text: x[2], wrong: false })), ...leftovers(s, today, out)];
   const birthday = bday ? birthdayTitle(...s.split(BDAY)) : null;
   // Commas beside something that was cut out: "Call 15:00, then Eva" → "Call, then Eva"; "tomorrow, call Bob" → "call Bob"
   s = s.replace(new RegExp('^\\s*(?:' + MARK + '\\s*[,;]?\\s*)+'), ' ').replace(new RegExp('[,;]?\\s*(?:' + MARK + '\\s*[,;]?\\s*)+$'), ' ')
@@ -357,4 +363,53 @@ export function parseQuick(text, { today, folders = [], day = '' }) {
   else if (maybe && maybe.title) out.maybe = maybe;
   if (out.asTask) out.asTask.event = null;
   return out;
+}
+
+/* ---------- habits and quests ----------
+   "New habit" and "New quest" are filled in from the text. What has no field there stays in the title. */
+const TEXT = { bday: true, place: true, link: true }; // these words mean nothing special in a habit or a quest
+const UNIT_WORDS = [['minutes', 'min|mins|minutes?'], ['hours', 'h|hrs?|hours?'], ['pages', 'pages?'], ['km', 'km|kms|kilomet(?:er|re)s?'], ['glasses', 'glass|glasses'],
+  ['steps', 'steps?'], ['words', 'words?'], ['times', 'x|times?'], ['litres', 'l|lit(?:er|re)s?'], ['cups', 'cups?']];
+const AMOUNT = new RegExp('(^|\\s)(?:(?:for|at least)\\s+)?(?:(once|twice)|(\\d{1,3}(?:[ ,]\\d{3})+|\\d+(?:[.,]\\d{1,2})?)(k)?[\\s-]*(' + UNIT_WORDS.map((u) => u[1]).join('|')
+  + '))(?:\\s+of(?=\\s+\\S))?(?:\\s*(?:\\/|(?:a|an|per)\\s)\\s*(day|week))?(?=[\\s,;!?])', 'gi');
+const PER_END = /[\s,]+(?:a|per)\s+(day|week)$/i;
+// → { target, unit, per, from, len } or null. Only whole numbers fit in a habit; "1.5 hours" is 90 minutes.
+function findAmount(s) {
+  for (const m of s.matchAll(AMOUNT)) {
+    if (/(?:^|\s)(?:every|each|in|after)$/i.test(s.slice(0, m.index))) continue; // "every 10 minutes"
+    if (m[2] && !m[6] && !/^[\s,]*(?:every|each)\s/i.test(s.slice(m.index + m[0].length))) continue; // "once" alone
+    let unit = m[2] ? 'times' : UNIT_WORDS.find((u) => new RegExp('^(?:' + u[1] + ')$', 'i').test(m[5]))[0];
+    let n = m[2] ? (/^once$/i.test(m[2]) ? 1 : 2) : /[ ,]\d{3}(?!\d)/.test(m[3]) ? +m[3].replace(/[ ,]/g, '') : +m[3].replace(',', '.');
+    if (m[4]) n *= 1000;
+    if (unit === 'hours' && n % 1) { n = Math.round(n * 60); unit = 'minutes'; }
+    if (n % 1 || n < 1 || n > 100000) continue;
+    return { target: n, unit, per: (m[6] || '').toLowerCase(), from: m.index + m[1].length, len: m[0].length - m[1].length };
+  }
+  return null;
+}
+// "Meditate 10 minutes every day" → { title: 'Meditate', target: 10, unit: 'minutes', per: 'day', days: null, cat }
+//   target and unit are missing when the text says nothing about them; days: [1..7], 7 = Sunday, or null for each day.
+export function parseHabit(text, { today, folders = [] }) {
+  const s = ' ' + text + ' ', a = findAmount(s), rest = a ? s.slice(0, a.from) + ' ' + s.slice(a.from + a.len) : s;
+  const go = (repeat) => read(rest, today, folders, { ...TEXT, time: true, date: true, repeat }).out;
+  let p = go(false), per = a ? a.per : '', days = null;
+  const spec = p.repeat || '';
+  if (spec === '1w') per = 'week';
+  else if (/^1w:/.test(spec)) { if (per !== 'week') { per = 'day'; days = spec.slice(3).split(',').map((d) => +d || 7).sort(); } }
+  else if (spec === '1d') per = per || 'day';
+  else if (spec) p = go(true); // "every 2 weeks": a habit cannot do that, so it stays in the title
+  let title = p.title;
+  const end = PER_END.exec(title);
+  if (end && !per) { per = end[1].toLowerCase(); title = title.slice(0, end.index); }
+  title = title.replace(/^[\s,;]+|[\s,;]+$/g, '');
+  const said = a || per || /\d|(?:^|\s)(?:every|each)\s/i.test(title);
+  return { title: title || tidy(text), cat: p.cat, per: per || 'day', days: days && days.length < 7 ? days : null, ...(a ? { target: a.target, unit: a.unit } : said ? { target: 1, unit: 'times' } : {}) };
+}
+// "Lose 5 kg by 1 march" → { title: 'Lose 5 kg', due, goal: 5, unit: 'kg', cat }. goal and unit only for "<verb> <number> <things>".
+const COUNT = /^(\S+)\s+(\d{1,3}(?:[ ,]\d{3})+|\d+)\s+([^\d\s]\S*(?:\s+[^\d\s]\S*)?)$/;
+const NUMBERED = /^(?:chapter|level|part|phase|version|unit|grade|step|week|day|room|season|lesson|module|book|volume|class|year)$/i;
+export function parseQuest(text, { today, folders = [] }) {
+  const p = read(text, today, folders, { ...TEXT, time: true, repeat: true }).out, title = p.title || tidy(text);
+  const m = COUNT.exec(title), n = m && +m[2].replace(/[ ,]/g, '');
+  return { title, cat: p.cat, due: p.due || p.date || '', ...(m && !NUMBERED.test(m[1]) && n > 1 && n <= 100000 ? { goal: n, unit: m[3].slice(0, 30) } : {}) };
 }

@@ -160,6 +160,7 @@ export function initEventEditor() {
 
 /* ---------- New event (Calendar "+ Event", a click on the schedule, the command bar) ---------- */
 // Folder, repeat and reminder: the same chip, icons and menus as in the editors. Nothing is saved before "Add event".
+export const BIRTHDAY_REMINDER = { before: 1440, at: '' }; // a birthday has a reminder from the start
 export function newEvent({ title = '', date = state.selected, start = '', end = '', type = 'offline', repeat = '', cat = state.folderFilter } = {}) {
   let d = document.getElementById('eventDlg');
   if (!d) {
@@ -168,7 +169,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     document.getElementById('app').appendChild(d);
     d.addEventListener('notatime', (e) => d.wrongTime(e));
   }
-  const dayBefore = { before: 1440, at: '' }; // a birthday has a reminder from the start
+  const dayBefore = BIRTHDAY_REMINDER;
   const st = { type, reminder: type === 'birthday' ? dayBefore : null, place: '', link: '', repeat, cat };
   if (start && !end) end = addMinutes(start, 60);
   // Text that is not a time, or an end that is not possible, stays in its field, with the reason, until it is right.

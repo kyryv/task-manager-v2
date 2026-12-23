@@ -50,6 +50,13 @@ async function change(make, msg, extra) {
 }
 
 /* ---------- add ---------- */
+// The folder filter hides items of other folders, and birthdays. Say so, or a new item seems to be lost.
+function hiddenNote(cat) {
+  const filter = state.folders.find((f) => f.id === state.folderFilter);
+  if (!filter) return '';
+  for (let f = state.folders.find((x) => x.id === cat), i = 0; f && i < 9; f = state.folders.find((x) => x.id === f.parent), i++) if (f.id === filter.id) return '';
+  return ` · hidden by the filter “${short(filter.name)}”`;
+}
 // p = parseQuick result; ctx = { date (selected day or ''), cat (folder filter or ''), parent }
 export function addTask(p, ctx = {}) {
   if (!p.title.trim()) return null;
@@ -63,7 +70,7 @@ export function addTask(p, ctx = {}) {
     repeat: p.repeat || '', parent: parent ? parent.id : '', order: parent ? endOrder(parent.id) : topOrder(), created: now, updated: now,
   });
   const where = t.due ? 'due ' + formatDay(t.due, state.today) : t.date ? formatDay(t.date, state.today) : 'no date';
-  return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: p.time } : {} }), `Added “${short(t.title)}” · ${where}`);
+  return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: p.time } : {} }), `Added “${short(t.title)}” · ${where}${hiddenNote(t.cat)}`);
 }
 
 // A goal was accomplished (or a habit met): hamster.js listens and sends the hamster (it imports this file, so no import back).
@@ -237,7 +244,7 @@ export function addEvent(p, ctx = {}) {
   });
   const now = Date.now();
   const reminders = p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []; // p.reminder: { before, at }
-  return change(() => ({ events: [e], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}`);
+  return change(() => ({ events: [e], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${hiddenNote(e.cat)}`);
 }
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const minutesOf = (e) => { if (!e.start || !e.end) return 60; const [a, b] = [e.start, e.end].map((x) => x.split(':').map(Number)); return (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]); };
