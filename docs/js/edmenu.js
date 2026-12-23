@@ -1,9 +1,9 @@
 // Shared by the task, event, quest and habit editors and by the windows for a new event, quest or habit: the bell, repeat and folder menus, and the
 // start – end time rules.
-import { state } from './state.js?v=1.0.94';
-import { repeatLabel, parseSpec } from './model.js?v=1.0.94';
-import { icon } from './icons.js?v=1.0.94';
-import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.94';
+import { state } from './state.js?v=1.0.95';
+import { repeatLabel, parseSpec } from './model.js?v=1.0.95';
+import { icon } from './icons.js?v=1.0.95';
+import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.95';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
