@@ -100,7 +100,7 @@ export function toggleBell(force) {
   bellBtn().setAttribute('aria-expanded', String(show));
   // open under the bell when it is on screen (the Folders header); otherwise at the top right
   const r = bellBtn().getBoundingClientRect();
-  if (show && r.width) { p.style.top = Math.round(r.bottom + 8) + 'px'; p.style.right = Math.max(8, Math.round(innerWidth - r.right - 4)) + 'px'; }
+  if (show && r.width) { p.style.top = Math.round(r.bottom + 8) + 'px'; p.style.right = Math.max(8, Math.round(Math.min(innerWidth - r.right - 4, innerWidth - p.offsetWidth - 8))) + 'px'; }
   else if (show) { p.style.top = ''; p.style.right = ''; }
   if (show) { renderBell(); (p.querySelector('[data-rtab][aria-selected="true"]') || p).focus(); }
 }
@@ -226,9 +226,16 @@ export function initReminders() {
   b.type = 'button'; b.className = 'btn bell'; b.id = 'bellBtn';
   b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'bellPop');
   // The bell lives in the Folders panel header (Figma); the panel puts it into its #bellSlot on every render.
-  const slot = document.getElementById('bellSlot');
-  if (slot) slot.replaceWith(b); else { b.hidden = false; document.body.appendChild(b); b.style.display = 'none'; }
-  void bar;
+  // Phones show one panel at a time, so there it lives in the top bar, next to Help.
+  const phone = matchMedia('(max-width: 899px)');
+  const place = () => {
+    if (phone.matches) { bar.before(b); return; }
+    const slot = document.getElementById('bellSlot'), head = document.querySelector('#p-folders .phead');
+    if (slot) slot.replaceWith(b); else if (head) head.append(b);
+    else { b.style.display = 'none'; document.body.append(b); } // Folders is not drawn yet and takes it then
+  };
+  place();
+  phone.addEventListener('change', () => { toggleBell(false); place(); });
   const p = document.createElement('div');
   p.className = 'pop bellpop'; p.id = 'bellPop'; p.hidden = true; p.tabIndex = -1;
   p.setAttribute('role', 'dialog'); p.setAttribute('aria-labelledby', 'bellTitle');

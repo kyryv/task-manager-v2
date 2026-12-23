@@ -69,7 +69,10 @@ function drag(el, axes) {
 }
 
 /* ---------- maximise ---------- */
+// Phones show one panel at a time, so there is nothing to maximise: it would only hide the other tabs.
+const onPhone = () => tabs.getClientRects().length > 0;
 export function maximise(name) {
+  if (name && onPhone()) return;
   if (!name || grid.dataset.max === name) { delete grid.dataset.max; grid.querySelectorAll('.panel').forEach((x) => x.removeAttribute('data-max-on')); return; }
   grid.dataset.max = name;
   grid.querySelectorAll('.panel').forEach((x) => x.toggleAttribute('data-max-on', x.dataset.panel === name));
@@ -90,6 +93,7 @@ function endSlide() {
 }
 export function showTab(name, { animate = false, forward } = {}) {
   endSlide();
+  if (isMaximised() && onPhone()) maximise(null); // a panel made large before the window became narrow
   const prev = tab;
   tab = name;
   savePrefs({ tab });
@@ -104,7 +108,7 @@ export function showTab(name, { animate = false, forward } = {}) {
   }
 }
 // Phones: another tab than Day is on screen.
-export const awayFromDay = () => tab !== 'day' && tabs.getClientRects().length > 0;
+export const awayFromDay = () => tab !== 'day' && onPhone();
 export function focusPanel(name) {
   const el = document.getElementById('p-' + name);
   if (!el) return;

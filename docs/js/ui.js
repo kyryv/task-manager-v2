@@ -98,8 +98,6 @@ const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 
 // Quests in the Folders panel, or that panel's tab when Folders isn't on screen (phones).
 function questsPlace() {
   const all = [...document.querySelectorAll('#p-folders [data-openfolder="quests"]')].filter((el) => el.offsetParent);
-  const chip = all.find((el) => el.closest('.places'));
-  if (chip) { const row = chip.closest('.places'); row.scrollLeft = chip.offsetLeft - row.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2; }
   const el = all.find(seen) || [...document.querySelectorAll('#tabs [data-tab="folders"]')].find((t) => t.offsetParent && seen(t));
   return el && (el.querySelector('svg') || el);
 }

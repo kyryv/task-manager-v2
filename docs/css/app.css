@@ -634,23 +634,26 @@ body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select
 
 /* ---------- Folders on phones / narrow panels (Figma B2, 1.0.76) ----------
    One swipe row of places, the open folder at full width, rows with the title on up to 2 lines and WHEN · INFO under it. */
-.places { display: none; }
+.places, .psys { display: none; }
 .pill .sh { display: none; }
 @container panel (max-width: 560px) {
-  .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+  .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; }
   #p-folders .desk { margin: 0; }
   .dcol { display: none; }
   .places { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px; scroll-padding: 0 14px;
     -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
   .places::-webkit-scrollbar { display: none; }
-  .pchip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 18px; background: none; color: var(--text); font: 500 13px var(--font); cursor: pointer; touch-action: manipulation; }
+  .pchip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 20px; background: none; color: var(--text); font: 500 13px var(--font); cursor: pointer; touch-action: manipulation; }
   .pchip .pic { display: inline-flex; }
   .pchip .cnt { color: var(--muted); font-size: 12px; }
   .pchip.quiet { color: var(--muted); }
   .pchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .pchip[aria-pressed="true"] .pic, .pchip[aria-pressed="true"] .cnt { color: #fff !important; }
   .pchip.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); background: rgba(0,87,183,.25); }
-  .psep { flex: none; width: 1px; height: 24px; align-self: center; background: var(--line); }
+  /* Quests, Habits, Done, Trash and Settings: a row of its own, so they are always on the screen */
+  .psys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .psys .pchip { flex-direction: column; justify-content: center; gap: 2px; height: 46px; padding: 0 2px; border-radius: 10px; font-size: 12px; position: relative; }
+  .psys .cnt { position: absolute; top: 5px; left: calc(50% + 12px); font-size: 11px; line-height: 14px; }
   /* the open folder sits on the panel itself, full width */
   .dmid .win { background: none; border: 0; padding: 0; gap: 8px; border-radius: 0; }
   .whead { flex-wrap: wrap; row-gap: 6px; }
@@ -846,7 +849,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
   .cmdopen { width: 38px; height: 38px; padding: 0; justify-content: center; flex: none; }
   .cmdbar:not(.open) .cmdfield { display: none; }
   .cmdbar:not(.open) #helpBtn { margin-left: auto; }
-  .cmdbar.open .cmdopen, .cmdbar.open .dlbtn { display: none; }
+  .cmdbar.open .cmdopen, .cmdbar.open .dlbtn, .cmdbar.open .bell { display: none; }
   #p-day .phead .dl7 { display: none; }
 }
 
@@ -1003,3 +1006,44 @@ button.chip.dl7:hover { border-color: var(--accent); }
 /* 1.0.78: "Deadline" chosen without a date — the date field asks for one */
 .fld input[type="date"].need { border-color: var(--soon); }
 .note.need { color: var(--soon); }
+
+/* ---------- phone screen: messages at the top, the bell in the top bar, larger touch areas ---------- */
+.whead .wname > svg { display: none; }
+@media (hover: none) { /* no hover here to show that the name can be edited */
+  .whead .wname { display: inline-flex; align-items: center; gap: 6px; }
+  .whead .wname > .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .whead .wname > svg { display: block; flex: none; color: var(--muted); }
+}
+@media (max-width: 899px) {
+  .cmdbar .bell { flex: none; min-height: 32px; padding: 0 9px; }
+  .cmdbar .bell .lbl { display: none; }
+  .cmdbar .btn.bell .badge { top: -5px; right: -3px; }
+  .cmdbar #helpBtn { flex: none; padding: 5px 9px; }
+  /* Messages lie on the panel's heading, never on the bar, the tabs or an editor's buttons. The bar's list lies over them. */
+  .toast { top: 68px; bottom: auto; left: 10px; right: 10px; transform: none; min-width: 0; z-index: 29; }
+  .app:has(.sheet:not([hidden])) .toast { top: 66px; z-index: 40; }
+  .app:has(:is(#bellPop, #helpPop):not([hidden])) .toast { top: auto; bottom: 80px; z-index: 40; }
+}
+/* Narrow phones: late and today fit next to the bell; the list has them all. */
+@media (max-width: 399px) { .dlbtn .np:nth-child(3) { display: none; } }
+/* Fingers: the area that reacts is at least 40 px, the button looks the same. */
+@media (pointer: coarse) {
+  .btn, .chip, .pill, .mini, .check, .seg button, .wfields .clr, .whead .hereup, .whead .wname { position: relative; }
+  :where(.btn, .chip, .pill, .mini, .check, .seg button, .wfields .clr, .whead .hereup, .whead .wname)::after { content: ''; position: absolute; inset: -8px -3px; }
+  .pill::after { inset: -6px -5px; }
+  .btn.sm::after { inset: -9px; }
+  .mini::after { inset: -10px -5px; }
+  .chip::after { inset: -9px -3px; }
+  .chip.pickfolder::after { inset: -13px -3px -7px; }
+  .check::after { inset: -6px; }
+  .trow .check::after, .hrow2 .check::after, .blk .check::after { inset: -10px; }
+  .whead .wname { overflow: visible; }
+  .whead .wname::after { inset: -9px -4px; }
+  .whead .hereup { width: 40px; }
+  .whead .hereup::after { inset: -7px -8px; }
+  .hrow2 { min-height: 42px; }
+  .trow .wi:has(.mini) { overflow: visible; }
+  .wfields .clr::after { inset: -4px; }
+  .mini { min-width: 34px; justify-content: center; }
+  .sheet .fld input:not([type="checkbox"]), .modalcard .fld input:not([type="checkbox"]) { min-height: 40px; }
+}

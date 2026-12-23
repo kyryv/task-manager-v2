@@ -1,7 +1,7 @@
 // Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
 // instead of helper sentences inside the panels.
 import { icon } from './icons.js?v=1.0.88';
-import { loadPrefs, savePrefs } from './state.js?v=1.0.88';
+import { loadPrefs, savePrefs, subscribe } from './state.js?v=1.0.88';
 import { showTab } from './layout.js?v=1.0.88';
 import { exportBackup } from './sync.js?v=1.0.88';
 
@@ -66,13 +66,31 @@ const STEPS = [
   ['#bellBtn', 'day', 'Reminders', 'The bell lists unread, upcoming and read reminders. Set one in any editor; deadlines get one by default.'],
   ['#helpBtn', 'day', 'Help is always here', 'Every icon, colour and shortcut is explained under Help. Drag the borders between panels to resize them.'],
 ];
+// Phones: the same seven steps, for fingers and for what a phone shows. (The same number, so a step survives a resize.)
+const PHONE_STEPS = [
+  ['#cmdOpen', 'day', 'One bar for everything', 'Tap + and type one line to add a task, deadline or event (“Essay due fri #uni”, “Call 15:00-15:30 online”), or to search.'],
+  ['#p-day', 'day', 'Your day', 'Tap a circle to complete a task, or its name to open it. ‹ › move a day, Today jumps back.'],
+  ['#p-calendar', 'calendar', 'Calendar', 'Tap a day to open it in Day. Icons show tasks, deadlines and overdue items; past days are darker.'],
+  ['#p-folders :is(.places, .dleft)', 'folders', 'Folders', 'Tap a folder to see its tasks. Hold a task until it lifts, then drag it onto a folder, Done or Trash.'],
+  ['#p-folders :is(.psys, .dsys)', 'folders', 'Quests, habits and more', 'Quests (achieve once) and Habits (keep doing). Done and Trash keep finished and deleted items, so you can bring them back.'],
+  ['#bellBtn', 'day', 'Reminders', 'The bell lists unread, upcoming and read reminders. Set one in any editor; deadlines get one by default.'],
+  ['#helpBtn', 'day', 'Help is always here', 'Every icon and colour is explained here. The tour is here too.'],
+];
 let step = -1, lit = null;
-function place() {
-  const [sel, tab, title, text] = STEPS[step];
-  if (getComputedStyle(document.getElementById('tabs')).display !== 'none') showTab(tab);
-  const target = document.querySelector(sel);
+const onPhone = () => getComputedStyle(document.getElementById('tabs')).display !== 'none';
+function light(sel) {
+  const all = [...document.querySelectorAll(sel)], target = all.find((x) => x.getClientRects().length) || all[0]; // the one this width shows
   lit?.classList.remove('tour-hl');
   lit = target; target.classList.add('tour-hl');
+  return target;
+}
+// A panel that is drawn again loses the frame around its part. (A microtask: after all panels, before the screen shows it.)
+subscribe(() => { if (step >= 0) queueMicrotask(() => { if (step >= 0 && !lit.isConnected) light((onPhone() ? PHONE_STEPS : STEPS)[step][0]); }); });
+function place() {
+  const phone = onPhone();
+  const [sel, tab, title, text] = (phone ? PHONE_STEPS : STEPS)[step];
+  if (phone) showTab(tab);
+  const target = light(sel);
   tour.innerHTML = `<h3>${title}</h3><p>${text}</p><div class="tnav"><span class="grow">${step + 1} of ${STEPS.length}</span>
     <button type="button" class="btn" data-skip>Skip</button>${step ? '<button type="button" class="btn" data-back>Back</button>' : ''}
     <button type="button" class="btn primary" data-next>${step === STEPS.length - 1 ? 'Done' : 'Next'}</button></div>`;

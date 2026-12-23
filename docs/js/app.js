@@ -10,7 +10,7 @@ import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } f
 import { undoLast, showToast } from './toast.js?v=1.0.88';
 import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.88';
 import { initTimePicker, notATime } from './timepick.js?v=1.0.88';
-import { initDnd } from './dnd.js?v=1.0.88';
+import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.88';
 import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.88';
 import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.88';
 import { useBackend, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, applyTheme } from './sync.js?v=1.0.88';
@@ -43,7 +43,10 @@ initAutoGrow();
 initTimePicker();
 document.addEventListener('notatime', (e) => { if (!e.defaultPrevented) showToast(notATime(e.detail)); }); // the field has its old time again
 initSheetGrow();
-subscribe((s) => { renderPanels(s); renderBar(s); });
+// A finger that holds an item keeps its element: the panels are drawn when it lets go.
+let waiting = false;
+subscribe((s) => { if (touchHeld()) waiting = true; else renderPanels(s); renderBar(s); });
+onRelease(() => { if (waiting) { waiting = false; renderPanels(state); } });
 
 // Everything that lies on top of the main screen: [is it open?, close it], the top one first.
 // One Escape, or one Back, closes one of them.

@@ -15,6 +15,12 @@ import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.88';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
+// A finger holds or drags an item. Drawing the panels now would replace the element under the finger, and the browser
+// would end the touch. app.js waits for onRelease() with that.
+let held = false, released = () => {};
+export const touchHeld = () => held;
+export function onRelease(fn) { released = fn; }
+function hold(on) { if (held === on) return; held = on; if (!on) released(); }
 
 const SNAP = 15;
 function slotAt(grid, clientY, minutes) {
@@ -292,6 +298,7 @@ function end(drop) {
   document.body.classList.remove('is-dragging');
   clearMarks();
   justDragged = Date.now();
+  hold(false); // before the drop changes anything
   if (!drop || !d.target) return;
   if (d.isFolder) { if (onFolderDrop) onFolderDrop(d.id, d.target); return; }
   if (d.target.kind === 'folder') { if (d.isEvent) moveEventToFolder(d.id, d.target.cat); else moveToFolder(d.id, d.target.cat); return; }
@@ -348,7 +355,8 @@ export function initDnd() {
     if (!item || (control && control !== item)) return;
     pending = { x: e.clientX, y: e.clientY, item, touch: e.pointerType !== 'mouse', t0: Date.now(), ev: e };
     if (pending.touch) {
-      pending.timer = setTimeout(() => { if (pending) { start(pending.ev, pending.item); pending = null; } }, 350);
+      hold(true);
+      pending.timer = setTimeout(() => { if (pending) { start(pending.ev, pending.item); pending = null; if (!drag) hold(false); } }, 350);
     }
   });
   document.addEventListener('pointermove', (e) => {
@@ -357,12 +365,12 @@ export function initDnd() {
     if (!pending) return;
     pending.ev = e;
     const dist = Math.hypot(e.clientX - pending.x, e.clientY - pending.y);
-    if (pending.touch) { if (dist > 10) { clearTimeout(pending.timer); pending = null; } return; } // a scroll, not a drag
+    if (pending.touch) { if (dist > 10) { clearTimeout(pending.timer); pending = null; hold(false); } return; } // a scroll, not a drag
     if (dist > 6) { start(e, pending.item); pending = null; }
   }, { passive: false });
-  document.addEventListener('pointerup', () => { if (rz) { rzEnd(true); return; } if (pending) { clearTimeout(pending.timer); pending = null; } end(true); });
-  document.addEventListener('pointercancel', () => { pending = null; end(false); });
-  document.addEventListener('keydown', (e) => { if (rz && e.key === 'Escape') { e.stopPropagation(); rzEnd(false); return; } if (drag && e.key === 'Escape') { e.stopPropagation(); end(false); } }, true);
+  document.addEventListener('pointerup', () => { if (rz) { rzEnd(true); return; } if (pending) { clearTimeout(pending.timer); pending = null; } end(true); hold(false); });
+  document.addEventListener('pointercancel', () => { if (pending) clearTimeout(pending.timer); pending = null; end(false); hold(false); });
+  document.addEventListener('keydown', (e) => { if (rz && e.key === 'Escape') { e.stopPropagation(); rzEnd(false); return; } if (drag && e.key === 'Escape') { e.stopPropagation(); end(false); hold(false); } }, true);
   document.addEventListener('keydown', (e) => { if (drag && e.key === 'Shift') { drag.shift = true; } });
   // Touch: stop the page from scrolling while a drag is running.
   document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });

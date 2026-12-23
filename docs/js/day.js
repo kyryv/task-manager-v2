@@ -186,13 +186,16 @@ export function renderDay(s, tasks, events = []) {
 // "2 late · 2 today · 2 next 7 days"; only the parts that are not 0
 const nearText = (n) => (!n.late.length && !n.today.length ? `${plural(n.next.length, 'deadline', 'deadlines')} in the next 7 days`
   : [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`].filter(Boolean).join(' · '));
+// Phones: narrow ones leave out the third part (app.css .dlbtn .np); the list has them all.
+const nearShort = (n) => [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`]
+  .filter(Boolean).map((x, i) => `<span class="np">${i ? '&nbsp;· ' : ''}${x}</span>`).join('') || 'Nothing due soon';
 const nearName = (n) => `Deadlines: ${n.late.length} late, ${n.today.length} today, ${n.next.length} in the next 7 days`;
 let dlList = [], dlToday = '';
 function renderDlBtn(near, today) {
   const list = [...near.late, ...near.today, ...near.next];
   const b = document.getElementById('dlBtn'); if (!b) return;
   dlList = list.slice().sort((a, x) => a.due.localeCompare(x.due) || a.title.localeCompare(x.title)); dlToday = today;
-  b.innerHTML = `${icon('deadline', 16)}<span>${nearText(near)}</span>`;
+  b.innerHTML = `${icon('deadline', 16)}<span>${nearShort(near)}</span>`;
   b.setAttribute('aria-label', nearName(near));
   b.classList.toggle('none', !list.length);
   if (!dlPop().hidden) paintDl();

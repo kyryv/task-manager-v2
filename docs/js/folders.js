@@ -60,7 +60,9 @@ function desktop(win) {
   const places = `<div class="places" aria-label="Places">${[
     pc('inbox', 'inbox', 'Inbox', inbox, 'data-drop="folder" data-folder-id=""'),
     ...childrenOf('').map((f) => pc(f.id, f.icon || 'folder', f.name, openIn(f.id), `data-drop="folder" data-folder-id="${esc(f.id)}"`, f.color)),
-    `<button type="button" class="pchip quiet" data-newfolder="">${icon('plus', 16)}<span>New</span></button><span class="psep" aria-hidden="true"></span>`,
+    `<button type="button" class="pchip quiet" data-newfolder="">${icon('plus', 16)}<span>New</span></button>`,
+  ].join('')}</div>
+    <div class="psys" aria-label="System">${[ // always visible: these five never scroll away
     pc('quests', 'quest', 'Quests', 0, 'data-drop="goals" data-goal-kind="quests"'),
     pc('habits', 'habit', 'Habits', 0, 'data-drop="goals" data-goal-kind="habits"'),
     pc('done', 'checkbox', 'Done', 0, 'data-drop="done"'),
@@ -85,7 +87,7 @@ function head(title, ic, color, { up = true, back = false, edit = '', actions = 
   const here = up
     ? `<button type="button" class="here hereup" data-up aria-label="${back ? 'Back to the last folder' : 'Back: up one level'}" title="Back"${st}><span class="hic">${icon(ic, 16)}</span><span class="hbk">${icon('back', 16)}</span></button>`
     : `<span class="here"${st}>${icon(ic, 16)}</span>`;
-  return `<div class="whead">${here}<h3>${edit ? `<button type="button" class="wname" data-editfolder="${esc(edit)}"${color ? ` style="--fc:${esc(color)}"` : ''} aria-label="Edit folder “${esc(title)}”"><span class="wn" data-name="${esc(title)}">${esc(title)}</span></button>` : esc(title)}</h3><span class="grow"></span>${actions}</div>`;
+  return `<div class="whead">${here}<h3>${edit ? `<button type="button" class="wname" data-editfolder="${esc(edit)}"${color ? ` style="--fc:${esc(color)}"` : ''} aria-label="Edit folder “${esc(title)}”"><span class="wn" data-name="${esc(title)}">${esc(title)}</span>${icon('edit', 16)}</button>` : esc(title)}</h3><span class="grow"></span>${actions}</div>`;
 }
 function statusIc(t) {
   if (t.status === 'done') return ['done', 'ok'];
@@ -243,8 +245,8 @@ export function renderFolders(s) {
   const keep = el.querySelector('.wrows, .sets')?.scrollTop || 0;
   const keepX = el.querySelector('.places')?.scrollLeft || 0;
   const keepOn = el.querySelector('.places')?.dataset.on;
-  const bell = document.getElementById('bellBtn');
-  if (bell && el.contains(bell)) bell.remove();
+  const bell = document.querySelector('#bellBtn:not(#cmdbar *)'); // on phones it stays in the top bar
+  if (bell) bell.remove();
   const o = s.openFolder;
   const win = !o ? folderWindow('inbox') : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : o === 'quests' ? questsWindow(s) : o === 'habits' ? habitsWindow(s) : folderWindow(o);
   const body = desktop(win);
