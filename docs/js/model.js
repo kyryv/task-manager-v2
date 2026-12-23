@@ -67,6 +67,15 @@ export function nextOcc(spec, from) {
   return addDays(from, 7 * p.n);
 }
 export const makeSpec = (n, u, days) => n + u + (u === 'w' && days && days.length ? ':' + [...days].sort((a, b) => a - b).join(',') : '');
+// The first day on or after `from` that a rule with weekdays can start on: "1w:1" from a Wednesday → next Monday.
+export function firstOcc(spec, from) {
+  const p = parseSpec(spec);
+  if (p && p.days) for (let i = 0; i < 7; i++) { const c = addDays(from, i); if (p.days.includes(parseD(c).getDay())) return c; }
+  return from;
+}
+// The day a typed item gets. Without a date in the text it is `day` ('' = "no date"), but a repeating item always has
+// a day and starts on a day of its rule. The preview and the saved item both use this, so they cannot differ.
+export const typedDay = (p, day, today) => p.date || p.due || (p.repeat ? firstOcc(p.repeat, day || today) : day);
 export function repeatLabel(s) {
   const p = parseSpec(s); if (!p) return '';
   const U = { d: ['day', 'days'], w: ['week', 'weeks'], m: ['month', 'months'], y: ['year', 'years'] }[p.u];

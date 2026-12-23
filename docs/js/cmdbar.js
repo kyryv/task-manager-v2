@@ -1,6 +1,6 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
 import { state, set } from './state.js?v=1.0.82';
-import { formatHeading, formatDay, isOverdue, isDueSoon, newItemDay } from './model.js?v=1.0.82';
+import { formatHeading, formatDay, isOverdue, isDueSoon, newItemDay, typedDay } from './model.js?v=1.0.82';
 import { icon } from './icons.js?v=1.0.82';
 import { showToast } from './toast.js?v=1.0.82';
 import { parseQuick } from './parse.js?v=1.0.82';
@@ -15,16 +15,19 @@ const TYPE_LABEL = { online: 'online event', offline: 'event', birthday: 'birthd
 const TYPE_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function eventHtml(p) {
   const ev = p.event; const f = ev.type === 'birthday' ? null : folderOf(p.cat || presetFolder() || state.folderFilter);
-  const day = p.date || p.due || (noDate ? state.today : newDay());
+  const day = typedDay(p, noDate ? state.today : newDay(), state.today);
   const bits = [];
   if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
   bits.push(`<span>${formatDay(day, state.today)}</span>`);
   if (p.time && ev.type !== 'birthday') bits.push(`<span>${icon('time', 16)}${p.time.start}–${addMinutesLabel(p.time)}</span>`);
-  if (ev.type === 'birthday') bits.push('<span>every year</span>');
+  if (ev.type === 'birthday') bits.push('<span>every year</span>'); else if (p.repeat) bits.push(repeatBit(p));
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
 }
 // "23:00-02:00": the end must be after the start, on the same day. Say what the item gets instead, on a line of its own.
 const badEndHtml = (p) => (p.badEnd && p.event?.type !== 'birthday' ? `<span class="bad">Ends at ${addMinutesLabel(p.time)}, not at ${esc(p.badEnd)}</span>` : '');
+// "Pay 31 feb", "Vacation 28 dec - 3 jan": what looks like a date, time or repeat but stayed in the title.
+const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice(0, 2).map((u) => `“${esc(u.text)}” is not ${u.wrong ? '' : 'used as '}a ${u.kind}`).join(' · ')}</span>` : '');
+const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`;
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 import { openEditor } from './editor.js?v=1.0.82';
 import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.82';
@@ -53,14 +56,14 @@ function taskIcon(t) {
 
 function createHtml(p) {
   const f = folderOf(p.cat || presetFolder() || state.folderFilter);
-  const day = p.due || p.date || (noDate ? '' : newDay());
+  const day = p.due || typedDay(p, noDate ? '' : newDay(), state.today); // a repeating task always gets a day
   const bits = [];
   if (f) bits.push(`<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`);
   if (p.due) bits.push(`<span>${icon('deadline', 16)}due ${formatDay(p.due, state.today)}</span>`);
   else if (day) bits.push(`<span>${formatDay(day, state.today)}</span>`);
   else bits.push('<span>no date</span>');
   if (p.time) bits.push(`<span>${icon('time', 16)}${p.time.start}</span>`);
-  if (p.repeat) bits.push(`<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`);
+  if (p.repeat) bits.push(repeatBit(p));
   if (p.unknownFolder) bits.push(`<span title="There is no folder with this name">no folder #${esc(p.unknownFolder)}</span>`);
   return `<span class="muted">${icon('plus', 16)}</span><span class="t">New ${p.due ? 'deadline' : 'task'} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
 }
@@ -70,10 +73,11 @@ function build(q) {
   options = [];
   if (!text) return;
   const low = text.toLowerCase();
-  const p = parseQuick(text, { today: state.today, folders: state.folders });
-  if (p.title && p.event) options.push({ kind: 'create', ev: true, parsed: p, html: eventHtml(p) });
-  if (p.title) options.push({ kind: 'create', parsed: p, html: createHtml(p) });
-  if (p.title && !p.event) options.push({ kind: 'newevent', parsed: p, html: `<span class="muted">${icon('offline', 16)}</span><span class="t">New event “${esc(p.title)}”…</span><span class="m"><span>${formatDay(p.date || p.due || newDay(), state.today)}${p.time ? ' ' + p.time.start : ''}</span></span>` });
+  const p = parseQuick(text, { today: state.today, folders: state.folders, day: noDate || newDay() === state.today ? '' : newDay() });
+  const asTask = p.asTask || p; // as a task, "online", "birthday" and a link stay in the title
+  if (p.title && p.event) options.push({ kind: 'create', ev: true, parsed: p, html: eventHtml(p) + unusedHtml(p) });
+  if (asTask.title) options.push({ kind: 'create', parsed: asTask, html: createHtml(asTask) + (p.title && p.event ? '' : unusedHtml(p)) });
+  if (p.title && !p.event) options.push({ kind: 'newevent', parsed: p, html: `<span class="muted">${icon(TYPE_ICON[p.maybe?.type || 'offline'], 16)}</span><span class="t">New ${TYPE_LABEL[p.maybe?.type || 'offline']} “${esc(p.maybe?.title || p.title)}”…</span><span class="m"><span>${formatDay(typedDay(p, newDay(), state.today), state.today)}${p.time ? ' ' + p.time.start : ''}</span></span>` });
   if (p.title) {
     options.push({ kind: 'newquest', title: text, html: `<span class="muted">${icon('quest', 16)}</span><span class="t">New quest “${esc(text)}”</span><span class="m"><span>achieve once</span></span>` });
     options.push({ kind: 'newhabit', title: text, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">New habit “${esc(text)}”</span><span class="m"><span>keep doing</span></span>` });
@@ -136,7 +140,7 @@ function choose(i) {
   }
   close();
   if (o.kind === 'newquest') { newQuest(o.title); return; }
-  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, date: p.date || p.due || newDay(), start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '', repeat: p.repeat || '', ...(p.cat ? { cat: p.cat } : {}) }); return; }
+  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, ...p.maybe, date: typedDay(p, newDay(), state.today), start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '', repeat: p.repeat || '', ...(p.cat ? { cat: p.cat } : {}) }); return; }
   if (o.kind === 'newhabit') { newHabit(o.title); return; }
   if (o.kind === 'habit') { set({ openFolder: 'habits' }); openHabitEditor(o.goal.id); return; }
   if (o.kind === 'task' && [isQuest, isSubQuest].some((is) => is(o.task, new Map(state.goals.map((g) => [g.id, g]))))) { set({ openFolder: 'quests' }); openQuestEditor(o.task.id); return; }

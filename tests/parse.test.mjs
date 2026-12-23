@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseQuick } from '../docs/js/parse.js';
-import { norm, completeChanges, repeatLabel } from '../docs/js/model.js';
+import { norm, completeChanges, repeatLabel, firstOcc, typedDay } from '../docs/js/model.js';
 
 const today = '2026-12-14'; // Monday
 const folders = [
@@ -46,9 +46,9 @@ test('am and pm', () => like([
   ['Bus 12am', null, '00:00', 60, 'Bus'], ['Yoga 6-8pm', null, '18:00', 120, 'Yoga'], ['Trip 10-1pm', null, '10:00', 180, 'Trip'],
   ['Call 5:30-7pm', null, '17:30', 90, 'Call'], ['Work 9am-5pm', null, '09:00', 480, 'Work'], ['Film 10am-2', null, '10:00', 240, 'Film'],
 ]));
-test('"at 5" is 17:00; 7 to 12, a zero in front and minutes stay as typed', () => like([
+test('"at 5" is 17:00; 7 to 12, a zero in front and minutes without "at" stay as typed', () => like([
   ['call Bob at 5', null, '17:00', 60, 'call Bob'], ['Call at 1', null, '13:00', 60, 'Call'], ['Doctor 12.01 at 9', '2027-01-12', '09:00', 60, 'Doctor'],
-  ['Call at 18', null, '18:00', 60, 'Call'], ['Call at 18h', null, '18:00', 60, 'Call'], ['Train at 05', null, '05:00', 60, 'Train'], ['Train at 5:30', null, '05:30', 60, 'Train'],
+  ['Call at 18', null, '18:00', 60, 'Call'], ['Call at 18h', null, '18:00', 60, 'Call'], ['Train at 05', null, '05:00', 60, 'Train'], ['Train at 5:30', null, '17:30', 60, 'Train'], ['Train 5:30', null, '05:30', 60, 'Train'], ['Train at 05:30', null, '05:30', 60, 'Train'], ['Train at 5:30 am', null, '05:30', 60, 'Train'], ['Train at 7:30', null, '07:30', 60, 'Train'], ['Meet at 5:30-7:00', null, '17:30', 90, 'Meet'], ['Meet at 5:30-19:00', null, '05:30', 810, 'Meet'], ['Dinner tonight 8:30', '2026-12-14', '20:30', 60, 'Dinner'],
   ['Dinner at 5 with Anna', null, '17:00', 60, 'Dinner with Anna'], ['Essay due fri at 5', '2026-12-18', '17:00', 60, 'Essay'],
   ['Dinner tonight at 8', '2026-12-14', '20:00', 60, 'Dinner'], ['tomorrow at 5 pick up kids', '2026-12-15', '17:00', 60, 'pick up kids'],
   ['Call Bob at 5, then Eva', null, '17:00', 60, 'Call Bob, then Eva'],
@@ -83,6 +83,78 @@ test('a month later stays in that month', () => {
   assert.equal(at('2027-01-31', 'Report in 1 month'), '2027-02-28');
   assert.equal(at('2026-12-31', 'Report in 2 months'), '2027-02-28');
   assert.equal(at('2027-01-15', 'Report next month'), '2027-02-15');
+});
+// Today is Monday 14 December 2026.
+const days = (rows) => { for (const [text, due, date, title] of rows) { const p = P(text); assert.deepEqual([p.due, p.date, p.title], [due, date, title], text); } };
+test('more dates: day after tomorrow, 28th, years', () => {
+  days([
+    ['call the plumber day after tomorrow', null, '2026-12-16', 'call the plumber'], ['Report due the day after tomorrow', '2026-12-16', null, 'Report'],
+    ['day after tomorrow call Bob', null, '2026-12-16', 'call Bob'], ['tomorrow, call Bob', null, '2026-12-15', 'call Bob'],
+    ['call 28th december', null, '2026-12-28', 'call'], ['call 28th of december', null, '2026-12-28', 'call'], ['call december 28th', null, '2026-12-28', 'call'],
+    ['Exam 15 jan 2028', null, '2028-01-15', 'Exam'], ['Exam jan 15, 2028', null, '2028-01-15', 'Exam'], ['Exam 15 jan', null, '2027-01-15', 'Exam'],
+    ['Pay invoice 28th', null, '2026-12-28', 'Pay invoice'], ['Pay by the 5th', '2027-01-05', null, 'Pay'], ['Report due 14th', '2026-12-14', null, 'Report'],
+    ['Dinner on the 28th with Anna', null, '2026-12-28', 'Dinner with Anna'], ['Meet Bob this friday', null, '2026-12-18', 'Meet Bob'],
+    ['Walk 28 dec 2000 steps', null, '2026-12-28', 'Walk 2000 steps'],
+  ]);
+  assert.deepEqual(T('Exam 15 jan 2028 9:00'), ['2028-01-15', '09:00', 60, 'Exam']);
+  assert.equal(parseQuick('Rent 31st', { today: '2027-02-10' }).date, '2027-03-31'); // February has no 31st
+  for (const text of ['Read 2nd chapter', 'Visit 5th avenue', 'Meeting on the 5th floor', '1st aid kit', 'Finish 1st draft', 'Come 1st in the race', 'Is this sun cream ok']) days([[text, null, null, text]]);
+});
+test('more repeats, and their first day', () => {
+  for (const [text, repeat, date, title] of [
+    ['gym every mon wed fri', '1w:1,3,5', null, 'gym'], ['gym every mon, wed, and fri', '1w:1,3,5', null, 'gym'], ['gym every mon/wed', '1w:1,3', null, 'gym'],
+    ['Standup every mon-fri', '1w:1,2,3,4,5', null, 'Standup'], ['Shift every fri to mon', '1w:0,1,5,6', null, 'Shift'], ['Gym every wednsday', '1w:3', null, 'Gym'],
+    ['Trash out every other tuesday', '2w:2', null, 'Trash out'], ['Run every other day', '2d', null, 'Run'], ['Clean every weekend', '1w:6', null, 'Clean'],
+    ['Pay rent 1st of every month', '1m', '2027-01-01', 'Pay rent'], ['Pay rent every month on the 1st', '1m', '2027-01-01', 'Pay rent'],
+    ['every month on the 1st pay rent', '1m', '2027-01-01', 'pay rent'], ['Pay rent every 15th', '1m', '2026-12-15', 'Pay rent'],
+    ['Pay rent 1st of every 3 months', '3m', '2027-01-01', 'Pay rent'], ['Pay tax every 5 may', '1y', '2027-05-05', 'Pay tax'],
+    ['every monday, call Bob', '1w:1', null, 'call Bob'], ['Gym every monday from 1 jan', '1w:1', '2027-01-04', 'Gym'],
+    ['every monday money talk', '1w:1', null, 'money talk'], ['Thank every friend', null, null, 'Thank every friend'], ['Check every room friday', null, '2026-12-18', 'Check every room'],
+    ['Pay every 2nd tuesday', null, null, 'Pay every 2nd tuesday'], ['Every other book', null, null, 'Every other book'],
+  ]) { const p = P(text); assert.deepEqual([p.repeat, p.date, p.title], [repeat, date, title], text); }
+  assert.deepEqual(T('Gym every monday, 18:00'), [null, '18:00', 60, 'Gym']);
+  assert.equal(P('Pay due 1st of every month').due, '2027-01-01');
+  const wed = '2026-12-23';
+  assert.deepEqual(['1w:1', '1w:1,3,5', '2w:2', '1w', '1m', ''].map((x) => firstOcc(x, wed)), ['2026-12-28', wed, '2026-12-29', wed, wed, wed]);
+  assert.equal(typedDay(P('gym every monday'), '', wed), '2026-12-28');           // also with "no date"
+  assert.equal(typedDay(P('gym every monday'), '2027-01-01', wed), '2027-01-04'); // from the selected day
+  assert.equal(typedDay(P('gym'), '', wed), '');
+  assert.equal(typedDay(P('gym every monday from 4 jan'), wed, wed), '2027-01-04');
+});
+test('a birthday has only a name and a date', () => {
+  for (const [text, title] of [
+    ['Anna bday 5 may', 'Anna’s birthday'], ["Anna's birthday 5.5", 'Anna’s birthday'], ['birthday of Anna 5th may', 'Anna’s birthday'], ['Anna birthday, 5 may', 'Anna’s birthday'],
+    ['Mom and dad birthday 5 may', 'Mom and dad’s birthday'], ["Anna's 30th birthday 5 may", "Anna's 30th birthday"], ['birthday 5 may', 'Birthday'], ['Anna birthday 5 may 1990', 'Anna’s birthday (1990)'],
+  ]) { const p = P(text); assert.deepEqual([p.event && p.event.type, p.date, p.title], ['birthday', '2027-05-05', title], text); }
+  for (const [text, title] of [
+    ['Buy birthday cake', 'Buy birthday cake'], ['Buy cake for Anna birthday 5 may', 'Buy cake for Anna birthday'], ['Birthday card for Eva fri', 'Birthday card for Eva'],
+    ['Anna birthday party fri 18:00', 'Anna birthday party'], ['Anna birthday fri 18:00', 'Anna birthday'], ['Plan birthday 5 may', 'Plan birthday'], ['Anna birthday', 'Anna birthday'],
+  ]) { const p = P(text); assert.deepEqual([p.event, p.title], [null, title], text); }
+  assert.deepEqual(P('Anna birthday').maybe, { type: 'birthday', title: 'Anna’s birthday' });
+  assert.equal(P('Buy birthday cake').maybe, undefined);
+  assert.equal(parseQuick('Anna bday', { today, day: '2027-05-05' }).event.type, 'birthday'); // the user picked the day in Calendar
+});
+test('"online" is an event only with a time or a link; as a task nothing is lost', () => {
+  for (const text of ['Buy shoes online', 'Meet Bob in person', 'Check online course']) { const p = P(text); assert.deepEqual([p.event, p.title], [null, text], text); }
+  assert.deepEqual(P('Team call online').maybe, { type: 'online', title: 'Team call' });
+  let p = P('Team call online 10:00');
+  assert.deepEqual([p.event.type, p.title, p.asTask.title, p.asTask.event], ['online', 'Team call', 'Team call online', null]);
+  p = P('Read https://example.com/x fri');
+  assert.deepEqual([p.event.link, p.title, p.asTask.title, p.asTask.date], ['https://example.com/x', 'Read', 'Read https://example.com/x', '2026-12-18']);
+});
+test('what looks like a date, time or repeat but was not used is reported', () => {
+  const left = (text) => P(text).unused.map((u) => [u.kind, u.text, u.wrong].join(' '));
+  assert.deepEqual(left('Vacation 28 dec - 3 jan'), ['date 3 jan false']);
+  assert.deepEqual(left('Netflix cancel 31 feb'), ['date 31 feb true']);
+  assert.deepEqual(left('Call Bob 30.02'), ['date 30.02 true']);
+  assert.deepEqual(left('Trip 28-30 dec'), ['date 28-30 dec false']);
+  assert.deepEqual(left('Prepare monday meeting fri'), ['date fri false']);
+  assert.deepEqual(left('Meeting 10-11 tomorrow'), ['time 10-11 false']);
+  assert.deepEqual(left('Call 25:00'), ['time 25:00 true']);
+  assert.deepEqual(left('Lunch noon'), ['time noon false']);
+  assert.deepEqual(left('Pay every 2nd tuesday'), ['repeat every 2nd tuesday false']);
+  for (const text of ['Essay due fri #uni', 'Read chapters 3-4 tomorrow', 'read 9-10 pages tomorrow', 'Read chapter 3.4 today', 'Buy 1/2 kg butter', 'Buy sun cream', 'Meeting on the 5th floor',
+    'gym every mon wed fri 18:00', 'Read John 3:16-18', 'Check every room', 'Anna bday 5 may', 'Work mon 9-5', 'Team call 10:00-11:00 online']) assert.deepEqual(left(text), [], text);
 });
 test('repeats', () => {
   assert.equal(P('Gym every mon and thu').repeat, '1w:1,4');

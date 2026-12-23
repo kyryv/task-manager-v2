@@ -139,7 +139,7 @@ export function initEditor() {
       e.preventDefault();
       const text = e.target.value.trim(); if (!text) return;
       const p = parseQuick(text, { today: state.today, folders: state.folders });
-      addTask(p, { parent: openId, date: '' });
+      addTask(p.asTask || p, { parent: openId, date: '' });
       e.target.value = '';
     }
   });

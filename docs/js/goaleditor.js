@@ -309,7 +309,7 @@ export function initGoalEditor() {
         const { parseQuick } = await import('./parse.js?v=1.0.82');
         const p = parseQuick(inp.value, { today: state.today, folders: state.folders });
         inp.value = '';
-        await addTask(p, { parent: id, date: '' });
+        await addTask(p.asTask || p, { parent: id, date: '' });
         sheet.querySelector('#qNewStep')?.focus();
       } else if (b.hasAttribute('data-addaction')) {
         const t = task(id), name = sheet.querySelector('#qAction').value.trim();

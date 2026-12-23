@@ -2,7 +2,7 @@
 // versions so it can be undone (Undo message for 5 s, or Ctrl+Z). Undo keeps later edits (undoItem in model.js).
 import { state, savePrefs } from './state.js?v=1.0.82';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.82';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote } from './model.js?v=1.0.82';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, undoItem, isSeries, seriesNote, typedDay } from './model.js?v=1.0.82';
 import { showToast } from './toast.js?v=1.0.82';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.82';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal } from './goals-model.js?v=1.0.82';
@@ -56,7 +56,7 @@ export function addTask(p, ctx = {}) {
   const now = Date.now();
   const id = newId();
   let date = p.date || '', due = p.due || '';
-  if (!date && !due) date = p.repeat ? ctx.date || state.today : ctx.date || '';
+  if (!date && !due) date = typedDay(p, ctx.date || '', state.today);
   const parent = ctx.parent ? find(ctx.parent) : null;
   const t = norm({
     id, title: p.title.trim().slice(0, 300), cat: parent ? parent.cat : p.cat || ctx.cat || '', date, due,
@@ -218,7 +218,7 @@ export function addEvent(p, ctx = {}) {
   if (!p.title.trim()) return null;
   const e = normEvent({
     id: p.id || newId(), title: p.title.trim(), type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
-    date: p.date || p.due || ctx.date || state.today,
+    date: typedDay(p, ctx.date || state.today, state.today),
     start: p.time ? p.time.start : '', end: p.time ? (p.time.end || addMinutes(p.time.start, p.time.minutes)) : '',
     cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: p.desc || '',
   });
