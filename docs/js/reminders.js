@@ -108,11 +108,17 @@ export const bellOpen = () => !pop().hidden;
 
 /* ---------- acting on a reminder ---------- */
 function findX(id) { return current().find((x) => x.r.id === id); }
+// The date of a repeating event that the reminder is about.
+function eventDay({ r, st }) {
+  const ms = st.unread || (st.snoozed ? 0 : st.next) || st.lastRead;
+  if (!ms || r.at || r.before === null) return '';
+  return r.before === MONTH_OPTION[0] ? '' : fromMs(ms + r.before * 6e4).slice(0, 10);
+}
 function openItem(x) {
   if (x.kind === 'task') {
     if (isQuest(x.item, new Map(state.goals.map((g) => [g.id, g])))) { set({ openFolder: 'quests' }); openQuestEditor(x.item.id); }
     else openEditor(x.item.id);
-  } else if (x.kind === 'event') openEventEditor(x.item.id);
+  } else if (x.kind === 'event') openEventEditor(x.item.id, eventDay(x));
   else { set({ openFolder: 'habits' }); openHabitEditor(x.item.id); }
 }
 const tomorrowAt9 = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime() - Date.now(); };

@@ -1,8 +1,9 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.96';
-import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.96';
-import { isSeries, seriesText } from './model.js?v=1.0.96';
+import { updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.96';
+import { isSeries, occursOn, seriesText } from './model.js?v=1.0.96';
+import { shownDay, hasOtherDates } from './series.js?v=1.0.96';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.96';
 import { icon } from './icons.js?v=1.0.96';
 import { showToast } from './toast.js?v=1.0.96';
@@ -15,7 +16,9 @@ const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const find = (id) => state.events.find((e) => e.id === id);
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];
-let openId = '', lastFocus = null, timer = 0;
+// openDay = the date of a repeating event that the editor shows. cameFrom = the event and the date before the last
+// change: after Undo the editor goes back there.
+let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0;
 
 /* ---------- date and time: the same row and the same rules in the editor (ids ev…) and in "New event" (ids ne…) ---------- */
 // An empty time means all day.
@@ -32,12 +35,12 @@ function whenChange(which, v, { start, end }) {
   return { start: next.start, end: addMinutes(next.start, next.minutes), note: which === 'start' && next.start !== v ? `An event can start at ${next.start} at the latest` : '' };
 }
 
-export function openEventEditor(id) {
+export function openEventEditor(id, day = '') {
   if (!find(id)) return;
   if (editorOpen()) closeEditor();
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'event' })); // the goal editor lets go of the sheet
   lastFocus = remember();
-  openId = id;
+  openId = id; openDay = day; cameFrom = null;
   render();
   sheet.hidden = false;
   sheet.querySelector('#evTitle').focus();
@@ -55,7 +58,11 @@ export const eventEditorOpen = () => !!openId;
 
 // What the sheet shows, as one string: it is redrawn only when this changes.
 let lastSig = '';
-const sigOf = (e) => [e.type, e.date, e.start, e.end, e.repeat, e.skip, e.until, e.cat, state.folders.length].join('·');
+function dayOf(e) {
+  if (cameFrom && cameFrom.id === e.id && !occursOn(e, openDay)) openDay = cameFrom.day;
+  return shownDay(e, openDay, state.today);
+}
+const sigOf = (e) => [e.id, dayOf(e), e.type, e.date, e.start, e.end, e.repeat, e.skip, e.until, e.cat, state.folders.length].join('·');
 function render() {
   const e = find(openId);
   if (!e) { closeEventEditor(); return; }
@@ -68,8 +75,9 @@ function render() {
       <textarea id="evTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <div class="fld">${whenRow('ev', e, bday)}
-        ${isSeries(e) ? `<span class="muted small" id="evSeries">${esc(seriesText(e, state.today))} Changes here apply to all its dates${e.date < state.today ? ', also past ones' : ''}.</span>` : ''}</div>
+      <div class="fld">${whenRow('ev', { ...e, date: dayOf(e) }, bday)}
+        ${isSeries(e) ? `<span class="muted small" id="evSeries">${esc(seriesText(e, state.today))}${hasOtherDates(e, dayOf(e)) ? ' The title, notes, folder and reminder are the same for all its dates.' : ''}</span>
+          ${hasOtherDates(e, dayOf(e)) ? '<span class="frow"><button type="button" class="chip" data-separate>Edit only some dates…</button></span>' : ''}` : ''}</div>
       ${e.type === 'online' ? `<label class="fld"><span>Link</span><span class="frow"><input type="text" id="evLink" value="${esc(e.link)}" placeholder="https://…" autocomplete="off">
         ${e.link ? `<a class="btn primary" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Join</a>` : ''}</span></label>` : ''}
       ${e.type === 'offline' ? `<label class="fld"><span>Place</span><input type="text" id="evPlace" value="${esc(e.place)}" placeholder="Where?" autocomplete="off"></label>` : ''}
@@ -87,11 +95,15 @@ function menuFor(name, anchor) {
   openMenu(name, anchor, { kind: 'event', id, cat: e.cat, repeat: e.repeat, ...NONE, onFolder: (v) => updateEvent(id, { cat: v }, folderMsg(e.title, v, 'no folder')), onRepeat: (v) => change({ repeat: v }, 'edTool-repeat') });
 }
 // Date, time, kind and repeat. A repeating event asks first; after Cancel the fields show the saved values again.
-async function change(patch, field = '') {
-  const id = openId;
-  const ok = await changeEvent(id, patch);
+async function change(patch, field = '') { return follows(changeEvent(openId, dayOf(find(openId)), patch), field); }
+// The editor goes with the date that was changed: to the new event, or to its new day.
+async function follows(doing, field) {
+  const id = openId, day = dayOf(find(id));
+  const at = await doing;
   if (openId !== id) return;
-  if (!ok) redraw(field);
+  if (at) { cameFrom = { id, day }; openId = at.id; openDay = at.day; }
+  const e = find(openId);
+  if (!at || (e && sigOf(e) !== lastSig)) redraw(field);
   else if (field && document.activeElement === document.body) sheet.querySelector('#' + field)?.focus();
 }
 function redraw(field = '') {
@@ -141,11 +153,13 @@ export function initEventEditor() {
     else if (b.hasAttribute('data-close')) closeEventEditor();
     else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
     else if (b.hasAttribute('data-allday')) change({ start: '', end: '' }, 'evDate');
-    else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id)) && openId === id) closeEventEditor(); }
+    else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(find(openId))), 'evTitle');
+    else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(find(id)))) && openId === id) closeEventEditor(); }
   });
   subscribe(() => {
     if (!openId) return;
-    const e = find(openId);
+    let e = find(openId);
+    if (!e && cameFrom && find(cameFrom.id)) { openId = cameFrom.id; openDay = cameFrom.day; cameFrom = null; e = find(openId); }
     if (!e || e.status === 'deleted') { closeEventEditor(); return; }
     paint(e);
     [['evTitle', e.title], ['evDesc', e.desc], ['evPlace', e.place], ['evLink', e.link]].forEach(([id, val]) => follow(sheet.querySelector('#' + id), val));

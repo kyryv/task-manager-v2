@@ -92,7 +92,7 @@ function findItems(text) {
     let when = e.date < state.today ? state.today : e.date;
     for (let i = 0; i < 400 && !occursOn(e, when); i++) when = addDays(when, 1);
     const past = !occursOn(e, when); if (past) when = e.date;
-    add(hit, past, when, { kind: 'event', event: e, title: e.title, icon: `<span class="muted">${icon(TYPE_ICON[e.type], 16)}</span>` }, `<span>${formatDay(when, state.today)}${e.start ? ' ' + e.start : ''}</span>`);
+    add(hit, past, when, { kind: 'event', event: e, on: when, title: e.title, icon: `<span class="muted">${icon(TYPE_ICON[e.type], 16)}</span>` }, `<span>${formatDay(when, state.today)}${e.start ? ' ' + e.start : ''}</span>`);
   }
   for (const t of state.tasks) {
     if (t.status === 'deleted') continue;
@@ -181,7 +181,7 @@ function choose(i) {
   if (o.kind === 'habit') { set({ openFolder: 'habits' }); openHabitEditor(o.goal.id); return; }
   if (o.kind === 'task' && [isQuest, isSubQuest].some((is) => is(o.task, new Map(state.goals.map((g) => [g.id, g]))))) { set({ openFolder: 'quests' }); openQuestEditor(o.task.id); return; }
   // Day stays where it is: new items get the day it shows, and looking something up must not change that.
-  if (o.kind === 'event') { openEventEditor(o.event.id); return; }
+  if (o.kind === 'event') { openEventEditor(o.event.id, o.on); return; }
   if (o.kind === 'task') openEditor(o.task.id);
   else if (o.kind === 'folder') {
     // Phones have no folder chips to clear a filter with, so the folder itself opens.

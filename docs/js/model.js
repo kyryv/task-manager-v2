@@ -376,36 +376,21 @@ export function normEvent(e, now = Date.now()) {
   };
 }
 // Does an event (with its repeat rule) happen on `day`?
-// An event is one record with one repeat rule, so a change to one date is a change to all of them. (A birthday is
-// every year by nature: its date is changed for all years on purpose.)
+// A change to its dates asks which ones: only this one, this and later ones, or all (series.js). A birthday is every
+// year by nature: its date is changed for all years on purpose.
 export const isSeries = (e) => !!e.repeat && e.type !== 'birthday';
 const dayWithYear = (d, today) => formatHeading(d) + (d.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + d.slice(0, 4));
 // The dates of a series in words: "Repeats every week, first on Wed 16 Dec, last day Wed 13 Jan 2027. Not on Wed 30 Dec."
 // Of the days that are left out, it names the next three; days that are over do not matter any more.
 export function seriesText(e, today = todayStr()) {
   const on = (d) => dayWithYear(d, today), out = (e.skip || []).filter((d) => d >= today && d >= e.date && !(e.until && d > e.until));
-  return `Repeats ${repeatLabel(e.repeat)}, first on ${on(e.date)}${e.until ? `, last day ${on(e.until)}` : ''}.`
+  return `Repeats ${repeatLabel(e.repeat)}, first on ${on(nextDayOf(e, e.date) || e.date)}${e.until ? `, last day ${on(e.until)}` : ''}.`
     + (out.length ? ` Not on ${out.slice(0, 3).map(on).join(', ')}${out.length > 3 ? ` and ${out.length - 3} more` : ''}.` : '');
-}
-// What a change does to the dates of a repeating event, in words. '' = no question needed: it does not repeat, or
-// its dates and times stay the same.
-export function seriesNote(e, patch, today = todayStr()) {
-  if (!isSeries(e)) return '';
-  const n = normEvent({ ...e, ...patch });
-  const on = (d) => dayWithYear(d, today);
-  const now = `It repeats ${repeatLabel(e.repeat)}.`, past = e.date < today ? ', also past ones' : '';
-  if (n.status === 'deleted') return `${now} All its dates go to Trash${past}.`;
-  if (n.type === 'birthday') return `${now} As a birthday it is only once a year, first on ${on(n.date)}, without a time and a folder.`;
-  if (!n.repeat) return `${now} Only the first date stays: ${on(n.date)}. All other dates go away.`;
-  const all = `${now} The change applies to all its dates${past}.`;
-  if (n.date > e.date) return `${all}\nThe series then starts on ${on(n.date)}. The dates before that day go away.`;
-  if (n.date < e.date) return `${all}\nThe series then starts on ${on(n.date)}.`;
-  return n.start === e.start && n.end === e.end && n.repeat === e.repeat ? '' : all;
 }
 export const occursOn = (e, day) => e.status !== 'deleted' && !leftOut(e, day) && onRule(e, day);
 const leftOut = (e, day) => (!!e.until && day > e.until) || (!!e.skip && e.skip.includes(day));
 // The repeat rule alone, without the exceptions.
-function onRule(e, day) {
+export function onRule(e, day) {
   if (day < e.date) return false;
   if (day === e.date) return true;
   const p = parseSpec(e.repeat);
@@ -436,7 +421,7 @@ export function nextDayOf(e, from) {
   for (let d = nextOnRule(e, from); d && !(e.until && d > e.until); d = nextOnRule(e, addDays(d, 1))) if (!leftOut(e, d)) return d;
   return '';
 }
-function nextOnRule(e, from) {
+export function nextOnRule(e, from) {
   if (e.date >= from) return e.date;
   const p = parseSpec(e.repeat); if (!p) return '';
   if (p.u === 'd') return addDays(e.date, Math.ceil(daysBetween(e.date, from) / p.n) * p.n);
@@ -446,6 +431,16 @@ function nextOnRule(e, from) {
     const d = addMonths(e.date, k * step); // always from the first date: 31 Jan → 28 Feb → 31 Mar
     if (d >= from) return d;
   }
+}
+// The last day of the rule on or before `to`, '' = the series starts later.
+export function lastOnRule(e, to) {
+  if (to < e.date) return '';
+  const p = parseSpec(e.repeat); if (!p) return e.date;
+  if (p.u === 'd') return addDays(e.date, Math.floor(daysBetween(e.date, to) / p.n) * p.n);
+  if (p.u === 'w') { for (let d = to; d > e.date; d = addDays(d, -1)) if (onRule(e, d)) return d; return e.date; }
+  const step = p.n * (p.u === 'y' ? 12 : 1), a = parseD(e.date), b = parseD(to);
+  for (let k = Math.floor(((b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth()) / step); k > 0; k--) { const d = addMonths(e.date, k * step); if (d <= to) return d; }
+  return e.date;
 }
 // The events of a folder that are still to come, earliest first: [{ e, day }]
 export const comingEvents = (events, cat, today = todayStr()) => events.filter((e) => e.cat === cat).map((e) => ({ e, day: nextDayOf(e, today) }))

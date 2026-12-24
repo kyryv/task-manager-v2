@@ -123,6 +123,21 @@ test('the time or amount of an item that was deleted forever does not come back 
   assert.equal(planUndo({ logs: { 'h_2026-12-14': [3, 0] } }, data()).did, false);
   assert.deepEqual(planUndo({ times: { a: [{ start: '10:00', minutes: 60 }, null] } }, data({ tasks: [task()] })).times, { a: { start: '10:00', minutes: 60 } });
 });
+test('only one date of a series: Undo puts it back, but not over a newer change to the series', () => {
+  const e = normEvent({ id: 'l', title: 'Lecture', date: '2026-12-07', repeat: '1w', updated: 1 }), out = normEvent({ ...e, skip: ['2026-12-21'], updated: 2 });
+  const one = normEvent({ ...e, id: 'n', date: '2026-12-22', repeat: '', updated: 2 });
+  const rem = (off) => ({ id: 'e_n', kind: 'event', target: 'n', before: 60, off });
+  const step = { label: 'x', events: [[e, out]], reminders: [[rem(true), rem(false)]], added: { events: [one] } };
+  const back = planUndo(step, data({ events: [out, one], reminders: [rem(false)] }));
+  assert.deepEqual([back.gone.events, back.events.map((x) => 'skip' in x)], [['n'], [false]]);
+  // another device left out one more date: the series stays, so its date must stay in the single event
+  const newer = normEvent({ ...out, skip: ['2026-12-21', '2026-12-28'], updated: 3 });
+  const stay = planUndo(step, data({ events: [newer, one], reminders: [rem(false)] }));
+  assert.deepEqual([stay.gone.events, stay.events, stay.reminders, stay.did], [[], [], [], false]);
+  // a note on the single event since then: it goes to Trash, and the date is in the series again
+  const used = planUndo(step, data({ events: [out, { ...one, desc: 'bring the book' }], reminders: [rem(false)] }));
+  assert.deepEqual([used.gone.events, used.trashed, used.events.map((x) => [x.id, x.status, 'skip' in x])], [[], 1, [['n', 'deleted', false], ['l', 'active', false]]]);
+});
 test('Undo of a new item does not leave its reminder or its quest details', () => {
   const t = task(), r = { id: 't_a', kind: 'task', target: 'a', before: 60, at: '', time: '', off: false };
   const g = { id: 'a', type: 'quest', state: 'active' };

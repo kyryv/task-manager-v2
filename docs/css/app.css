@@ -301,6 +301,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .modalcard h2 { font-size: var(--fs-xl); }
 .modalcard p { line-height: 1.5; color: var(--text); }
 .modalbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* a question with several answers (which dates?): one below the other, all the same width */
+.choices .modalbtns { display: grid; justify-content: stretch; } .choices .modalbtns .btn { justify-content: center; min-height: 40px; }
 
 /* ---------- events ---------- */
 .blk.ev { border: 0; background: var(--card); padding: 4px 6px; }
@@ -1094,3 +1096,9 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .partrow .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .blk:focus-visible, .evchip:focus-visible { outline-offset: -2px; z-index: 3; }
 @media (max-width: 899px) { .kbset { display: none; } } /* a phone has no keys */
+/* Trash on a phone: the name has its own line, or the two buttons leave no room for it */
+@media (max-width: 899px) {
+  .wrow:has([data-restore]) { flex-wrap: wrap; row-gap: 4px; height: auto; padding-top: 6px; padding-bottom: 6px; }
+  .wrow:has([data-restore]) .title { flex: 1 1 calc(100% - 40px); }
+  .wrow:has([data-restore]) .wc { flex: 1; margin-left: 32px; }
+}

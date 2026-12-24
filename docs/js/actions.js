@@ -2,7 +2,8 @@
 // versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
 import { state, savePrefs } from './state.js?v=1.0.96';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.96';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, seriesNote, occursOn, typedDay, movableToToday, skipChanges, isMoment, changedEvent } from './model.js?v=1.0.96';
+import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.96';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent } from './model.js?v=1.0.96';
 import { showToast } from './toast.js?v=1.0.96';
 import { history, planUndo } from './undo.js?v=1.0.96';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.96';
@@ -296,38 +297,76 @@ export async function updateEvent(id, patch, msg = null) {
   const e = findEvent(id); if (!e) return false;
   return !!(await change(() => patched(id, patch), msg, null, msg ? inARow('event', id, patch) : typedText('event', id, e.title, patch)));
 }
-// A change to one date of a repeating event changes all its dates, so the app asks first and says what happens.
-async function seriesOk(e, patch, verb = 'Change') {
-  const text = seriesNote(e, patch, state.today);
-  return !text || !!(await ask({ title: `${verb} all dates of “${short(e.title)}”?`, text, buttons: [{ label: `${verb} all dates`, value: true, kind: verb === 'Delete' ? 'danger' : 'primary' }] }));
-}
-const allDates = (e) => (isSeries(e) ? ' · all dates' : '');
 // The event as it is after the question (another device can change it meanwhile), with the change; null = it is gone.
 const patched = (id, patch) => { const e = findEvent(id); return e ? { events: [{ ...changedEvent(e, patch), updated: Date.now() }] } : null; };
-// Date, time, kind and repeat from the editor. → false: not changed, the user pressed Cancel
-export async function changeEvent(id, patch) {
-  const e = findEvent(id);
-  return !!e && (await seriesOk(e, patch)) && updateEvent(id, patch, eventMsg({ ...e, ...patch }, patch) + allDates(e));
-}
-function eventMsg(e, patch) {
-  if (patch.type) return `“${short(e.title)}” is now ${/^o/.test(patch.type) ? 'an' : 'a'} ${patch.type === 'offline' ? 'offline event' : TYPE_WORD[patch.type]}`;
-  if ('repeat' in patch) return repeatMsg(e.title, e.repeat);
-  return `“${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ` ${e.start}${e.end ? '–' + e.end : ''}` : ' all day'}`;
-}
-// Drag: move an event to another day and/or time. A repeating event moves its whole series.
-export async function moveEvent(id, day, start) {
+const onDay = (d) => `${formatHeading(d)}${d.slice(0, 4) === state.today.slice(0, 4) ? '' : ' ' + d.slice(0, 4)}`;
+// A change to the date `day` of an event. A repeating one asks first which dates: only this one, this and later ones,
+// or all (series.js has the rules). `said(which)` = the message; `which` names these dates. One Undo takes everything back.
+// → { id, day } = the event and the date with the change, or null: nothing changed, for example after Cancel
+async function changeDates(id, day, patch, { title, said, text = '', step = {} }) {
   const e = findEvent(id); if (!e) return null;
-  // a day that the series already has: its first date stays, so no earlier date goes away
-  const patch = { date: !day || occursOn(e, day) ? e.date : day };
-  if (patch.date === e.date && (!start || start === e.start)) return null; // it is already there
+  day = shownDay(e, day, state.today);
+  const scopes = scopesOf(e, day, patch);
+  if (!scopes.length) {
+    const done = await change(() => patched(id, patch), said(''), null, step);
+    return done && { id, day: patch.date || day };
+  }
+  let scope = scopes[0];
+  if (hasOtherDates(e, day)) {
+    const del = patch.status === 'deleted', past = scopes.includes('all') && firstDayOf(e) < state.today && !text;
+    const label = { one: `Only ${onDay(day)}`, later: 'This and later dates', all: 'All dates' };
+    scope = await ask({
+      title, card: 'choices', cancel: null,
+      text: [`It repeats ${repeatLabel(e.repeat)}.`, text, past && `“All dates” also ${del ? 'deletes' : 'changes'} the past ones.`].filter(Boolean).join('\n'),
+      buttons: [...scopes.map((s, i) => ({ label: label[s], value: s, kind: del && s !== 'one' ? 'danger' : i ? '' : 'primary' })), { label: 'Cancel', value: null }],
+    });
+    if (!scope) return null;
+  }
+  const which = hasOtherDates(e, day) ? { one: ` · only ${onDay(day)}`, later: ` · from ${onDay(day)} on`, all: ' · all dates' }[scope] : '', fresh = newId();
+  let plan = null;
+  const done = await change(() => {
+    const now = findEvent(id); plan = now && planChange(now, day, scope, patch, fresh);
+    if (!plan) { showToast(`Not changed: “${short(e.title)}” was changed on another device`); return null; }
+    // A new record gets the same reminder. One for a fixed moment belongs to the series and must not ring twice.
+    const now0 = Date.now(), r = plan.added.length && state.reminders.find((x) => x.kind === 'event' && x.target === id && !x.off && !x.at);
+    return { events: plan.events, addedEvents: plan.added, reminders: r ? [{ ...r, id: 'e_' + fresh, target: fresh, snoozeUntil: 0, updated: now0 }] : [] };
+  }, said(which));
+  return done && { id: plan.id, day: plan.day };
+}
+const firstDayOf = (e) => nextDayOf(e, e.date) || e.date;
+const says = (e, before, rest) => (which) => `${before}“${short(e.title)}”${which}${rest ? ' · ' + rest : ''}`;
+const clock = (e) => (e.start ? `${e.start}${e.end ? '–' + e.end : ''}` : 'all day');
+// Date, time, kind and repeat from the editor, which shows the date `day`. → { id, day } or null, as above
+export async function changeEvent(id, day, patch) {
+  const e = findEvent(id); if (!e) return null;
+  if (isSeries(e) && patch.date && patch.date !== day && occursOn(e, patch.date)) { showToast(`“${short(e.title)}” is already on ${onDay(patch.date)}`); return null; }
+  const n = { ...e, ...patch }, stop = isSeries(e) && patch.repeat === '', q = short(e.title);
+  const said = patch.type ? () => `“${q}” is now ${/^o/.test(patch.type) ? 'an' : 'a'} ${patch.type === 'offline' ? 'offline event' : TYPE_WORD[patch.type]}`
+    : 'repeat' in patch ? (which) => repeatMsg(e.title, n.repeat) + which
+      : says(e, '', isSeries(e) && !patch.date ? clock(n) : `${formatDay(patch.date || (isSeries(e) ? day : n.date), state.today)} ${clock(n)}`);
+  const text = patch.type === 'birthday' ? `As a birthday it is only once a year, first on ${onDay(e.date)}, without a time and a folder.`
+    : stop ? `Only ${onDay(day)} stays.${scopesOf(e, day, patch).includes('later') ? '\nWith “This and later dates”, the dates before it stay too.' : ''}` : '';
+  return changeDates(id, day, patch, { title: patch.date ? `Move “${q}” to ${onDay(patch.date)}?` : stop ? `Stop repeating “${q}”?` : `Change “${q}”?`, said, text, step: inARow('event', id, patch) });
+}
+// Drag: the date `from` of an event goes to another day and/or time.
+export async function moveEvent(id, to, start, from) {
+  const e = findEvent(id); if (!e) return null;
+  // a day that the event already has: only the time changes there
+  const stays = !to || occursOn(e, to), day = isSeries(e) ? (stays && to) || from : e.date;
+  if (stays && (!start || start === e.start)) return null; // it is already there
+  const patch = stays ? {} : { date: to };
   if (start) { patch.start = start; patch.end = addMinutes(start, minutesOf(e)); }
-  if (!(await seriesOk(e, patch, 'Move'))) return null;
-  return change(() => patched(id, patch), `Moved “${short(e.title)}”${allDates(e)} · ${[isSeries(e) && patch.date === e.date ? '' : formatDay(patch.date, state.today), patch.start || e.start].filter(Boolean).join(' ')}`);
+  const said = says(e, 'Moved ', (isSeries(e) ? 'to ' : '') + [stays && isSeries(e) ? '' : formatDay(patch.date || e.date, state.today), patch.start || e.start].filter(Boolean).join(' '));
+  return changeDates(id, day, patch, { title: `Move “${short(e.title)}”${stays ? ` to ${start}` : ` to ${onDay(to)}`}?`, said });
 }
-export async function removeEvent(id) {
+export async function removeEvent(id, day) {
   const e = findEvent(id); if (!e) return null;
-  if (!(await seriesOk(e, { status: 'deleted' }, 'Delete'))) return null;
-  return change(() => patched(id, { status: 'deleted' }), `Deleted “${short(e.title)}”${allDates(e)}`);
+  return changeDates(id, day, { status: 'deleted' }, { title: `Delete “${short(e.title)}”?`, said: says(e, 'Deleted ', '') });
+}
+// Some dates of a series get their own title, notes, place, folder and reminder: they become an event of their own.
+export async function separateDates(id, day) {
+  const e = findEvent(id); if (!e) return null;
+  return changeDates(id, day, {}, { title: `Edit only some dates of “${short(e.title)}”?`, said: says(e, 'Separated ', ''), text: 'The dates that you choose become an event of their own, with their own title, notes, place and reminder.' });
 }
 
 /* ---------- folders ---------- */
@@ -567,12 +606,11 @@ export function placeStep(id, targetId, below) {
   return change(() => ({ tasks: out }), t.parent === parent.id ? `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”` : `Added “${short(t.title)}” as a step of “${short(parent.title)}”`);
 }
 
-// Resize an event in the schedule (start and end in 15-minute steps). A repeating event changes its whole series.
-export async function resizeEvent(id, start, end) {
+// Resize an event in the schedule of `day` (start and end in 15-minute steps).
+export async function resizeEvent(id, start, end, day) {
   const e = findEvent(id); if (!e) return null;
   if (e.start === start && e.end === end) return null;
-  if (!(await seriesOk(e, { start, end }))) return null;
-  return change(() => patched(id, { start, end }), `“${short(e.title)}”${allDates(e)} · ${start}–${end}`);
+  return changeDates(id, day, { start, end }, { title: `Change the time of “${short(e.title)}”?`, said: says(e, '', `${start}–${end}`) });
 }
 
 // Reorder top-level tasks in a folder (drag above / below). Tasks with a date stay in date order, so the drag order

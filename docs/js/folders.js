@@ -4,7 +4,7 @@
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.96';
 import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.96';
 import { changeFolders, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.96';
-import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents } from './model.js?v=1.0.96';
+import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf } from './model.js?v=1.0.96';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.96';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.96';
 import { hasReminder } from './reminders.js?v=1.0.96';
@@ -147,7 +147,7 @@ function eventRow({ e, day }) {
   const now = day === state.today && e.start;
   const info = [!now && e.start && `<span class="wt">${e.start}</span>`, e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
     hasReminder('event', e) && `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`].filter(Boolean).join('');
-  return `<li class="trow" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
+  return `<li class="trow" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" data-on="${day}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
     <span class="title">${esc(e.title)}</span><span class="wc">${now || formatDay(day, state.today)}</span><span class="wi">${info}</span></li>`;
 }
 const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Name</span><span>When</span><span>Info</span></div>';
@@ -193,13 +193,13 @@ function doneWindow() {
 function trashWindow() {
   const items = [
     ...state.tasks.filter((t) => t.status === 'deleted').map((t) => ({ kind: 'task', id: t.id, title: t.title, at: t.closedAt || t.updated, ic: t.due ? 'deadline' : 'task' })),
-    ...state.events.filter((e) => e.status === 'deleted').map((e) => ({ kind: 'event', id: e.id, title: e.title, at: e.updated, ic: e.type })),
+    ...state.events.filter((e) => e.status === 'deleted').map((e) => ({ kind: 'event', id: e.id, title: e.title, at: e.updated, ic: e.type, day: `${isSeries(e) ? 'from ' : ''}${formatDay(nextDayOf({ ...e, status: 'active' }, e.date) || e.date, state.today)}` })),
     ...deletedHabits().map((g) => ({ kind: 'habit', id: g.id, title: g.title, at: g.updated, ic: 'habit' })),
   ].sort((a, b) => b.at - a.at);
   return `<div class="win" data-drop="trash">${head('Trash', 'trash', '')}
     <div class="wbar"><span class="wsum">${items.length ? `${plural(items.length, 'deleted item')}` : 'Trash is empty.'}</span><span class="grow"></span>
       ${items.length ? '<button type="button" class="chip danger" data-emptytrash>Empty trash</button>' : ''}</div>
-    <ul class="rows wrows">${items.map((x) => `<li class="row wrow"><span class="check muted">${icon(x.ic, 16)}</span><span class="title">${esc(x.title)}</span>
+    <ul class="rows wrows">${items.map((x) => `<li class="row wrow"><span class="check muted">${icon(x.ic, 16)}</span><span class="title">${x.day ? `<span class="muted">${x.day} · </span>` : ''}${esc(x.title)}</span>
       <span class="wc">${x.at ? 'deleted ' + formatDay(ymd(new Date(x.at)), state.today) : ''}</span>
       <button type="button" class="chip" data-restore="${esc(x.id)}" data-kind="${x.kind}">Restore</button>
       <button type="button" class="chip danger" data-forever="${esc(x.id)}" data-kind="${x.kind}">Delete forever</button></li>`).join('')}</ul></div>`;

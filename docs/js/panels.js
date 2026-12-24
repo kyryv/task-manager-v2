@@ -82,7 +82,7 @@ function renderCalendar(s) {
     if (evs.length) words.push(plural(evs.length, 'event', 'events'));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
     const items = hols.length + evs.length;
-    const chips = hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`).join('') + evs.slice(0, Math.max(0, 2 - hols.length)).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '');
+    const chips = hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`).join('') + evs.slice(0, Math.max(0, 2 - hols.length)).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}" data-on="${d}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '');
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}" tabindex="${d === stop ? 0 : -1}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
   }).join('');
@@ -135,7 +135,7 @@ export function initPanels() {
     if (sk) { skipToNow(sk.dataset.skipto); return; }
     if (e.target.closest('[data-undated]')) { set({ showUndated: !state.showUndated }); return; }
     const oe = e.target.closest('[data-open-event]');
-    if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent); return; }
+    if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent, oe.dataset.on); return; }
     const op = e.target.closest('[data-open]');
     if (op && !e.target.closest('button')) { openEditor(op.dataset.open); return; }
     const b = e.target.closest('button');

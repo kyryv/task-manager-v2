@@ -172,7 +172,7 @@ function endSort(S, dropped) {
 
 function start(e, item) {
   if (!item.isConnected) { // the list was redrawn between press and drag (e.g. right after a drop): use the new row
-    const k = item.dataset.dragId ? '[data-drag-id="' + CSS.escape(item.dataset.dragId) + '"]' : item.dataset.dragEvent ? '[data-drag-event="' + CSS.escape(item.dataset.dragEvent) + '"]' : item.dataset.dragFolder ? '[data-drag-folder="' + CSS.escape(item.dataset.dragFolder) + '"]' : '';
+    const k = item.dataset.dragId ? '[data-drag-id="' + CSS.escape(item.dataset.dragId) + '"]' : item.dataset.dragEvent ? '[data-drag-event="' + CSS.escape(item.dataset.dragEvent) + '"]' + (item.dataset.on ? `[data-on="${item.dataset.on}"]` : '') : item.dataset.dragFolder ? '[data-drag-folder="' + CSS.escape(item.dataset.dragFolder) + '"]' : '';
     item = (k && [...document.querySelectorAll(k)].find((n) => n.offsetWidth)) || null;
     if (!item) return;
   }
@@ -191,7 +191,7 @@ function start(e, item) {
   hint.className = 'drophint';
   document.body.append(ghost, hint);
   item.classList.add('dragging-src');
-  drag = { id, t, item, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
+  drag = { id, t, item, day: item.dataset.on, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
   drag.sort = evId ? null : setupSort(item, e);
   if (drag.sort) item.classList.remove('dragging-src');
   document.body.classList.add('is-dragging');
@@ -261,7 +261,7 @@ function move(e) {
     else { drag.target = { kind: 'quest' }; text = 'Make it a quest'; }
   } else if (tg && tg.dataset.drop === 'trash') {
     tg.classList.add('drop-on');
-    drag.target = { kind: 'trash' }; text = `Delete${drag.isEvent && isSeries(drag.t) ? ' all dates' : ''} (you can undo)`;
+    drag.target = { kind: 'trash' }; text = `Delete${drag.isEvent && isSeries(drag.t) ? ' (asks which dates)' : ' (you can undo)'}`;
   } else if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
     const moment = !drag.isEvent && isMoment(drag.t) && drag.t.due === tg.dataset.day; // a deadline on its own day keeps one time
     const long = moment ? 30 : drag.minutes, m = slotAt(tg, e.clientY, long);
@@ -269,14 +269,14 @@ function move(e) {
     ind.hidden = false;
     ind.style.top = (m / 60 - firstHour(tg)) * HOUR_PX + 'px';
     ind.style.height = (long / 60) * HOUR_PX - 2 + 'px';
-    ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${fromMin(m + drag.minutes)}`}${drag.isEvent && isSeries(drag.t) ? ' · all dates' : ''}`;
+    ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${fromMin(m + drag.minutes)}`}`;
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');
     if (drag.isEvent && occursOn(drag.t, tg.dataset.day)) text = `Already on ${formatHeading(tg.dataset.day)}`;
     else if (drag.isEvent) {
       drag.target = { kind: 'day', day: tg.dataset.day };
-      text = `Move to ${formatHeading(tg.dataset.day)}` + (isSeries(drag.t) ? ' (all dates)' : drag.t.repeat ? ' (every year)' : '');
+      text = `Move to ${formatHeading(tg.dataset.day)}` + (isSeries(drag.t) ? ' (asks which dates)' : drag.t.repeat ? ' (every year)' : '');
     } else {
       const field = drag.shift ? 'due' : drag.t.due && !drag.t.date ? 'due' : 'date';
       const tm = state.times[drag.t.id];
@@ -312,8 +312,8 @@ function end(drop) {
   if (d.target.kind === 'place') { placeStep(d.id, d.target.row, d.target.below); return; }
   if (d.target.kind === 'placelist') { placeInList(d.id, d.target.row, d.target.below, d.target.ids, d.target.cat); return; }
   if (d.target.kind === 'habit') { newHabit(d.t.title); return; }
-  if (d.target.kind === 'trash') { if (d.isEvent) removeEvent(d.id); else remove(d.id); return; }
-  if (d.isEvent) moveEvent(d.id, d.target.day, d.target.kind === 'time' ? d.target.start : '');
+  if (d.target.kind === 'trash') { if (d.isEvent) removeEvent(d.id, d.day); else remove(d.id); return; }
+  if (d.isEvent) moveEvent(d.id, d.target.day, d.target.kind === 'time' ? d.target.start : '', d.day);
   else if (d.target.kind === 'time') setTime(d.id, d.target.day, d.target.start, d.minutes);
   else if (d.target.kind === 'day') setDay(d.id, d.target.field, d.target.day);
   else if (d.target.kind === 'untime') clearTime(d.id);
@@ -345,7 +345,7 @@ async function rzEnd(ok) {
   document.body.classList.remove('is-resizing');
   justDragged = Date.now();
   if (!ok || (d.s === d.s0 && d.e === d.e0)) { if (!ok) rzBack(d); return; }
-  if (d.isEvent) { if (!(await resizeEvent(d.id, fromMin(d.s), fromMin(d.e)))) rzBack(d); }
+  if (d.isEvent) { if (!(await resizeEvent(d.id, fromMin(d.s), fromMin(d.e), d.grid.dataset.day))) rzBack(d); }
   else setTime(d.id, d.grid.dataset.day, fromMin(d.s), d.e - d.s);
 }
 

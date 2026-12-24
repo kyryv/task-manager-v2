@@ -96,10 +96,13 @@ export function planUndo(step, st, now = Date.now()) {
   const added = step.added || {}, trash = new Set();
   // Completing a repeating task adds a record to Done. If the task itself moved on, its record stays too.
   const recordStays = !!(step.tasks || []).length && stay.has(step.tasks[0][0].id);
+  // A change to one date of a series made an event of it. If the series itself was changed since and stays, this event
+  // stays too, or its date would be in neither of them.
+  const datesStay = (step.events || []).some(([b]) => stay.has(b.id));
   const isNew = new Set(['tasks', 'events', 'goals'].flatMap((k) => (added[k] || []).map((x) => x.id)));
   ['tasks', 'events', 'goals'].forEach((k) => (added[k] || []).forEach((a) => {
     const n = maps[k].get(a.id); if (!n) { stay.delete(a.id); return; } // deleted forever meanwhile
-    if (k === 'tasks' && recordStays) return;
+    if ((k === 'tasks' && recordStays) || (k === 'events' && datesStay)) { stay.add(a.id); return; } // with its reminder
     const used = stay.has(a.id) || differs(a, n, [...SOFT, 'order'])
       || (k === 'tasks' && st.tasks.some((x) => x.parent === a.id && !isNew.has(x.id)))
       || (k === 'goals' && Object.keys(st.logs || {}).some((x) => owner.logs(x) === a.id && !(step.logs || {})[x]));
