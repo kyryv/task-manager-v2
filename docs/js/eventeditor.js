@@ -2,7 +2,7 @@
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.95';
 import { updateEvent, changeEvent, removeEvent, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.95';
-import { formatHeading, isSeries, repeatLabel } from './model.js?v=1.0.95';
+import { isSeries, seriesText } from './model.js?v=1.0.95';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.95';
 import { icon } from './icons.js?v=1.0.95';
 import { showToast } from './toast.js?v=1.0.95';
@@ -55,7 +55,7 @@ export const eventEditorOpen = () => !!openId;
 
 // What the sheet shows, as one string: it is redrawn only when this changes.
 let lastSig = '';
-const sigOf = (e) => [e.type, e.date, e.start, e.end, e.repeat, e.cat, state.folders.length].join('·');
+const sigOf = (e) => [e.type, e.date, e.start, e.end, e.repeat, e.skip, e.until, e.cat, state.folders.length].join('·');
 function render() {
   const e = find(openId);
   if (!e) { closeEventEditor(); return; }
@@ -69,7 +69,7 @@ function render() {
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
       <div class="fld">${whenRow('ev', e, bday)}
-        ${isSeries(e) ? `<span class="muted small" id="evSeries">Repeats ${esc(repeatLabel(e.repeat))}, first on ${formatHeading(e.date)}. Changes here apply to all its dates${e.date < state.today ? ', also past ones' : ''}.</span>` : ''}</div>
+        ${isSeries(e) ? `<span class="muted small" id="evSeries">${esc(seriesText(e, state.today))} Changes here apply to all its dates${e.date < state.today ? ', also past ones' : ''}.</span>` : ''}</div>
       ${e.type === 'online' ? `<label class="fld"><span>Link</span><span class="frow"><input type="text" id="evLink" value="${esc(e.link)}" placeholder="https://…" autocomplete="off">
         ${e.link ? `<a class="btn primary" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Join</a>` : ''}</span></label>` : ''}
       ${e.type === 'offline' ? `<label class="fld"><span>Place</span><input type="text" id="evPlace" value="${esc(e.place)}" placeholder="Where?" autocomplete="off"></label>` : ''}

@@ -2,7 +2,7 @@
 // versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
 import { state, savePrefs } from './state.js?v=1.0.95';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.95';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, seriesNote, occursOn, typedDay, movableToToday, skipChanges, isMoment } from './model.js?v=1.0.95';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, seriesNote, occursOn, typedDay, movableToToday, skipChanges, isMoment, changedEvent } from './model.js?v=1.0.95';
 import { showToast } from './toast.js?v=1.0.95';
 import { history, planUndo } from './undo.js?v=1.0.95';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.95';
@@ -303,7 +303,7 @@ async function seriesOk(e, patch, verb = 'Change') {
 }
 const allDates = (e) => (isSeries(e) ? ' · all dates' : '');
 // The event as it is after the question (another device can change it meanwhile), with the change; null = it is gone.
-const patched = (id, patch) => { const e = findEvent(id); return e ? { events: [{ ...e, ...patch, updated: Date.now() }] } : null; };
+const patched = (id, patch) => { const e = findEvent(id); return e ? { events: [{ ...changedEvent(e, patch), updated: Date.now() }] } : null; };
 // Date, time, kind and repeat from the editor. → false: not changed, the user pressed Cancel
 export async function changeEvent(id, patch) {
   const e = findEvent(id);

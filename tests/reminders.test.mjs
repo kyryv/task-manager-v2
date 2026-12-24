@@ -85,3 +85,10 @@ test('birthday "1 month before" fires on the same date one calendar month earlie
   assert.equal(at(fireTime('2028-03-31', '09:00', MONTH_BEFORE)), '2028-2-29 9:00');
   assert.equal(at(fireTime('2027-01-16', '09:00', 1440)), '2027-1-15 9:00');
 });
+
+test('no reminder on a day that a series leaves out, or after its last day', () => {
+  const at = (s) => new Date(s).getTime();
+  const e = normEvent({ id: 'e', title: 'Lecture', date: '2026-12-01', start: '09:00', repeat: '1w', skip: ['2026-12-15'], until: '2026-12-22' });
+  const r = normReminder({ id: 'e_e', kind: 'event', target: 'e', before: 1440 }), ctx = { tasks: [], events: [e], goals: [], times: {}, logs: {} };
+  assert.deepEqual(fireTimes(r, ctx, at('2026-12-05T00:00'), at('2027-01-31T00:00')), [at('2026-12-07T09:00'), at('2026-12-21T09:00')]);
+});

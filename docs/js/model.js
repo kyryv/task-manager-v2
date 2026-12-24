@@ -335,14 +335,32 @@ export function progressOf(t, tasks) {
 
 /* ---------- events (v2 only: users/{uid}/events/{id}, v1 never reads them) ---------- */
 export const EVENT_TYPES = ['online', 'offline', 'birthday'];
+const isDay = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
 const okTime = (s) => (typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : '');
+// Exceptions of a series: `skip` = days on which it does not happen, `until` = its last possible day. Both are there
+// only when they are used, so most records look as before. A series always keeps one day: `until` is never before
+// `date`, or the event could not be seen anywhere.
+const MAX_SKIP = 1000;
+function exceptionsOf(e, date) {
+  const out = {}, skip = [...new Set((Array.isArray(e.skip) ? e.skip : []).filter(isDay))].sort().slice(-MAX_SKIP);
+  if (skip.length) out.skip = skip;
+  if (isDay(e.until)) out.until = e.until < date ? date : e.until;
+  return out;
+}
+// Fields that a newer version of v2 wrote. A tab that is still open with this version keeps them when it saves the
+// event. Only short simple values: Firestore must be able to store them, also when they come from a backup file.
+const EVENT_FIELDS = ['id', 'title', 'desc', 'type', 'date', 'start', 'end', 'place', 'link', 'cat', 'repeat', 'skip', 'until', 'status', 'created', 'updated'];
+const simple = (v) => typeof v === 'boolean' || Number.isFinite(v) || (typeof v === 'string' && v.length <= 300);
+const newerFields = (e) => Object.fromEntries(Object.entries(e).filter(([k, v]) => !EVENT_FIELDS.includes(k) && /^[a-z][a-zA-Z0-9]{0,29}$/.test(k) && simple(v)).slice(0, 20));
 export function normEvent(e, now = Date.now()) {
   const type = EVENT_TYPES.includes(e.type) ? e.type : 'offline';
-  const date = typeof e.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(e.date) ? e.date : todayStr();
+  const date = isDay(e.date) ? e.date : todayStr();
+  const repeat = type === 'birthday' ? '1y' : (typeof e.repeat === 'string' && parseSpec(e.repeat) ? e.repeat : '');
   let start = type === 'birthday' ? '' : okTime(e.start);
   let end = start ? okTime(e.end) : '';
   if (end && end <= start) end = '';
   return {
+    ...newerFields(e),
     id: String(e.id || newId()),
     title: String(e.title || '').slice(0, 300),
     desc: typeof e.desc === 'string' ? e.desc.slice(0, 5000) : '',
@@ -350,7 +368,8 @@ export function normEvent(e, now = Date.now()) {
     place: typeof e.place === 'string' ? e.place.slice(0, 300) : '',
     link: typeof e.link === 'string' && /^https?:\/\//i.test(e.link) ? e.link.slice(0, 1000) : '',
     cat: type === 'birthday' ? '' : e.cat ? String(e.cat) : '', // birthdays stand on their own
-    repeat: type === 'birthday' ? '1y' : (typeof e.repeat === 'string' && parseSpec(e.repeat) ? e.repeat : ''),
+    repeat,
+    ...(repeat && type !== 'birthday' ? exceptionsOf(e, date) : {}),
     status: e.status === 'deleted' ? 'deleted' : 'active',
     created: +e.created || now,
     updated: +e.updated || now,
@@ -360,12 +379,20 @@ export function normEvent(e, now = Date.now()) {
 // An event is one record with one repeat rule, so a change to one date is a change to all of them. (A birthday is
 // every year by nature: its date is changed for all years on purpose.)
 export const isSeries = (e) => !!e.repeat && e.type !== 'birthday';
+const dayWithYear = (d, today) => formatHeading(d) + (d.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + d.slice(0, 4));
+// The dates of a series in words: "Repeats every week, first on Wed 16 Dec, last day Wed 13 Jan 2027. Not on Wed 30 Dec."
+// Of the days that are left out, it names the next three; days that are over do not matter any more.
+export function seriesText(e, today = todayStr()) {
+  const on = (d) => dayWithYear(d, today), out = (e.skip || []).filter((d) => d >= today && d >= e.date && !(e.until && d > e.until));
+  return `Repeats ${repeatLabel(e.repeat)}, first on ${on(e.date)}${e.until ? `, last day ${on(e.until)}` : ''}.`
+    + (out.length ? ` Not on ${out.slice(0, 3).map(on).join(', ')}${out.length > 3 ? ` and ${out.length - 3} more` : ''}.` : '');
+}
 // What a change does to the dates of a repeating event, in words. '' = no question needed: it does not repeat, or
 // its dates and times stay the same.
 export function seriesNote(e, patch, today = todayStr()) {
   if (!isSeries(e)) return '';
   const n = normEvent({ ...e, ...patch });
-  const on = (d) => formatHeading(d) + (d.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + d.slice(0, 4));
+  const on = (d) => dayWithYear(d, today);
   const now = `It repeats ${repeatLabel(e.repeat)}.`, past = e.date < today ? ', also past ones' : '';
   if (n.status === 'deleted') return `${now} All its dates go to Trash${past}.`;
   if (n.type === 'birthday') return `${now} As a birthday it is only once a year, first on ${on(n.date)}, without a time and a folder.`;
@@ -375,8 +402,11 @@ export function seriesNote(e, patch, today = todayStr()) {
   if (n.date < e.date) return `${all}\nThe series then starts on ${on(n.date)}.`;
   return n.start === e.start && n.end === e.end && n.repeat === e.repeat ? '' : all;
 }
-export function occursOn(e, day) {
-  if (e.status === 'deleted' || day < e.date) return false;
+export const occursOn = (e, day) => e.status !== 'deleted' && !leftOut(e, day) && onRule(e, day);
+const leftOut = (e, day) => (!!e.until && day > e.until) || (!!e.skip && e.skip.includes(day));
+// The repeat rule alone, without the exceptions.
+function onRule(e, day) {
+  if (day < e.date) return false;
   if (day === e.date) return true;
   const p = parseSpec(e.repeat);
   if (!p) return false;
@@ -394,13 +424,23 @@ export function occursOn(e, day) {
   const last = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
   return b.getDate() === Math.min(a.getDate(), last);
 }
+// An event with a change. A day that the user picks as the date is a day of the event, also if it was left out before.
+export function changedEvent(e, patch) {
+  const n = { ...e, ...patch };
+  if (patch.date && n.skip) n.skip = n.skip.filter((d) => d !== patch.date);
+  return n;
+}
 // The first day of an event on or after `from`. '' = it is over.
 export function nextDayOf(e, from) {
   if (e.status === 'deleted') return '';
+  for (let d = nextOnRule(e, from); d && !(e.until && d > e.until); d = nextOnRule(e, addDays(d, 1))) if (!leftOut(e, d)) return d;
+  return '';
+}
+function nextOnRule(e, from) {
   if (e.date >= from) return e.date;
   const p = parseSpec(e.repeat); if (!p) return '';
   if (p.u === 'd') return addDays(e.date, Math.ceil(daysBetween(e.date, from) / p.n) * p.n);
-  if (p.u === 'w') { for (let i = 0; i <= 7 * p.n + 7; i++) { const d = addDays(from, i); if (occursOn(e, d)) return d; } return ''; }
+  if (p.u === 'w') { for (let i = 0; i <= 7 * p.n + 7; i++) { const d = addDays(from, i); if (onRule(e, d)) return d; } return ''; }
   const step = p.n * (p.u === 'y' ? 12 : 1), a = parseD(e.date), b = parseD(from);
   for (let k = Math.floor(((b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth()) / step); ; k++) {
     const d = addMonths(e.date, k * step); // always from the first date: 31 Jan → 28 Feb → 31 Mar

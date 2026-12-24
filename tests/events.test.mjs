@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { norm, normEvent, occursOn, eventsOn, isSeries, seriesNote, laterRepeats, weekProgress, advance, addDays, nextDayOf, comingEvents, recordsOf } from '../docs/js/model.js';
+import { norm, normEvent, occursOn, eventsOn, isSeries, seriesNote, laterRepeats, weekProgress, advance, addDays, nextDayOf, comingEvents, recordsOf, seriesText, changedEvent } from '../docs/js/model.js';
 import { parseQuick } from '../docs/js/parse.js';
 
 const today = '2026-12-14';
@@ -151,4 +151,49 @@ test('Delete forever takes the records of the item, and only these', () => {
   assert.deepEqual(recordsOf('task', ['a'], st), { times: ['a'], logs: ['a_2026-12-14'], reminders: ['t_a'], goals: ['a'] });
   assert.deepEqual(recordsOf('event', ['a'], st), { times: [], logs: [], reminders: ['e_a'], goals: [] });
   assert.deepEqual(recordsOf('habit', ['h'], st), { times: [], logs: ['h_2026-12-14'], reminders: ['h_h'], goals: [] });
+});
+
+/* ---------- exceptions of a series: skip and until ---------- */
+const lecture = (o) => normEvent({ id: 'l', title: 'Lecture', date: '2026-12-02', repeat: '1w', start: '09:00', end: '10:30', cat: 'uni', ...o });
+const daysOf = (e, from = '2026-11-25', n = 90) => Array.from({ length: n }, (_, i) => addDays(from, i)).filter((d) => occursOn(e, d));
+test('a series leaves out skipped days and stops after its last day', () => {
+  assert.deepEqual(daysOf(lecture({ skip: ['2026-12-16'], until: '2026-12-30' })), ['2026-12-02', '2026-12-09', '2026-12-23', '2026-12-30']);
+  assert.deepEqual(daysOf(lecture({ until: '2026-12-22' })), ['2026-12-02', '2026-12-09', '2026-12-16']); // the last day need not be a day of the rule
+  assert.deepEqual(daysOf(lecture({ skip: ['2026-12-02'], until: '2026-12-10' })), ['2026-12-09']); // the first day too
+  assert.deepEqual(eventsOn([lecture({ skip: ['2026-12-16'] })], '2026-12-16'), []);
+});
+test('the next day of a series passes over its exceptions', () => {
+  const e = lecture({ skip: ['2026-12-16', '2026-12-23'], until: '2027-01-06' });
+  assert.deepEqual(['2026-12-10', '2026-12-30', '2026-12-31', '2027-01-07'].map((d) => nextDayOf(e, d)), ['2026-12-30', '2026-12-30', '2027-01-06', '']);
+  assert.deepEqual(comingEvents([e], 'uni', '2027-01-07'), []); // over: only in the Calendar
+  for (const repeat of ['1d', '3d', '1w', '1w:1,3,5', '3w:0,2', '1m', '1y']) for (const date of ['2026-10-31', '2024-02-29']) {
+    const all = normEvent({ date, repeat }), days = []; for (let d = date; days.length < 6; d = addDays(d, 1)) if (occursOn(all, d)) days.push(d);
+    const x = normEvent({ date, repeat, skip: [days[0], days[2], days[3]], until: days[4] });
+    assert.deepEqual([nextDayOf(x, date), nextDayOf(x, days[2]), nextDayOf(x, addDays(days[4], 1))], [days[1], days[4], ''], repeat + ' from ' + date);
+  }
+});
+test('exceptions are stored only when a series has them', () => {
+  for (const e of [lecture(), lecture({ skip: [] }), lecture({ skip: 'x', until: 5 }), lecture({ repeat: '', skip: ['2026-12-16'], until: '2026-12-30' }),
+    lecture({ type: 'birthday', skip: ['2026-12-02'], until: '2026-12-30' })]) assert.ok(!('skip' in e) && !('until' in e));
+  const e = lecture({ skip: ['2026-12-23', 'bad', 7, '2026-12-09', '2026-12-23'], until: '2027-01-06' });
+  assert.deepEqual([e.skip, e.until], [['2026-12-09', '2026-12-23'], '2027-01-06']);
+  assert.deepEqual(normEvent(JSON.parse(JSON.stringify(e))), e); // saved, loaded, or taken from a backup
+});
+test('a series never loses its only day', () => {
+  const e = lecture({ skip: ['2026-12-16'], until: '2026-12-30' });
+  const later = normEvent(changedEvent(e, { date: '2027-01-13' })); // moved past its last day
+  assert.deepEqual([later.until, daysOf(later)], ['2027-01-13', ['2027-01-13']]);
+  assert.equal(occursOn(normEvent(changedEvent(e, { date: '2026-12-16' })), '2026-12-16'), true); // moved to a day that was left out
+  assert.deepEqual(changedEvent(e, { title: 'Seminar' }).skip, ['2026-12-16']);
+});
+test('the editor names the last day and the next days that are left out', () => {
+  assert.equal(seriesText(lecture(), today), 'Repeats every week, first on Wed 2 Dec.');
+  assert.equal(seriesText(lecture({ skip: ['2026-12-09', '2026-12-16'], until: '2027-01-06' }), today), 'Repeats every week, first on Wed 2 Dec, last day Wed 6 Jan 2027. Not on Wed 16 Dec.');
+  assert.match(seriesText(lecture({ skip: ['2026-12-16', '2026-12-23', '2026-12-30', '2027-01-06', '2027-01-13'] }), today), /Not on Wed 16 Dec, Wed 23 Dec, Wed 30 Dec and 2 more\.$/);
+});
+test('fields of a newer version stay, but nothing that Firestore cannot store', () => {
+  const e = lecture({ endsNextDay: true, zone: 'Prague', list: [[1]], obj: {}, none: undefined, nothing: null, 'a.b': 1, __x__: 1, nan: NaN, long: 'x'.repeat(301) });
+  assert.deepEqual(Object.keys(e).filter((k) => !(k in lecture())), ['endsNextDay', 'zone']);
+  assert.equal(normEvent({ ...e, title: 'New' }).endsNextDay, true);
+  assert.equal(lecture({ title: 'Own' }).title, 'Own');
 });
