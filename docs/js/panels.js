@@ -10,8 +10,9 @@ import { renderDay } from './day.js?v=1.0.96';
 import { renderFolders } from './folders.js?v=1.0.96';
 import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.96';
 import { openEditor } from './editor.js?v=1.0.96';
-import { wasDragging } from './dnd.js?v=1.0.96';
+import { wasDragging, hold } from './dnd.js?v=1.0.96';
 import { showTab } from './layout.js?v=1.0.96';
+import { initSwipe } from './swipe.js?v=1.0.96';
 import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.96';
 import { focusBar } from './cmdbar.js?v=1.0.96';
 import { moveToToday, skipToNow } from './actions.js?v=1.0.96';
@@ -116,8 +117,17 @@ function focusDay() {
   goTo = '';
 }
 
+// Another month in the calendar: 1 = next, -1 = previous. The selected day stays.
+function goMonth(step) {
+  const sel = parseD(state.selected), cur = state.month || { y: sel.getFullYear(), m: sel.getMonth() };
+  const d = new Date(cur.y, cur.m + step, 1);
+  set({ month: { y: d.getFullYear(), m: d.getMonth() } });
+}
+
 export function initPanels() {
-  document.getElementById('p-calendar').addEventListener('keydown', calendarKey);
+  const cal = document.getElementById('p-calendar');
+  cal.addEventListener('keydown', calendarKey);
+  initSwipe(cal, { sheet: () => cal.querySelector('.days'), go: goMonth, hold });
   document.getElementById('grid').addEventListener('click', (e) => {
     if (wasDragging()) return;
     // a click on an empty time in the schedule starts a new event there (half-hour steps)
@@ -146,11 +156,8 @@ export function initPanels() {
     else if (act === 'day-today' || act === 'cal-today') selectDay(state.today);
     else if (act === 'day-prev') selectDay(addDays(state.selected, -1));
     else if (act === 'day-next') selectDay(addDays(state.selected, 1));
-    else if (act === 'cal-prev' || act === 'cal-next') {
-      const cur = state.month || { y: parseD(state.selected).getFullYear(), m: parseD(state.selected).getMonth() };
-      const d = new Date(cur.y, cur.m + (act === 'cal-next' ? 1 : -1), 1);
-      set({ month: { y: d.getFullYear(), m: d.getMonth() } });
-    } else if (b.dataset.day) {
+    else if (act === 'cal-prev' || act === 'cal-next') goMonth(act === 'cal-next' ? 1 : -1);
+    else if (b.dataset.day) {
       const inCal = !!b.closest('#p-calendar'), phone = getComputedStyle(document.getElementById('tabs')).display !== 'none';
       if (inCal && !phone && b.dataset.day !== state.selected && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         // PC: the tapped day presses in, then Day changes and the new selected day springs back
