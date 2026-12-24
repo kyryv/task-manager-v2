@@ -1,21 +1,21 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set, loadPrefs } from './state.js?v=1.0.95';
-import { keepingFocus } from './focus.js?v=1.0.95';
+import { state, set, loadPrefs } from './state.js?v=1.0.96';
+import { keepingFocus } from './focus.js?v=1.0.96';
 import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
-} from './model.js?v=1.0.95';
-import { icon } from './icons.js?v=1.0.95';
-import { renderDay } from './day.js?v=1.0.95';
-import { renderFolders } from './folders.js?v=1.0.95';
-import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.95';
-import { openEditor } from './editor.js?v=1.0.95';
-import { wasDragging } from './dnd.js?v=1.0.95';
-import { showTab } from './layout.js?v=1.0.95';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.95';
-import { focusBar } from './cmdbar.js?v=1.0.95';
-import { moveToToday, skipToNow } from './actions.js?v=1.0.95';
-import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.95';
+} from './model.js?v=1.0.96';
+import { icon } from './icons.js?v=1.0.96';
+import { renderDay } from './day.js?v=1.0.96';
+import { renderFolders } from './folders.js?v=1.0.96';
+import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.96';
+import { openEditor } from './editor.js?v=1.0.96';
+import { wasDragging } from './dnd.js?v=1.0.96';
+import { showTab } from './layout.js?v=1.0.96';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.96';
+import { focusBar } from './cmdbar.js?v=1.0.96';
+import { moveToToday, skipToNow } from './actions.js?v=1.0.96';
+import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.96';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
