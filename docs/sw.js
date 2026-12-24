@@ -6,7 +6,7 @@
 // v1 (kyryv.github.io/task-manager/) shares this site's cache storage, and when v1 updates it deletes every cache
 // that is not its own — including this one. So: only caches starting with "tm2-" are ever deleted here, and the
 // page asks this worker to refill the cache whenever it is missing.
-const VERSION = '1.0.96';
+const VERSION = '1.0.97';
 const CACHE = 'tm2-' + VERSION;
 const JS = ['actions', 'app', 'cmdbar', 'day', 'demo', 'dnd', 'editor', 'edmenu', 'eventeditor', 'focus', 'folders', 'goaleditor', 'goals-model', 'goals',
   'help', 'icons', 'layout', 'model', 'panels', 'parse', 'reminders-model', 'reminders', 'search', 'state', 'store', 'sync', 'toast', 'undo', 'ui', 'timepick', 'shark', 'hamster', 'decode', 'back', 'swipe'];
