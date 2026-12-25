@@ -8,7 +8,7 @@ import { showToast } from './toast.js?v=1.0.105';
 import { halfTyped } from './timepick.js?v=1.0.105';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.105';
 import { remember, giveBack } from './focus.js?v=1.0.105';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.105';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.105';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -113,7 +113,7 @@ function render() {
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
       ${warnHtml(t, parent)}
       <div class="fld"><span id="stepsLbl">Steps</span><div id="edSteps"></div>
-        <div class="frow addstep"><input type="text" id="edNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Buy paint due fri”" aria-labelledby="stepsLbl" autocomplete="off"><button type="button" class="btn" data-addstep>Add</button></div></div>
+        <div class="frow addstep"><input type="text" id="edNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Buy paint due fri”" aria-labelledby="stepsLbl" autocomplete="off"><button type="button" class="btn" id="edAddStep" data-addstep>Add</button></div></div>
       ${partHtml(t, parent)}
       <label class="fld"><span>Notes</span><textarea id="edDesc" rows="4" maxlength="5000">${esc(t.desc)}</textarea></label>
     </div>
@@ -218,8 +218,8 @@ export function initEditor() {
     }
   });
   // Keep the sheet in step with changes from elsewhere (other device, v1, Undo) without disturbing typing.
-  subscribe(() => {
-    if (!openId) return;
+  subscribe(function sync() {
+    if (!openId || afterPress(sync)) return;
     const t = find(openId);
     if (!t) { closeEditor(); return; }
     paint(t);

@@ -150,6 +150,18 @@ function keepCaret(el, fn) {
   if (document.activeElement === el) try { el.setSelectionRange(a, b); } catch {}
 }
 
+// Leaving a field saves it, and that can redraw the sheet. While a button of the sheet is held down, the redraw waits:
+// the button would be replaced under the mouse, and the click would be lost.
+let pressed = false, release = 0;
+const waiting = new Set();
+const down = (e) => { if (e.target.closest?.('#editor')) { clearTimeout(release); pressed = true; } };
+const up = () => { clearTimeout(release); release = setTimeout(() => { pressed = false; const l = [...waiting]; waiting.clear(); l.forEach((fn) => fn()); }); }; // after the click
+for (const type of ['pointerdown', 'mousedown']) window.addEventListener(type, down, true);
+for (const type of ['pointerup', 'mouseup', 'click', 'pointercancel']) window.addEventListener(type, () => { if (pressed) up(); }, true);
+window.addEventListener('pointermove', (e) => { if (pressed && !e.buttons && e.pointerType === 'mouse') up(); }, true); // released outside the window
+// → true: `fn` runs after the press
+export function afterPress(fn) { if (pressed) waiting.add(fn); return pressed; }
+
 // Using another control ends typing in a text field; `flush` saves the text. Wait for the promise (if any),
 // or the next change would put the old text back.
 export function endTyping(target, flush) {

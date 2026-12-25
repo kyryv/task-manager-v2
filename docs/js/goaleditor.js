@@ -9,9 +9,10 @@ import {
 } from './actions.js?v=1.0.105';
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.105';
 import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.105';
+import { parseQuick } from './parse.js?v=1.0.105';
 import { icon } from './icons.js?v=1.0.105';
 import { remember, giveBack } from './focus.js?v=1.0.105';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed } from './edmenu.js?v=1.0.105';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress } from './edmenu.js?v=1.0.105';
 import { defaultBefore } from './reminders.js?v=1.0.105';
 import { taskReminder } from './reminders-model.js?v=1.0.105';
 import { habitChart, habitStats } from './goals.js?v=1.0.105';
@@ -51,6 +52,7 @@ export const goalEditorOpen = () => !!open;
 export function closeGoalEditor() {
   if (!open) return;
   flushText();
+  addStep();
   keepEdits();
   closeMenu();
   open = null;
@@ -104,7 +106,7 @@ function renderQuest() {
           : `<ul class="rows qsteps">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-open="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" tabindex="0" data-kbclick>
               <button type="button" class="check ${s.status === 'done' ? 'ok' : 'muted'}" data-steptoggle="${esc(s.id)}" aria-label="${s.status === 'done' ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(s.status === 'done' ? 'done' : 'task', 16)}</button>
               <span class="title">${esc(s.title)}</span><span class="meta">${s.due || s.date ? `<span class="m">${formatDay(s.due || s.date, state.today)}</span>` : ''}</span></li>`).join('')}</ul>
-            <div class="frow"><input type="text" id="qNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" data-addstep>${icon('plus', 16)}Add</button></div>`}
+            <div class="frow"><input type="text" id="qNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" id="qAddStep" data-addstep>${icon('plus', 16)}Add</button></div>`}
         <input type="text" id="qDoneWhen" value="${esc(g.doneWhen)}" placeholder="Done when… (optional, e.g. “signed contract with the 20th client”)" maxlength="300" aria-label="Done when"></div>
       <div class="fld"><span>3 · By when?</span><div class="whenrow">
         <div class="wcol whenday"><label for="qDue">Deadline</label><span class="wfields"><input type="date" id="qDue" value="${t.due || ''}">${t.due
@@ -160,6 +162,16 @@ function flushText() {
     if (Object.keys(p).length) return updateHabit(open.id, p);
   }
   return undefined;
+}
+
+// What is typed in "Add a step" becomes a step: with Enter, "Add", or when the field or the editor is left.
+function addStep() {
+  const el = sheet.querySelector('#qNewStep'), text = el ? el.value.trim() : '';
+  if (!text || !open || !task(open.id)) return;
+  const p = parseQuick(text, { today: state.today, folders: state.folders });
+  if (!(p.asTask || p).title) return; // only a date: it stays in the field
+  el.value = '';
+  addTask(p.asTask || p, { parent: open.id, date: '' });
 }
 
 /* ---------- guided "new" dialogs ---------- */
@@ -294,7 +306,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
 
 export function initGoalEditor() {
   sheet.addEventListener('sheet-open', (ev) => { if (ev.detail !== 'goal') { clearTimeout(timer); open = null; } });
-  sheet.addEventListener('focusout', (e) => { if (open && ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(e.target.id)) flushText(); });
+  sheet.addEventListener('focusout', (e) => { if (open && ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(e.target.id)) flushText(); else if (open && e.target.id === 'qNewStep') addStep(); });
   sheet.addEventListener('input', (ev) => {
     if (!open) return;
     if (['qTitle', 'qDoneWhen', 'qWhy', 'qObstacle', 'qPlan', 'qUnit', 'hTitle', 'hUnit'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }
@@ -320,7 +332,7 @@ export function initGoalEditor() {
   });
   sheet.addEventListener('keydown', (ev) => {
     if (!open || ev.key !== 'Enter') return;
-    if (ev.target.id === 'qNewStep') { ev.preventDefault(); sheet.querySelector('[data-addstep]').click(); }
+    if (ev.target.id === 'qNewStep') { ev.preventDefault(); addStep(); }
     if (ev.target.id === 'qAction') { ev.preventDefault(); sheet.querySelector('[data-addaction]').click(); }
   });
   sheet.addEventListener('click', async (ev) => {
@@ -336,20 +348,13 @@ export function initGoalEditor() {
     if (saving) { await saving; await new Promise((r) => { requestAnimationFrame(r); }); if (!open || open.id !== id) return; } // saved text redraws the sheet
     if (b.dataset.menu) menuFor(b.dataset.menu, sheet.querySelector('#' + b.id));
     else if (b.hasAttribute('data-close')) closeGoalEditor();
-    else if (b.hasAttribute('data-discard')) discardEdits(flushText, closeGoalEditor);
+    else if (b.hasAttribute('data-discard')) discardEdits(() => { addStep(); return flushText(); }, closeGoalEditor);
     else if (open.kind === 'quest') {
       if (b.dataset.measure) updateQuest(id, {}, { measure: b.dataset.measure }, say(b.dataset.measure === 'count' ? 'Measured by a number' : 'Measured in steps', task(id)));
       else if (b.hasAttribute('data-nodue')) updateQuest(id, { due: '' }, {}, say('Deadline removed', task(id)));
       else if (b.dataset.steptoggle) toggleDone(b.dataset.steptoggle);
-      else if (b.hasAttribute('data-addstep')) {
-        const inp = sheet.querySelector('#qNewStep');
-        if (!inp.value.trim()) { inp.focus(); return; }
-        const { parseQuick } = await import('./parse.js?v=1.0.105');
-        const p = parseQuick(inp.value, { today: state.today, folders: state.folders });
-        inp.value = '';
-        await addTask(p.asTask || p, { parent: id, date: '' });
-        sheet.querySelector('#qNewStep')?.focus();
-      } else if (b.hasAttribute('data-addaction')) {
+      else if (b.hasAttribute('data-addstep')) { addStep(); sheet.querySelector('#qNewStep')?.focus(); }
+      else if (b.hasAttribute('data-addaction')) {
         const t = task(id), name = sheet.querySelector('#qAction').value.trim();
         if (!name) { sheet.querySelector('#qAction').focus(); return; }
         addHabit({ title: name, target: Math.max(1, Math.min(7, +sheet.querySelector('#qActionN').value || 1)), unit: 'times', per: 'week', cat: t.cat, quest: id });
@@ -368,8 +373,8 @@ export function initGoalEditor() {
       else if (b.hasAttribute('data-hdelete')) { removeGoal(id); closeGoalEditor(); }
     }
   });
-  subscribe(() => {
-    if (!open) return;
+  subscribe(function sync() {
+    if (!open || afterPress(sync)) return;
     paint();
     const x = open.kind === 'quest' ? task(open.id) : goal(open.id);
     const sig = sigOf(x);

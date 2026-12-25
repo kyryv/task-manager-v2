@@ -8,7 +8,7 @@ import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.105';
 import { icon } from './icons.js?v=1.0.105';
 import { showToast } from './toast.js?v=1.0.105';
 import { remember, giveBack } from './focus.js?v=1.0.105';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.105';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.105';
 import { openWindow, closeWindow } from './ui.js?v=1.0.105';
 import { closeEditor, editorOpen } from './editor.js?v=1.0.105';
 
@@ -116,7 +116,7 @@ async function follows(doing, field) {
   if (openId !== id) return;
   if (at) { cameFrom = { id, day }; openId = at.id; openDay = at.day; }
   const e = find(openId);
-  if (!at || (e && sigOf(e) !== lastSig)) redraw(field);
+  if (!at || (e && sigOf(e) !== lastSig)) { if (!afterPress(() => { if (openId) redraw(field); })) redraw(field); }
   else if (field && document.activeElement === document.body) sheet.querySelector('#' + field)?.focus();
 }
 function redraw(field = '') {
@@ -170,8 +170,8 @@ export function initEventEditor() {
     else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(find(openId))), 'evTitle');
     else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(find(id)))) && openId === id) closeEventEditor(); }
   });
-  subscribe(() => {
-    if (!openId) return;
+  subscribe(function sync() {
+    if (!openId || afterPress(sync)) return;
     let e = find(openId);
     if (!e && cameFrom && find(cameFrom.id)) { openId = cameFrom.id; openDay = cameFrom.day; cameFrom = null; e = find(openId); }
     if (!e || e.status === 'deleted') { closeEventEditor(); return; }
