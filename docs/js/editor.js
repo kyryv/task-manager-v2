@@ -1,14 +1,14 @@
 // Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.103';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder } from './actions.js?v=1.0.103';
-import { parseQuick } from './parse.js?v=1.0.103';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.103';
-import { icon } from './icons.js?v=1.0.103';
-import { showToast } from './toast.js?v=1.0.103';
-import { halfTyped } from './timepick.js?v=1.0.103';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.103';
-import { remember, giveBack } from './focus.js?v=1.0.103';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.103';
+import { state, set, subscribe } from './state.js?v=1.0.104';
+import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder } from './actions.js?v=1.0.104';
+import { parseQuick } from './parse.js?v=1.0.104';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.104';
+import { icon } from './icons.js?v=1.0.104';
+import { showToast } from './toast.js?v=1.0.104';
+import { halfTyped } from './timepick.js?v=1.0.104';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.104';
+import { remember, giveBack } from './focus.js?v=1.0.104';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.104';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
