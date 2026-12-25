@@ -33,7 +33,11 @@ export function receiveTasks(list) {
   dirty.forEach((id) => { if (!out.some((t) => t.id === id) && local.has(id)) out.push(local.get(id)); });
   set({ tasks: out });
 }
-export function receiveFolders(list) { if (!dirtyCats) set({ folders: list }); }
+// `known`: the list is the account's own. false = nothing stored here and no answer yet, so the list is only a stand-in.
+export function receiveFolders(list, known = true) {
+  if (dirtyCats || (!known && state.foldersKnown)) return;
+  set({ folders: list, foldersKnown: known });
+}
 
 /* ---------- settings that follow the account (meta/v2prefs); the rest stay on the device ---------- */
 export const SYNCED = ['theme', 'folderDisplay', 'checkin', 'deadlineReminder', 'remindersSince', 'holidays', 'letterKeys'];

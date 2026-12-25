@@ -3,7 +3,7 @@
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.107';
 import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.107';
-import { changeFolders, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.107';
+import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.107';
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf } from './model.js?v=1.0.107';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.107';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.107';
@@ -434,11 +434,12 @@ async function deleteFolder(id) {
   const ids = [id, ...descendants(id)];
   const inside = state.tasks.filter((t) => ids.includes(t.cat) && t.status !== 'deleted');
   const evs = state.events.filter((e) => ids.includes(e.cat) && e.status !== 'deleted');
+  const habits = state.goals.filter((g) => g.type === 'habit' && ids.includes(g.cat) && g.state !== 'deleted');
   const target = f.parent || '';
   const where = target ? folderById(target).name : 'Inbox';
   let mode = 'move';
-  if (inside.length || evs.length || ids.length > 1) {
-    const what = [inside.length && plural(inside.filter((t) => !t.parent).length, 'task'), evs.length && plural(evs.length, 'event'), ids.length > 1 && plural(ids.length - 1, 'folder')].filter(Boolean).join(', ');
+  if (inside.length || evs.length || habits.length || ids.length > 1) {
+    const what = [inside.length && plural(inside.filter((t) => !t.parent).length, 'task'), evs.length && plural(evs.length, 'event'), habits.length && plural(habits.length, 'habit'), ids.length > 1 && plural(ids.length - 1, 'folder')].filter(Boolean).join(', ');
     const keep = target ? `Keep contents: they move into ${where}.` : 'Keep contents: tasks move to Inbox, folders to the top level.';
     mode = await ask({
       title: `Delete folder “${f.name}”?`, text: `It holds ${what}.\n${keep}\nDelete everything: all of it goes to Trash.`,
@@ -447,22 +448,24 @@ async function deleteFolder(id) {
     if (!mode) return;
   }
   const now = Date.now();
-  let list, tasks, events, msg;
+  let list, tasks, events, goals, msg;
   if (mode === 'move') {
     list = state.folders.filter((x) => x.id !== id).map((x) => (x.parent === id ? { ...x, parent: target } : { ...x }));
     tasks = state.tasks.filter((t) => t.cat === id).map((t) => ({ ...t, cat: target, updated: now }));
     events = state.events.filter((e) => e.cat === id).map((e) => ({ ...e, cat: target, updated: now }));
+    goals = habits.filter((g) => g.cat === id).map((g) => ({ ...g, cat: target, updated: now }));
     msg = `Folder “${f.name}” deleted · contents kept in ${where}`;
   } else {
     list = state.folders.filter((x) => !ids.includes(x.id)).map((x) => ({ ...x }));
     tasks = inside.map((t) => ({ ...t, status: 'deleted', closedAt: now, updated: now }));
     events = evs.map((e) => ({ ...e, status: 'deleted', updated: now }));
+    goals = habits.map((g) => ({ ...g, state: 'deleted', updated: now }));
     msg = `Folder “${f.name}” and its contents moved to Trash`;
   }
   closeWindow(dlg());
   if (ids.includes(state.openFolder)) set({ openFolder: target });
   if (ids.includes(state.folderFilter)) set({ folderFilter: '' });
-  changeFolders(list, msg, { tasks, events });
+  changeFolders(list, msg, { tasks, events, goals });
 }
 // v1 folders keep their old colours until switched here (v1 shows the new colours too).
 function switchPalette() {
@@ -481,6 +484,7 @@ function switchPalette() {
 const dlg = () => document.getElementById('folderDlg');
 let editing = null; // { id, parent, pos, icon, color, origColor }
 function openFolderDialog({ id = '', parent = '' } = {}) {
+  if (!foldersReady()) return;
   const f = id ? folderById(id) : null;
   const par = f ? f.parent || '' : parent;
   const sibs = childrenOf(par);
@@ -535,6 +539,9 @@ async function saveFolder() {
 
 /* ---------- import ---------- */
 async function importFile(file) {
+  if (!state.foldersKnown || state.sync === 'Loading…') { // what is already there decides what is new
+    await ask({ title: 'Your data is still loading', text: 'Wait until your tasks are visible, and then import the file again.', buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null }); return;
+  }
   let data;
   try { data = JSON.parse(await file.text()); } catch { data = null; }
   const rep = data && importData(data, PALETTE);

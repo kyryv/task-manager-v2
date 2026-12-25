@@ -1024,10 +1024,17 @@ button.chip.dl7:hover { border-color: var(--accent); }
   .cmdbar .bell .lbl { display: none; }
   .cmdbar .btn.bell .badge { top: -5px; right: -3px; }
   .cmdbar #helpBtn { flex: none; padding: 5px 9px; }
-  /* Messages lie on the panel's heading, never on the bar, the tabs or an editor's buttons. The bar's list lies over them. */
-  .toast { top: 68px; bottom: auto; left: 10px; right: 10px; transform: none; min-width: 0; z-index: 29; }
-  .app:has(.sheet:not([hidden])) .toast { top: 66px; z-index: 40; }
-  .app:has(:is(#bellPop, #helpPop):not([hidden])) .toast { top: auto; bottom: 80px; z-index: 40; }
+  /* Messages lie on the top bar, beside "+": the panel's heading keeps its buttons (Today, the arrows, "⋯"). While the bar or
+     an editor is open they lie under the bar. Undo is on the left, where a heading has its name, never over a button. */
+  .toast { top: 12px; bottom: auto; left: 64px; right: 10px; transform: none; min-width: 0; min-height: 48px; padding: 7px 12px 9px 8px; gap: 10px; z-index: 29; }
+  .toast .btn { order: -1; flex: none; }
+  .toastmsg { min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .toast:has(#toastExtra:not([hidden])) { left: 10px; flex-wrap: wrap; row-gap: 6px; }
+  .toast:has(#toastExtra:not([hidden])) .toastmsg { flex-basis: 100%; order: -2; padding-left: 6px; }
+  .toast #toastExtra:not([hidden]) { display: inline-block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app:has(.cmdbar.open) .toast { top: 68px; left: 10px; }
+  .app:has(.sheet:not([hidden])) .toast { top: 66px; left: 10px; z-index: 40; }
+  .app:has(:is(#bellPop, #helpPop):not([hidden])) .toast { top: auto; bottom: 80px; left: 10px; z-index: 40; }
 }
 /* Narrow phones: late and today fit next to the bell; the list has them all. */
 @media (max-width: 399px) { .dlbtn .np:nth-child(3) { display: none; } }
@@ -1147,7 +1154,7 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .newver { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; background: var(--card-2); border: 1px solid var(--accent-text); border-radius: 12px; font-weight: 500; }
 .newver[hidden] { display: none; }
 .app:has(> .newver:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
-@media (max-width: 899px) { .newver { justify-content: space-between; } .app:has(> .newver:not([hidden])):not(:has(.sheet:not([hidden]))) .toast { top: 122px; } }
+@media (max-width: 899px) { .newver { justify-content: space-between; } .app:has(> .newver:not([hidden])):not(:has(.sheet:not([hidden]))) .toast { top: 66px; } .app:has(> .newver:not([hidden])):has(.cmdbar.open):not(:has(.sheet:not([hidden]))) .toast { top: 122px; } }
 
 /* ---------- Medium screens: tasks and schedule side by side, also in a narrow Day panel ---------- */
 @media (max-width: 1199px) and (min-width: 900px) {

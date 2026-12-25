@@ -9,7 +9,8 @@ const btn = document.getElementById('toastUndo');
 const more = document.getElementById('toastExtra');
 const bar = document.getElementById('toastBar');
 const MS = 5000, UNDO_MS = 8000, EXTRA_MS = 10000;
-let timer = 0, undoFn = null, extraFn = null, pressed = 0;
+const AIMED = 400; // a tap this soon was meant for what the message has just covered
+let timer = 0, undoFn = null, extraFn = null, pressed = 0, shown = 0;
 
 export function showToast(text, undo = null, extra = null, undoLabel = 'Undo') {
   clearTimeout(timer);
@@ -21,6 +22,7 @@ export function showToast(text, undo = null, extra = null, undoLabel = 'Undo') {
   btn.textContent = undoLabel;
   more.hidden = !extra;
   if (extra) more.textContent = extra.label;
+  shown = Date.now();
   box.hidden = false;
   const ms = extra ? EXTRA_MS : undo ? UNDO_MS : MS;
   bar.style.transition = 'none';
@@ -30,11 +32,11 @@ export function showToast(text, undo = null, extra = null, undoLabel = 'Undo') {
 }
 function hide() { clearTimeout(timer); box.hidden = true; undoFn = null; extraFn = null; finger = null; place(0); }
 btn.addEventListener('click', () => {
-  if (!undoFn || Date.now() - pressed < 500) return; // the second half of a double click must not undo one more step
+  if (!undoFn || Date.now() - pressed < 500 || Date.now() - shown < AIMED) return; // the second half of a double click must not undo one more step
   pressed = Date.now();
   const fn = undoFn; hide(); fn();
 });
-more.addEventListener('click', () => { const fn = extraFn; hide(); if (fn) fn(); });
+more.addEventListener('click', () => { if (Date.now() - shown < AIMED) return; const fn = extraFn; hide(); if (fn) fn(); });
 
 /* ---------- swipe it away ---------- */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

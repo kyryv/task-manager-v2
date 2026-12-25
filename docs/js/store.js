@@ -112,7 +112,8 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
   const u1 = onSnapshot(tasksCol(), { includeMetadataChanges: true }, (snap) => {
     onTasks(snap.docs.map((d) => norm(d.data())), { fromCache: snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites });
   }, (e) => onTasks(null, { error: e }));
-  const u2 = onSnapshot(catsDoc(), (snap) => onCats(normCats(snap.exists() ? snap.data().items : null)), () => onCats(normCats(null)));
+  // onCats(list, known): an empty answer from this device's own memory does not mean that the account has no folders.
+  const u2 = onSnapshot(catsDoc(), { includeMetadataChanges: true }, (snap) => onCats(normCats(snap.exists() ? snap.data().items : null), snap.exists() || !snap.metadata.fromCache), () => onCats(normCats(null), false));
   const u3 = onSnapshot(timesCol(), (snap) => {
     const map = {};
     snap.docs.forEach((d) => { const v = d.data(); if (/^\d\d:\d\d$/.test(v.start || '')) map[d.id] = { start: v.start, minutes: Math.max(15, +v.minutes || 60) }; });

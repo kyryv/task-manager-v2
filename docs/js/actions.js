@@ -3,7 +3,7 @@
 import { state, savePrefs } from './state.js?v=1.0.107';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.107';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.107';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.107';
+import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.107';
 import { showToast } from './toast.js?v=1.0.107';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.107';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.107';
@@ -25,6 +25,7 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
   if (!(await beforeFirstChange())) return null;
   const res = make();
   if (!res) return null;
+  if (res.folders && !foldersReady()) return null;
   const { tasks = [], times = {}, monthDays = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], goalsWere = [], logs = {}, reminders = [] } = res;
   const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || normReminder({ ...r, off: true }));
   // Undoing a new habit removes it; it must not turn up in the Trash.
@@ -105,19 +106,28 @@ function hiddenNote(cat) {
 // p = parseQuick result; ctx = { date (selected day or ''), cat (folder filter or ''), parent }
 // The time of a task ends before midnight; only an event can go on after it.
 const inOneDay = ({ start, minutes }) => { const [h, m] = start.split(':').map(Number); return { start, minutes: Math.max(15, Math.min(minutes, 1439 - h * 60 - m)) }; };
+// The folder list is saved as a whole. Before the account's own list has arrived, saving one would replace it.
+export function foldersReady() {
+  if (!state.foldersKnown) showToast('Your folders are still loading. Try again in a moment.');
+  return state.foldersKnown;
+}
+const TOO_LONG = `This text is too long: a title and its notes hold ${TITLE_MAX + NOTES_MAX} characters.`;
+const REST = ' · the rest is in the notes';
 export function addTask(p, ctx = {}) {
   if (!p.title.trim()) return null;
+  const { title, rest } = splitTitle(p.title);
+  if (rest.length > NOTES_MAX) { showToast(TOO_LONG); return null; }
   const now = Date.now();
   const id = newId();
   let date = p.date || '', due = p.due || '';
   if (!date && !due) date = typedDay(p, ctx.date || '', state.today);
   const parent = ctx.parent ? find(ctx.parent) : null;
   const t = norm({
-    id, title: p.title.trim().slice(0, 300), cat: parent ? parent.cat : p.cat || ctx.cat || '', date, due,
+    id, title, desc: rest, cat: parent ? parent.cat : p.cat || ctx.cat || '', date, due,
     repeat: p.repeat || '', parent: parent ? parent.id : '', order: parent ? endOrder(parent.id) : topOrder(), created: now, updated: now,
   });
   const where = t.due ? 'due ' + formatDay(t.due, state.today) : t.date ? formatDay(t.date, state.today) : 'no date';
-  return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: inOneDay(p.time) } : {} }), `Added “${short(t.title)}” · ${where}${hiddenNote(t.cat)}`);
+  return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: inOneDay(p.time) } : {} }), `Added “${short(t.title)}” · ${where}${rest ? REST : ''}${hiddenNote(t.cat)}`);
 }
 
 // A goal was accomplished (or a habit met): hamster.js listens and sends the hamster (it imports this file, so no import back).
@@ -136,8 +146,7 @@ export async function toggleDone(id, { withSteps } = {}) {
     return toggleDone(id, { withSteps: choice });
   }
   const now = Date.now();
-  const changes = completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id] });
-  if (withSteps) open.forEach((s) => changes.push({ ...s, status: 'done', closedAt: now, updated: now }));
+  const changes = completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id], withSteps });
   let msg = `Completed “${short(t.title)}”`;
   const monthDays = keepDay(t, changes[0]), kept = monthDays[id];
   if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)}${kept ? ' on day ' + kept.day : ''})`; }
@@ -302,15 +311,17 @@ export const later = (a, b) => parseD(a) > parseD(b);
 const TYPE_WORD = { online: 'online event', offline: 'event', birthday: 'birthday' };
 export function addEvent(p, ctx = {}) {
   if (!p.title.trim()) return null;
+  const { title, rest } = splitTitle(p.title);
+  if (rest.length > NOTES_MAX) { showToast(TOO_LONG); return null; }
   const e = normEvent({
-    id: p.id || newId(), title: p.title.trim(), type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
+    id: p.id || newId(), title, type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
     date: typedDay(p, ctx.date || state.today, state.today),
     ...(!p.time ? { start: '', end: '' } : p.time.end ? { start: p.time.start, end: p.time.end, endNext: p.time.endNext } : timeSpan(p.time.start, p.time.minutes)),
-    cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: p.desc || '',
+    cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: [p.desc, rest].filter(Boolean).join('\n'),
   });
   const now = Date.now();
   const reminders = p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []; // p.reminder: { before, at }
-  return change(() => ({ events: [e], addedEvents: [e.id], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${hiddenNote(e.cat)}`);
+  return change(() => ({ events: [e], addedEvents: [e.id], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${rest ? REST : ''}${hiddenNote(e.cat)}`);
 }
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 export async function updateEvent(id, patch, msg = null) {
@@ -392,8 +403,8 @@ export async function separateDates(id, day) {
 /* ---------- folders ---------- */
 const folderName = (id) => (id ? (state.folders.find((f) => f.id === id) || {}).name || 'folder' : 'Inbox');
 // Replace the folder list (and optionally tasks / events in the same step), with Undo.
-export function changeFolders(list, msg, { tasks = [], events = [] } = {}) {
-  return change(() => ({ folders: list, tasks, events }), msg);
+export function changeFolders(list, msg, { tasks = [], events = [], goals = [] } = {}) {
+  return change(() => ({ folders: list, tasks, events, goals }), msg);
 }
 // Move a task (with its steps) into a folder. A step moved on its own becomes a task of its own.
 export function moveToFolder(id, cat) {
@@ -487,11 +498,12 @@ function newReminder(kind, target, r) {
 // A quest is a v1 main task + a v2 goal document with the same id.
 export async function addQuest({ title, cat = '', due = '', measure = 'steps', goal = 10, unit = '', focus, reminder } = {}) {
   if (!title || !title.trim()) return null;
-  const now = Date.now(), id = newId();
-  const t = norm({ id, title: title.trim().slice(0, 300), cat, due, kind: measure === 'count' ? 'count' : '', goal: measure === 'count' ? goal : 0,
+  const now = Date.now(), id = newId(), { title: name, rest } = splitTitle(title);
+  if (rest.length > NOTES_MAX) { showToast(TOO_LONG); return null; }
+  const t = norm({ id, title: name, desc: rest, cat, due, kind: measure === 'count' ? 'count' : '', goal: measure === 'count' ? goal : 0,
     order: topOrder(), created: now, updated: now });
   const g = normGoal({ id, type: 'quest', measure, unit, focus: focus === undefined ? inFocus().length < FOCUS_MAX : focus, start: state.today });
-  const res = await change(() => ({ tasks: [t], added: [id], goals: [g], reminders: newReminder('task', id, reminder) }), `New quest “${short(t.title)}”${g.focus ? ' · in Focus' : ''}`);
+  const res = await change(() => ({ tasks: [t], added: [id], goals: [g], reminders: newReminder('task', id, reminder) }), `New quest “${short(t.title)}”${g.focus ? ' · in Focus' : ''}${rest ? REST : ''}`);
   return res && id;
 }
 // Changes in the quest editor. taskPatch → the v1 task, goalPatch → the v2 goal document.

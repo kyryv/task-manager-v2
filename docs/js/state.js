@@ -8,6 +8,7 @@ export const state = {
   demo: false,
   tasks: [],             // normalised v1 tasks
   folders: [],           // normalised categories (with parent + icon)
+  foldersKnown: true,    // false until the account's own folder list has arrived (app.js)
   sync: 'Loading…',
   today: todayStr(),
   selected: todayStr(),  // the date Day and Calendar share

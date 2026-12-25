@@ -137,7 +137,7 @@ if (new URLSearchParams(location.search).has('demo')) {
   const user = await store.ready; // the sign-in screen stays up until then
   setAccount(user.email, () => store.logOut());
   useBackend({ write: store.write, readAll: store.readAll });
-  set({ user });
+  set({ user, foldersKnown: false });
   show();
   store.listen((list, info) => {
     if (!list) { set({ sync: 'Not connected' }); return; }

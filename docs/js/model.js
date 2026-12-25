@@ -160,8 +160,9 @@ export function skipChanges(t, tasks, { now = Date.now(), today = todayStr(), re
 // What completing a task changes (v1 rules). Returns the new versions of every task that changes.
 // Not repeating: the task is done. Repeating: a done copy is kept for history (new id, no repeat, no parent),
 // the task moves one step on, a count goal restarts at 0, and its done steps become active again.
-export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = newId, rec = null } = {}) {
-  if (!t.repeat) return [{ ...t, status: 'done', closedAt: now, updated: now }];
+// withSteps ("Complete all"): the open steps are done too. For a repeating task they are open again for the next date.
+export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = newId, rec = null, withSteps = false } = {}) {
+  if (!t.repeat) return [t, ...(withSteps ? tasks.filter((k) => k.parent === t.id && k.status === 'active') : [])].map((k) => ({ ...k, status: 'done', closedAt: now, updated: now }));
   const copy = { ...t, id: id(), repeat: '', parent: '', status: 'done', closedAt: now, updated: now };
   const moved = { ...t, ...advance(t, today, rec), updated: now };
   const kids = tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }));
@@ -243,6 +244,20 @@ export const DEFAULT_CATS = [
   { id: 'uni', name: 'Uni', color: '#f28fb8' },
 ];
 const DEFAULT_ICON = { work: 'briefcase', uni: 'cap', personal: 'user' };
+// A web link as people type it: "meet.google.com/abc" gets https://. '' = empty, null = not a link.
+export function webLink(text) {
+  const s = String(text || '').trim();
+  if (!s || /^https?:\/\/\S+$/i.test(s)) return s;
+  return /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(:\d+)?([/?#]\S*)?$/u.test(s) ? 'https://' + s : null;
+}
+// A title holds 300 characters. The rest of a longer text goes to the notes → { title, rest }.
+export const TITLE_MAX = 300, NOTES_MAX = 5000;
+export function splitTitle(text) {
+  const s = String(text || '').trim();
+  if (s.length <= TITLE_MAX) return { title: s, rest: '' };
+  const gap = s.lastIndexOf(' ', TITLE_MAX), at = gap > TITLE_MAX / 2 ? gap : TITLE_MAX;
+  return { title: s.slice(0, at).trim(), rest: s.slice(at).trim() };
+}
 export function normCats(items) {
   const list = Array.isArray(items) ? items : DEFAULT_CATS;
   const ids = new Set(list.map((c) => String(c.id)));

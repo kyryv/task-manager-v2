@@ -2,7 +2,7 @@
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.107';
 import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.107';
-import { isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.107';
+import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.107';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.107';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.107';
 import { icon } from './icons.js?v=1.0.107';
@@ -129,7 +129,8 @@ function setClock(which, v) {
   if (error || note) showToast(error || note);
   if (error) redraw(); else change(times, which === 'start' ? 'evStart' : 'evEnd');
 }
-function flushText() {
+// `typing`: a pause while the field is still in use. A link without https:// is completed when the field is left.
+function flushText(typing = false) {
   clearTimeout(timer);
   const e = find(openId); if (!e) return;
   const patch = {};
@@ -137,7 +138,11 @@ function flushText() {
   if (v('evTitle') != null && v('evTitle').trim() && v('evTitle').trim() !== e.title) patch.title = v('evTitle').trim().slice(0, 300);
   if (v('evDesc') != null && v('evDesc') !== e.desc) patch.desc = v('evDesc');
   if (v('evPlace') != null && v('evPlace') !== e.place) patch.place = v('evPlace');
-  if (v('evLink') != null && v('evLink').trim() !== e.link && (/^https?:\/\//i.test(v('evLink').trim()) || !v('evLink').trim())) patch.link = v('evLink').trim();
+  if (v('evLink') != null && v('evLink').trim() !== e.link) {
+    const text = v('evLink').trim(), link = webLink(text);
+    if (link === null) { if (!typing) showToast(`Not saved: “${text.slice(0, 40)}” is not a web link`); }
+    else if (link !== e.link && !(typing && link !== text)) patch.link = link;
+  }
   return Object.keys(patch).length ? updateEvent(openId, patch) : undefined;
 }
 
@@ -146,7 +151,7 @@ export function initEventEditor() {
   sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) flushText(); });
   sheet.addEventListener('input', (ev) => {
     if (!openId) return;
-    if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }
+    if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(() => flushText(true), 500); }
   });
   sheet.addEventListener('change', async (ev) => {
     if (!openId) return;
@@ -221,7 +226,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
       <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
-      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}`}
+      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}`}
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
     showTimes();
@@ -277,9 +282,11 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     const v = (id) => d.querySelector('#' + id)?.value || '';
     const timed = st.type !== 'birthday';
     if (timed && (badStart || badEnd)) { d.querySelector(badStart ? '#neStart' : '#neEnd').focus(); return; }
+    const link = webLink(v('neLink')), linkField = d.querySelector('#neLink');
+    if (link === null) { linkField.setAttribute('aria-invalid', 'true'); d.querySelector('#neLinkNote').textContent = 'This is not a web link. Example: meet.google.com/abc'; linkField.focus(); return; }
     closeMenu();
     saving = true;
-    const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: timed && start ? { start, end, endNext } : null,
+    const added = await addEvent({ title: name.value, event: { type: st.type, link }, date: v('neDate') || date, time: timed && start ? { start, end, endNext } : null,
       place: v('nePlace').trim(), repeat: timed ? st.repeat : '', cat: timed ? st.cat : '', reminder: st.reminder }, {});
     saving = false;
     if (added) closeWindow(d); // not added: Cancel in the backup question, so the text stays
