@@ -1,6 +1,6 @@
-// Task editor (side sheet, mockup D). Saves as you go. Steps are full tasks linked by `parent` (v1 format).
+// Task editor (side sheet, mockup D). Saves as you go; × takes the changes back, "Close" keeps them. Steps are full tasks linked by `parent` (v1 format).
 import { state, set, subscribe } from './state.js?v=1.0.105';
-import { update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder } from './actions.js?v=1.0.105';
+import { startEdits, keepEdits, discardEdits, update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder } from './actions.js?v=1.0.105';
 import { parseQuick } from './parse.js?v=1.0.105';
 import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.105';
 import { icon } from './icons.js?v=1.0.105';
@@ -20,6 +20,7 @@ export function openEditor(id) {
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'task' })); // the event editor lets go of the sheet
   lastFocus = remember();
   openId = id;
+  startEdits(id);
   wantDue = '';
   set({ editing: id });
   render();
@@ -30,6 +31,7 @@ export function closeEditor() {
   if (!openId) return;
   flushText();
   addStep();
+  keepEdits();
   closeMenu();
   openId = '';
   set({ editing: '' });
@@ -94,7 +96,7 @@ function render() {
   const time = state.times[t.id];
   const parent = t.parent ? find(t.parent) : null;
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">Task</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${t.status === 'active' ? toolBtn('reminder') : ''}${toolBtn('repeat')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+      ${t.status === 'active' ? toolBtn('reminder') : ''}${toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       <div class="crumbs">${folderChip(t.cat, { fixed: parent ? 'Steps live in their main task’s folder' : '' })}
         ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}</div>
@@ -158,6 +160,8 @@ function addStep() {
   addTask(p.asTask || p, { parent: openId, date: '' });
 }
 export function initEditor() {
+  // A press on × keeps the focus in its field (all editors): leaving the field would save it, or ask about a series.
+  sheet.addEventListener('mousedown', (e) => { if (e.target.closest('[data-discard]')) e.preventDefault(); });
   // The keyboard of a phone can have "Next" instead of Enter: a step is also added when its field is left.
   sheet.addEventListener('focusout', (e) => { if (openId && ['edTitle', 'edDesc'].includes(e.target.id)) flushText(); else if (openId && e.target.id === 'edNewStep') addStep(); });
   sheet.addEventListener('input', (e) => {
@@ -188,6 +192,7 @@ export function initEditor() {
       if (to) placeStep(openId, to.id, b.id === 'edDown');
     } else if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEditor();
+    else if (b.hasAttribute('data-discard')) discardEdits(() => { addStep(); return flushText(); }, closeEditor);
     else if (b.dataset.kind && b.dataset.kind !== kind) {
       if (!t.date && !t.due) { // no date yet: switch, and ask for one
         wantDue = b.dataset.kind === 'due' ? openId : '';

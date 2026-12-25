@@ -5,7 +5,7 @@ import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } 
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.105';
 import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.105';
 import { showToast } from './toast.js?v=1.0.105';
-import { history, planUndo } from './undo.js?v=1.0.105';
+import { history, planUndo, planDiscard } from './undo.js?v=1.0.105';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.105';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.105';
 import { normReminder } from './reminders-model.js?v=1.0.105';
@@ -77,6 +77,21 @@ function undoStep(step) {
 export function undoLast() {
   const step = history.last();
   if (step) undoStep(step); else showToast('Nothing to undo');
+}
+
+/* ---------- an editor: "Close" keeps the changes, × takes them back ---------- */
+export const startEdits = (id) => history.begin(id);
+export const keepEdits = () => { history.end(); };
+// `flush` saves what is still being typed, so that Undo can bring that back too. `close` closes the editor.
+export async function discardEdits(flush, close) {
+  await flush();
+  const ok = await beforeFirstChange(), e = history.end();
+  close();
+  if (!ok || !e) return;
+  const plan = planDiscard(e.id, e.steps, state);
+  if (!plan.did) { if (plan.later) showToast('Your changes stay, because they were changed again later'); return; }
+  const all = (s) => [...s.tasks, ...s.events, ...s.goals], x = all(plan).find((i) => i.id === e.id) || all(state).find((i) => i.id === e.id);
+  await change(() => plan, `Closed without your changes${x ? ` · “${short(x.title)}”` : ''}${plan.later ? ' · what was changed later stays' : ''}`, null, { label: `closed “${x ? short(x.title) : 'editor'}” without changes` });
 }
 
 /* ---------- add ---------- */

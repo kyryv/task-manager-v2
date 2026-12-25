@@ -5,7 +5,7 @@
 // Both save as you go, like the task and event editors.
 import { state, subscribe } from './state.js?v=1.0.105';
 import {
-  addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX,
+  startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX,
 } from './actions.js?v=1.0.105';
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.105';
 import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.105';
@@ -40,6 +40,7 @@ function takeSheet(kind, id) {
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'goal' }));
   if (!open) lastFocus = remember();
   open = { kind, id };
+  startEdits(id);
   render();
   sheet.hidden = false;
   sheet.querySelector('.edtitle')?.focus();
@@ -50,6 +51,7 @@ export const goalEditorOpen = () => !!open;
 export function closeGoalEditor() {
   if (!open) return;
   flushText();
+  keepEdits();
   closeMenu();
   open = null;
   sheet.hidden = true;
@@ -88,7 +90,7 @@ function renderQuest() {
   const action = state.goals.find((h) => h.type === 'habit' && h.state !== 'deleted' && h.quest === t.id);
   const won = t.status === 'done';
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} ${t.parent && task(t.parent) ? `Part of “${esc(task(t.parent).title)}”` : 'Quest'}</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${won ? '' : toolBtn('reminder')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+      ${won ? '' : toolBtn('reminder')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       <div class="crumbs">${folderChip(t.cat, { ...NONE, fixed: t.parent && task(t.parent) ? 'The parts of a quest are in the folder of the quest' : '' })}</div>
       <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" maxlength="300">${esc(t.title)}</textarea></label>
@@ -122,7 +124,7 @@ function renderHabit() {
   const quests = state.tasks.filter((t) => t.status === 'active' && !t.parent && (t.kind === 'count' || state.goals.some((g) => g.id === t.id && g.type === 'quest')));
   const past = Array.from({ length: 7 }, (_, i) => addDays(state.today, -i));
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('habit', 16)} Habit</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${toolBtn('reminder')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+      ${toolBtn('reminder')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       <div class="crumbs">${folderChip(h.cat, NONE)}</div>
       <label class="fld"><span>Habit</span><textarea id="hTitle" class="edtitle" rows="2" maxlength="300">${esc(h.title)}</textarea></label>
@@ -334,6 +336,7 @@ export function initGoalEditor() {
     if (saving) { await saving; await new Promise((r) => { requestAnimationFrame(r); }); if (!open || open.id !== id) return; } // saved text redraws the sheet
     if (b.dataset.menu) menuFor(b.dataset.menu, sheet.querySelector('#' + b.id));
     else if (b.hasAttribute('data-close')) closeGoalEditor();
+    else if (b.hasAttribute('data-discard')) discardEdits(flushText, closeGoalEditor);
     else if (open.kind === 'quest') {
       if (b.dataset.measure) updateQuest(id, {}, { measure: b.dataset.measure }, say(b.dataset.measure === 'count' ? 'Measured by a number' : 'Measured in steps', task(id)));
       else if (b.hasAttribute('data-nodue')) updateQuest(id, { due: '' }, {}, say('Deadline removed', task(id)));
@@ -352,7 +355,7 @@ export function initGoalEditor() {
         addHabit({ title: name, target: Math.max(1, Math.min(7, +sheet.querySelector('#qActionN').value || 1)), unit: 'times', per: 'week', cat: t.cat, quest: id });
       } else if (b.dataset.openhabit) openHabitEditor(b.dataset.openhabit);
       else if (b.hasAttribute('data-qpause')) { const g = questGoalOf(task(id)); pauseGoal(id, g.state !== 'paused'); }
-      else if (b.hasAttribute('data-qdone')) toggleDone(id);
+      else if (b.hasAttribute('data-qdone')) { if ((await toggleDone(id)) && open && open.id === id) startEdits(id); } // as "Complete" for a task: × does not take it back
       else if (b.hasAttribute('data-qdelete')) { if (await remove(id) && open && open.id === id) closeGoalEditor(); }
     } else {
       const h = goal(id);

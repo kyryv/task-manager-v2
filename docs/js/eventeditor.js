@@ -1,7 +1,7 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.105';
-import { updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.105';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.105';
 import { isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.105';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.105';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.105';
@@ -52,6 +52,7 @@ export function openEventEditor(id, day = '') {
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'event' })); // the goal editor lets go of the sheet
   lastFocus = remember();
   openId = id; openDay = day; cameFrom = null;
+  startEdits(id);
   render();
   sheet.hidden = false;
   sheet.querySelector('#evTitle').focus();
@@ -59,6 +60,7 @@ export function openEventEditor(id, day = '') {
 export function closeEventEditor() {
   if (!openId) return;
   flushText();
+  keepEdits();
   closeMenu();
   openId = '';
   sheet.hidden = true;
@@ -80,7 +82,7 @@ function render() {
   const bday = e.type === 'birthday';
   closeMenu();
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">Event</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${toolBtn('reminder')}${bday ? '' : toolBtn('repeat')}<button type="button" class="btn icon" data-close aria-label="Close editor">${icon('close', 16)}</button></div>
+      ${toolBtn('reminder')}${bday ? '' : toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       ${bday ? '' : `<div class="crumbs">${folderChip(e.cat, NONE)}</div>`}
       <textarea id="evTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
@@ -162,6 +164,7 @@ export function initEventEditor() {
     if (!find(openId)) return;
     if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEventEditor();
+    else if (b.hasAttribute('data-discard')) discardEdits(flushText, closeEventEditor);
     else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
     else if (b.hasAttribute('data-allday')) change({ start: '', end: '', endNext: '' }, 'evDate');
     else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(find(openId))), 'evTitle');

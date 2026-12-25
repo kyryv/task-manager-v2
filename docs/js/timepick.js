@@ -167,7 +167,7 @@ export function initTimePicker() {
   }, { passive: false, capture: true });
   document.addEventListener('pointerdown', (e) => {
     const a = active();
-    if (a && e.target !== a) commit(a); // a button does not always take the focus
+    if (a && e.target !== a && !e.target.closest?.('[data-discard]')) commit(a); // a button does not always take the focus; × of an editor drops the time
     if (a && e.target === a && e.pointerType === 'touch') { drag = { input: a, y: e.clientY }; a.setPointerCapture?.(e.pointerId); }
   }, true);
   document.addEventListener('pointermove', (e) => {

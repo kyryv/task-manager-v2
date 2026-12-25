@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeHistory, mergeSteps, planUndo, undoFolders, isEmpty, changedSince } from '../docs/js/undo.js';
+import { makeHistory, mergeSteps, planUndo, planDiscard, undoFolders, isEmpty, changedSince } from '../docs/js/undo.js';
 import { norm, normEvent, completeChanges, isMoment } from '../docs/js/model.js';
 
 const TODAY = '2026-12-14';
@@ -170,4 +170,82 @@ test('a deadline is a moment; a task, or a deadline planned for a day, is not', 
   assert.equal(isMoment(task({ date: '', due: TODAY })), true);
   assert.equal(isMoment(task()), false);
   assert.equal(isMoment(task({ due: '2026-12-20' })), false);
+});
+
+/* ---------- "Close without changes" ---------- */
+// The data after `plan` is saved, as sync.js does it.
+const saved = (st, p) => {
+  const out = { ...st };
+  ['tasks', 'events', 'goals', 'reminders'].forEach((k) => { const m = new Map((st[k] || []).map((x) => [x.id, x])); (p[k] || []).forEach((x) => m.set(x.id, x)); out[k] = [...m.values()]; });
+  ['times', 'logs', 'monthDays'].forEach((k) => { out[k] = { ...(st[k] || {}) }; Object.entries(p[k] || {}).forEach(([i, v]) => { if (v) out[k][i] = v; else delete out[k][i]; }); });
+  return out;
+};
+const plain = (list) => list.map(({ updated, closedAt, ...x }) => x);
+test('× takes back all changes since the editor was opened, also more than 20, but nothing from before', () => {
+  const h = makeHistory();
+  h.push(text('', 'old'), 0);
+  h.begin('a');
+  h.push(text('old', 'old and new'), 1000); // the same field within a short pause, but typed in the new editor
+  for (let i = 1; i <= 25; i++) h.push({ label: i, times: { a: [i > 1 ? { start: '10:00', minutes: i - 1 } : null, { start: '10:00', minutes: i }] } }, 2000 + i);
+  const { id, steps } = h.end();
+  const p = planDiscard(id, steps, data({ tasks: [task({ desc: 'old and new' })], times: { a: { start: '10:00', minutes: 25 } } }));
+  assert.equal(p.tasks[0].desc, 'old');
+  assert.deepEqual(p.times, { a: null });
+  assert.equal(p.did, true);
+});
+test('× after Undo in the editor: a change that is undone already does not count', () => {
+  const h = makeHistory();
+  h.begin('a');
+  h.push({ label: 1, tasks: [[task(), task({ date: '2026-12-20' })]] });
+  h.take(h.last());
+  const { id, steps } = h.end();
+  assert.equal(planDiscard(id, steps, data({ tasks: [task()] })).did, false);
+});
+test('× does not take back a quest that was achieved before the last edits', () => {
+  const h = makeHistory();
+  h.begin('a');
+  const a = h.push({ label: 'achieved', tasks: [[task(), task({ status: 'done' })]] });
+  h.begin('a');
+  const b = h.push({ label: 'shelf', goals: [[{ id: 'a' }, { id: 'a', trophy: true }]] }); // the answer comes later
+  h.join(a, b);
+  assert.equal(h.end().steps.length, 0);
+});
+test('× keeps text from another device, and changes to other tasks', () => {
+  const b = task({ id: 'b' }), b2 = task({ id: 'b', date: '2026-12-15' });
+  const steps = [{ label: 1, tasks: [[task(), task({ date: '2026-12-15' })], [b, b2]] }, { label: 2, tasks: [[task({ date: '2026-12-15' }), task({ date: '2026-12-15', title: 'Run' })]] }];
+  const st = data({ tasks: [task({ date: '2026-12-15', title: 'Swim', desc: 'from the phone' }), b2] });
+  const p = planDiscard('a', steps, st);
+  assert.equal(p.later, true); // the title was changed again
+  assert.deepEqual(p.tasks.map((t) => [t.id, t.title, t.date, t.desc]), [['a', 'Swim', TODAY, 'from the phone']]);
+});
+test('× puts steps that were added into Trash with their time, and the order of the others back', () => {
+  const k = (id, order, o) => task({ id, parent: 'a', order, ...o });
+  const steps = [
+    { label: 'add', tasks: [], added: { tasks: [k('n', 3)] }, times: { n: [null, { start: '09:00', minutes: 60 }] } },
+    { label: 'up', tasks: [[k('x', 1), k('x', 2)], [k('y', 2), k('y', 1)]] },
+    { label: 'done', tasks: [[k('y', 1), k('y', 1, { status: 'done', closedAt: 5 })]] },
+  ];
+  const st = data({ tasks: [task(), k('x', 2), k('y', 1, { status: 'done', closedAt: 5 }), k('n', 3)], times: { n: { start: '09:00', minutes: 60 } } });
+  const p = planDiscard('a', steps, st);
+  assert.deepEqual(p.tasks.map((t) => [t.id, t.order, t.status]).sort(), [['n', 3, 'deleted'], ['x', 1, 'active'], ['y', 2, 'active']]);
+  assert.deepEqual(p.times, {});
+});
+test('× in the editor of a series: the whole series is back, and the new event for one date is in Trash', () => {
+  const e = (o) => normEvent({ id: 's', title: 'Lecture', date: TODAY, repeat: 'w', start: '10:00', end: '11:00', created: 1, updated: 1, ...o });
+  const one = e({ id: 'o', repeat: '', date: '2026-12-21', start: '12:00', end: '13:00' });
+  const steps = [{ label: 1, events: [[e(), e({ skip: '2026-12-21' })]], added: { events: [one] } }, { label: 2, events: [[one, { ...one, title: 'Exam' }]] }];
+  const st = data({ events: [e({ skip: '2026-12-21' }), { ...one, title: 'Exam' }] });
+  const after = saved(st, planDiscard('s', steps, st));
+  assert.deepEqual(plain(after.events), plain([e(), { ...one, title: 'Exam', status: 'deleted' }]));
+});
+test('Undo after × brings every change back', () => {
+  const now = task({ title: 'Run', desc: 'x' }), n = task({ id: 'n', parent: 'a' });
+  const steps = [{ label: 1, tasks: [[task(), task({ title: 'Run' })]] }, { label: 2, tasks: [[task({ title: 'Run' }), now]], added: { tasks: [n] }, times: { a: [null, { start: '10:00', minutes: 30 }] } }];
+  const st = data({ tasks: [now, n], times: { a: { start: '10:00', minutes: 30 } } });
+  const p = planDiscard('a', steps, st), after = saved(st, p);
+  assert.equal(after.tasks[0].title, 'Gym');
+  const pairs = p.tasks.map((t) => [st.tasks.find((x) => x.id === t.id), t]);
+  const back = saved(after, planUndo({ label: '×', tasks: pairs, times: { a: [st.times.a, null] } }, after));
+  assert.deepEqual(plain(back.tasks), plain(st.tasks));
+  assert.deepEqual(back.times, st.times);
 });
