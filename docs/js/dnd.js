@@ -19,7 +19,8 @@ import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.102';
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
 // A finger holds or drags an item. Drawing the panels now would replace the element under the finger, and the browser
-// would end the touch. app.js waits for onRelease() with that.
+// would end the touch. The edge of a schedule block that is pulled with the mouse also needs its schedule: the time is
+// measured from it. app.js waits for onRelease() with that.
 let held = false, released = () => {};
 export const touchHeld = () => held;
 export function onRelease(fn) { released = fn; }
@@ -370,6 +371,7 @@ function rzStart(e, handle) {
   rz = { blk, grid, edge: handle.dataset.rz, isEvent, id: isEvent ? blk.dataset.dragEvent : blk.dataset.dragId, s: +blk.dataset.s, e: +blk.dataset.e, label: blk.querySelector('.bm') };
   rz.s0 = rz.s; rz.e0 = rz.e; rz.top = blk.style.top; rz.height = blk.style.height; rz.text = rz.label && rz.label.textContent;
   document.body.classList.add('is-resizing');
+  hold(true);
   e.preventDefault();
 }
 function rzMove(e) {
@@ -387,7 +389,9 @@ async function rzEnd(ok) {
   const d = rz; rz = null;
   document.body.classList.remove('is-resizing');
   justDragged = Date.now();
-  if (!ok || (d.s === d.s0 && d.e === d.e0)) { if (!ok) rzBack(d); return; }
+  if (!ok) rzBack(d);
+  hold(false); // before the new time changes anything
+  if (!ok || (d.s === d.s0 && d.e === d.e0)) return;
   if (d.isEvent) { if (!(await resizeEvent(d.id, fromMin(d.s), fromMin(d.e), d.grid.dataset.day))) rzBack(d); }
   else setTime(d.id, d.grid.dataset.day, fromMin(d.s), d.e - d.s);
 }
@@ -414,6 +418,7 @@ export function initDnd() {
     }
   });
   document.addEventListener('pointermove', (e) => {
+    if (rz && !e.buttons) { rzEnd(false); return; } // the button was released where the browser could not see it
     if (rz) { e.preventDefault(); rzMove(e); return; }
     if (drag) { e.preventDefault(); move(e); return; }
     if (!pending) return;
@@ -423,7 +428,7 @@ export function initDnd() {
     if (dist > 6) { start(e, pending.item); pending = null; }
   }, { passive: false });
   document.addEventListener('pointerup', () => { if (rz) { rzEnd(true); return; } if (pending) { clearTimeout(pending.timer); pending = null; } end(true); hold(false); });
-  document.addEventListener('pointercancel', () => { if (pending) clearTimeout(pending.timer); pending = null; end(false); hold(false); });
+  document.addEventListener('pointercancel', () => { if (rz) { rzEnd(false); return; } if (pending) clearTimeout(pending.timer); pending = null; end(false); hold(false); });
   document.addEventListener('keydown', (e) => { if (rz && e.key === 'Escape') { e.stopPropagation(); rzEnd(false); return; } if (drag && e.key === 'Escape') { e.stopPropagation(); end(false); hold(false); } }, true);
   document.addEventListener('keydown', (e) => { if (drag && e.key === 'Shift') { drag.shift = true; } });
   // Touch: stop the page from scrolling while a drag is running.
