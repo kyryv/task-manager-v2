@@ -61,7 +61,7 @@ function startFolder(e, item) {
   hint.className = 'drophint';
   document.body.append(ghost, hint);
   item.classList.add('dragging-src');
-  drag = { id: f.id, t: f, item, ghost, hint, isFolder: true, target: null };
+  drag = { id: f.id, t: f, item, ghost, hint, isFolder: true, target: null, bar: dropBar(['trash']) };
   document.body.classList.add('is-dragging');
   move(e);
 }
@@ -130,7 +130,7 @@ function setupSort(item, e) {
 // neither does the last strip of a row right above the reordered ones, so "to the very top" stays easy to hit.
 function rowTarget(S, e) {
   const tg = targetAt(e.clientX, e.clientY);
-  if (tg && tg === drag.noDate) return true; // it can lie over the end of a long list
+  if (tg && (tg === drag.noDate || drag.bar?.contains(tg))) return true; // they can lie over the end of a long list
   if (!tg || tg.parentElement !== S.list || S.units.some((u) => u.els.includes(tg))) return false;
   if (drag.t.parent && tg.dataset.dragId === drag.t.parent) return false;
   const next = tg.nextElementSibling;
@@ -175,6 +175,20 @@ function endSort(S, dropped) {
   setTimeout(clean, 400);
 }
 
+// Folders on a phone: Quests, Habits, Done and Trash are behind "⋯", so a drag shows them in place of the tabs. The bar
+// covers no row, and it is never under the finger when it appears.
+const BAR = [['quests', 'quest', 'Quests', 'goals'], ['habits', 'habit', 'Habits', 'goals'], ['done', 'checkbox', 'Done', 'done'], ['trash', 'trash', 'Trash', 'trash']];
+function dropBar(only) {
+  const tabs = document.getElementById('tabs').getBoundingClientRect(), panel = document.getElementById('p-folders');
+  const seen = (n) => n.getClientRects().length > 0;
+  if (!tabs.height || !seen(panel) || [...panel.querySelectorAll('.dsys, .psys')].some(seen)) return null;
+  const el = document.createElement('div');
+  el.className = 'dropbar';
+  el.style.cssText = `left:${tabs.left}px;top:${tabs.top}px;width:${tabs.width}px;height:${tabs.height}px`;
+  el.innerHTML = BAR.filter(([k]) => !only || only.includes(k)).map(([k, ic, label, drop]) => `<div data-drop="${drop}"${drop === 'goals' ? ` data-goal-kind="${k}"` : ''}>${icon(ic, 16)}<span>${label}</span></div>`).join('');
+  document.body.append(el);
+  return el;
+}
 // "No date": it covers the heading of Day on a PC and the tabs on a phone. Nothing can be dropped there otherwise.
 const noDateField = (t, shift) => (t.due && (shift || !t.date) ? 'due' : t.date ? 'date' : '');
 function noDatePlace(t, y) {
@@ -204,7 +218,7 @@ function placeNoDate(el, y) {
   return true;
 }
 // The page can scroll under a drag (mouse wheel): the box and the target follow.
-window.addEventListener('scroll', () => { if (drag && drag.noDate && drag.at) { placeNoDate(drag.noDate, drag.at.clientY); move(drag.at); } });
+window.addEventListener('scroll', () => { if (drag && drag.noDate && !drag.bar && drag.at) { placeNoDate(drag.noDate, drag.at.clientY); move(drag.at); } });
 
 function start(e, item) {
   if (!item.isConnected) { // the list was redrawn between press and drag (e.g. right after a drop): use the new row
@@ -230,6 +244,8 @@ function start(e, item) {
   drag = { id, t, item, day: item.dataset.on, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
   drag.sort = evId ? null : setupSort(item, e);
   drag.noDate = evId ? null : noDatePlace(t, e.clientY);
+  drag.bar = dropBar(evId ? ['trash'] : undefined);
+  if (drag.bar && drag.noDate) { drag.noDate.style.cssText = ''; drag.bar.prepend(drag.noDate); }
   if (drag.sort) item.classList.remove('dragging-src');
   document.body.classList.add('is-dragging');
   try { getSelection().removeAllRanges(); } catch {}
@@ -340,7 +356,7 @@ function move(e) {
 function end(drop) {
   if (!drag) return;
   const d = drag; drag = null;
-  d.ghost.remove(); d.hint.remove(); d.noDate?.remove();
+  d.ghost.remove(); d.hint.remove(); d.noDate?.remove(); d.bar?.remove();
   d.item.classList.remove('dragging-src');
   if (d.sort) endSort(d.sort, !!(drop && d.target && (d.target.kind === 'place' || d.target.kind === 'placelist')));
   document.body.classList.remove('is-dragging');

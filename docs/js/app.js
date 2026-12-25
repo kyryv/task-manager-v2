@@ -17,7 +17,7 @@ import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.106';
 import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.106';
 import { useBackend, unsaved, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, applyTheme } from './sync.js?v=1.0.106';
 import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.106';
-import { initFolders, inFolder, leaveFolder } from './folders.js?v=1.0.106';
+import { initFolders, inFolder, leaveFolder, moreOpen, closeMore } from './folders.js?v=1.0.106';
 import { initGoals } from './goals.js?v=1.0.106';
 import { deadlinesOpen, closeDeadlines } from './day.js?v=1.0.106';
 import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.106';
@@ -56,6 +56,7 @@ onRelease(() => { if (waiting) { waiting = false; renderPanels(state); } });
 const LAYERS = [
   [windowOpen, () => leaveWindow()],
   [tourOpen, endTour],
+  [moreOpen, closeMore],
   [bellOpen, () => toggleBell(false)],
   [deadlinesOpen, closeDeadlines],
   [editorOpen, closeEditor], // an editor lies in front of Help

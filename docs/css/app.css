@@ -1192,3 +1192,29 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .frow.addstep { flex-wrap: nowrap; }
 .frow.addstep input[type="text"] { flex: 1; width: auto; min-width: 0; }
 .frow.addstep .btn { flex: none; }
+
+/* ---------- Folders on a phone: only the folders are at the top. "⋯" opens Quests, Habits, Done, Trash and Settings ---------- */
+.pmore { display: none; }
+@media (max-width: 899px) {
+  @container panel (max-width: 560px) {
+    .phead .pmore { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -6px 0; padding: 0; border-radius: 20px; }
+    .phead .pmore.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    #p-folders .phead { flex-wrap: nowrap; }
+    #p-folders .sync { min-width: 0; line-height: 1.2; } /* a long status takes two lines, so "⋯" stays in its place */
+    .psys { display: none; }
+    .desk { grid-template-rows: auto minmax(0, 1fr); }
+  }
+}
+.moreback { position: fixed; inset: 0; z-index: 36; display: flex; align-items: flex-end; background: rgba(0,0,0,.55); }
+.moresheet { flex: 1; max-height: 100%; overflow: auto; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); border-radius: 20px 20px 0 0; box-shadow: 0 -12px 32px rgba(0,0,0,.55); animation: moreup 160ms ease-out; }
+.moresheet button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 500 var(--fs-lg) var(--font); text-align: left; cursor: pointer; touch-action: manipulation; }
+.moresheet button:active, .moresheet button[aria-current="true"] { background: var(--card); }
+.moresheet .cnt { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.app:has(~ .moreback) .remalerts { z-index: 35; } /* a reminder does not cover the menu */
+@keyframes moreup { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .moresheet { animation: none; } }
+/* The same places while something is dragged (dnd.js). They lie over the tabs. */
+.dropbar { position: fixed; z-index: 50; display: flex; gap: 6px; padding: 6px 8px; background: var(--shell); }
+.dropbar > * { position: static; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: var(--fs-xs); font-weight: 600; line-height: 1.1; text-align: center; }
+.dropbar > .nodate { border: 2px dashed var(--accent-text); }
+.dropbar > .drop-on { background: var(--accent); border-color: var(--accent-text); color: #fff; }

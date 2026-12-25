@@ -9,7 +9,7 @@ import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.106';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.106';
 import { hasReminder } from './reminders.js?v=1.0.106';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.106';
-import { questsWindow, habitsWindow, questOpen } from './goals.js?v=1.0.106';
+import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.106';
 import { showToast } from './toast.js?v=1.0.106';
 import { startTour, account } from './help.js?v=1.0.106';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.106';
@@ -62,7 +62,7 @@ function desktop(win) {
     ...childrenOf('').map((f) => pc(f.id, f.icon || 'folder', f.name, openIn(f.id), `data-drop="folder" data-folder-id="${esc(f.id)}"`, f.color)),
     `<button type="button" class="pchip quiet" data-newfolder="">${icon('plus', 16)}<span>New</span></button>`,
   ].join('')}</div>
-    <div class="psys" aria-label="System">${[ // always visible: these five never scroll away
+    <div class="psys" aria-label="System">${[ // a narrow panel on a PC. A phone has the "⋯" menu instead
     pc('quests', 'quest', 'Quests', 0, 'data-drop="goals" data-goal-kind="quests"'),
     pc('habits', 'habit', 'Habits', 0, 'data-drop="goals" data-goal-kind="habits"'),
     pc('done', 'checkbox', 'Done', 0, 'data-drop="done"'),
@@ -77,6 +77,44 @@ function desktop(win) {
 }
 const deletedHabits = () => state.goals.filter((g) => g.type === 'habit' && g.state === 'deleted');
 const trashCount = () => state.tasks.filter((t) => t.status === 'deleted').length + state.events.filter((e) => e.status === 'deleted').length + deletedHabits().length;
+
+/* ---------- "⋯" on a phone: the places that are not folders ---------- */
+const PLACES = [['quests', 'quest', 'Quests'], ['habits', 'habit', 'Habits'], ['done', 'checkbox', 'Done'], ['trash', 'trash', 'Trash'], ['settings', 'gear', 'Settings']];
+let more = null; // the open menu
+export const moreOpen = () => !!more;
+const moreBtn = () => document.querySelector('#p-folders [data-more]');
+function openMore() {
+  if (more) return;
+  const count = {
+    quests: questLists().active.length, habits: habitsOf().length, trash: trashCount(),
+    done: state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, gm())).length,
+  };
+  more = document.createElement('div');
+  more.className = 'moreback';
+  more.innerHTML = `<div class="moresheet" role="menu" aria-label="More">${PLACES.map(([k, ic, label]) => `<button type="button" role="menuitem" data-place="${k}"${state.openFolder === k ? ' aria-current="true"' : ''}>${icon(ic, 20)}<span>${label}</span>${count[k] ? `<span class="cnt">${count[k]}</span>` : ''}</button>`).join('')}</div>`;
+  more.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-place]');
+    if (!b && e.target !== more) return; // the edge of the menu itself
+    closeMore();
+    if (b) set({ openFolder: b.dataset.place, showFolderDone: false });
+  });
+  more.addEventListener('keydown', (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key]; if (!step) return;
+    e.preventDefault(); e.stopPropagation();
+    const all = [...more.querySelectorAll('[data-place]')];
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  });
+  document.body.append(more);
+  moreBtn()?.setAttribute('aria-expanded', 'true');
+  more.querySelector('[data-place]').focus({ preventScroll: true });
+}
+export function closeMore() {
+  if (!more) return;
+  more.remove(); more = null;
+  const b = moreBtn(); if (!b) return;
+  b.setAttribute('aria-expanded', 'false');
+  b.focus({ preventScroll: true });
+}
 
 /* ---------- windows ---------- */
 // Path "Folders › Work › Clients": every part opens that folder and takes drops.
@@ -263,7 +301,8 @@ export function renderFolders(s) {
   const win = !o ? folderWindow('inbox') : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : o === 'quests' ? questsWindow(s) : o === 'habits' ? habitsWindow(s) : folderWindow(o);
   const body = desktop(win);
   el.innerHTML = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
-      <span class="sync" title="${esc(SYNC_HELP[s.sync] || '')}">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span><span id="bellSlot"></span></div><div class="pbody">${body}</div>`;
+      <span class="sync" title="${esc(SYNC_HELP[s.sync] || '')}">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span><span id="bellSlot"></span>
+      <button type="button" class="btn icon pmore${PLACES.some(([k]) => k === o) ? ' on' : ''}" data-more aria-haspopup="menu" aria-expanded="${!!more}" aria-label="More: Quests, Habits, Done, Trash and Settings">${icon('more', 20)}</button></div><div class="pbody">${body}</div>`;
   const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;
   const pl = el.querySelector('.places');
   if (pl) {
@@ -509,6 +548,7 @@ async function importFile(file) {
 }
 
 export function initFolders() {
+  window.addEventListener('resize', () => { if (more && !moreBtn()?.getClientRects().length) closeMore(); }); // the phone was turned: no "⋯" here
   applyTheme();
   setFolderDrop((id, target) => { if (target.kind === 'nest') nestFolder(id, target.into); else if (target.kind === 'trash') deleteFolder(id); });
   const panel = document.getElementById('p-folders');
@@ -523,7 +563,7 @@ export function initFolders() {
   panel.addEventListener('click', async (e) => {
     const row = e.target.closest('[data-editquest], [data-edithabit]');
     if (row && !e.target.closest('button') && !wasDragging()) { e.stopPropagation(); if (row.dataset.editquest) openQuestEditor(row.dataset.editquest); else openHabitEditor(row.dataset.edithabit); return; }
-    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-up], [data-sortdate], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify]');
+    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-up], [data-sortdate], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify], [data-more]');
     if (!b) return;
     e.stopPropagation();
     if (wasDragging()) return;
@@ -532,6 +572,7 @@ export function initFolders() {
       if (b.matches('.dcol .dicon') && b.getAttribute('aria-current') !== 'true') biteFolder(b.dataset.openfolder);
       set({ openFolder: b.dataset.openfolder, showFolderDone: false });
     }
+    else if (b.hasAttribute('data-more')) openMore();
     else if (b.dataset.newfolder != null) openFolderDialog({ parent: b.dataset.newfolder });
     else if (b.dataset.editfolder) openFolderDialog({ id: b.dataset.editfolder });
     else if (b.hasAttribute('data-closefolder')) set({ openFolder: '' });
