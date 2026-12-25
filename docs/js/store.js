@@ -10,9 +10,9 @@ import {
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { normGoal } from './goals-model.js?v=1.0.108';
-import { normReminder } from './reminders-model.js?v=1.0.108';
-import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.108';
+import { normGoal } from './goals-model.js?v=1.0.109';
+import { normReminder } from './reminders-model.js?v=1.0.109';
+import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.109';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.

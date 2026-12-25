@@ -7,14 +7,14 @@
 //   onto "No date"      → take the day away (a place that is on screen only while you drag a task with a day)
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.108';
-import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.108';
-import { toggleWithHamster } from './hamster.js?v=1.0.108';
-import { newHabit } from './goaleditor.js?v=1.0.108';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.108';
-import { icon } from './icons.js?v=1.0.108';
-import { formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf } from './model.js?v=1.0.108';
-import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.108';
+import { state } from './state.js?v=1.0.109';
+import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.109';
+import { toggleWithHamster } from './hamster.js?v=1.0.109';
+import { newHabit } from './goaleditor.js?v=1.0.109';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.109';
+import { icon } from './icons.js?v=1.0.109';
+import { formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf } from './model.js?v=1.0.109';
+import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.109';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
