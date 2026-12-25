@@ -47,7 +47,7 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .gatenote { font-size: var(--fs-sm); color: var(--muted); }
 
 /* ---------- app frame ---------- */
-.app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: 16px; }
+.app { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 12px; padding: 16px; }
 
 /* command bar */
 .cmdbar { position: relative; display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px 6px 14px; min-height: 46px; }
@@ -57,6 +57,13 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .chips { display: flex; gap: 6px; }
 .legend { display: flex; align-items: center; gap: 6px; }
 .legend .lbl { color: var(--muted); font-size: var(--fs-xs); }
+.legend, .cmdbar > .btn { flex: none; }
+.legend .chip, .legpop .chip { max-width: 170px; }
+.legend .fn, .legpop .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.legpop { top: calc(100% + 6px); width: max-content; max-width: 380px; max-height: 60vh; overflow: auto; padding: 10px 12px 12px; }
+.legpop p { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.legpop div { display: flex; flex-wrap: wrap; gap: 8px; }
+.legpop .chip { padding: 5px 10px; font-size: var(--fs-sm); }
 .pop { position: absolute; z-index: 30; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.55); }
 .cmdpop { left: 0; right: 0; top: calc(100% + 6px); padding: 8px; max-height: 60vh; overflow: auto; }
 .cmdpop ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -194,7 +201,7 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
   .grid > .panel { display: none; height: 100%; }
   .grid > .panel.on { display: flex; }
   .split, .knob { display: none !important; }
-  .legend, .kbd, .chips { display: none; }
+  .legend, .legpop, .kbd, .chips { display: none; }
   #helpBtn span:last-child { display: none; }
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--panel); border-top: 1px solid var(--line); margin: 0 -10px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); }
   .tabs button { display: grid; justify-items: center; gap: 3px; background: none; border: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; padding: 4px 0; cursor: pointer; }
@@ -837,7 +844,7 @@ input.tp:disabled { cursor: default; opacity: .5; }
 .dlpop { position: fixed; z-index: 40; width: min(360px, calc(100vw - 16px)); max-height: min(60vh, 460px); overflow: auto; padding: 10px; }
 .dlpop .dlhead { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 2px 4px 8px; }
 .dlpop .dlhead svg { color: var(--soon); }
-.dlpop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dlpop ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .dlrow { width: 100%; display: flex; align-items: center; gap: 10px; background: var(--card, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-align: left; cursor: pointer; color: var(--text); font: inherit; }
 .dlrow:hover { border-color: var(--accent); }
 .dlrow .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -1225,3 +1232,38 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .dropbar > * { position: static; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: var(--fs-xs); font-weight: 600; line-height: 1.1; text-align: center; }
 .dropbar > .nodate { border: 2px dashed var(--accent-text); }
 .dropbar > .drop-on { background: var(--accent); border-color: var(--accent-text); color: #fff; }
+
+/* ---------- Calendar days without room for all events: they say that there are more ----------
+   One event and "+3" for the others. A wide day has two, and "+2 more" beside the second one. In the smallest days there is
+   no room for a number: a dot in the corner stands for the events that are not shown. The label of the day has the number. */
+@container day (min-width: 62.02px) and (max-height: 60px) {
+  .day .evs { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
+  .day .evs .evc:nth-child(n+2) { display: none; }
+  .day .evs .evmore.short { display: block; flex: none; padding: 0; line-height: 17px; }
+}
+@container day (min-width: 62.02px) and (max-width: 120px) and (min-height: 60.02px) and (max-height: 78px) {
+  .day .evs.many { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
+  .day .evs.many .evc:nth-child(n+2), .day .evs.many .evmore { display: none; }
+  .day .evs.many .evmore.short { display: block; flex: none; padding: 0; line-height: 17px; }
+}
+@container day (min-width: 120.02px) and (min-height: 60.02px) and (max-height: 78px) {
+  .day .evs.many { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 4px; }
+  .day .evs.many .evc:first-child { grid-column: 1 / -1; }
+}
+@container day (max-width: 62px) and (min-height: 46.02px) and (max-height: 60px) {
+  .day .evs .evmore.short { display: block; padding: 0; line-height: 15px; }
+}
+@container day (min-width: 62.02px) and (max-width: 80px) and (max-height: 41px) { .day:has(.mk) .evs .evmore.short { display: none; }  .day:not(:has(.mk > span + span)) .evs { left: 31px; } }
+@container day (max-width: 80px) and (max-height: 41px) {
+  .day:has(.mk):has(.evmore.short)::after, .day:has(.mk > span + span):has(.evs)::after { content: ''; position: absolute; right: 4px; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-text); }
+}
+@container day (max-width: 62px) and (max-height: 46px) {
+  .day .evs .evmore.short { display: none; }
+  .day:has(.evmore.short)::after { content: ''; position: absolute; right: 4px; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-text); }
+}
+
+/* Low windows on a large screen: the smaller edges of a medium one, so the lists get the space. */
+@media (min-width: 1200px) and (max-height: 760px) {
+  .app { padding: 10px; gap: 10px; }
+  .panel { padding: 10px 14px 12px; gap: 8px; }
+}

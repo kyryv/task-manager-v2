@@ -1,6 +1,6 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
 import { state, set } from './state.js?v=1.0.108';
-import { formatHeading, formatDay, isOverdue, newItemDay, typedDay, endOf, timeSpan } from './model.js?v=1.0.108';
+import { formatHeading, formatDay, isOverdue, newItemDay, typedDay, endOf, timeSpan, fitChips } from './model.js?v=1.0.108';
 import { icon } from './icons.js?v=1.0.108';
 import { showToast } from './toast.js?v=1.0.108';
 import { parseQuick, parseHabit, parseQuest } from './parse.js?v=1.0.108';
@@ -212,9 +212,42 @@ export function renderBar(s) {
   chips.innerHTML = `<button type="button" class="chip" data-nodate aria-pressed="${!noDate}" title="New tasks get this day. Click for no date.">${noDate ? 'no date' : 'for ' + formatHeading(newItemDay(s.selected, s.today))}</button>` +
     '';
   const top = s.folders.filter((x) => !x.parent);
-  legend.innerHTML = `<span class="lbl">Folders:</span>` + top.map((x) =>
-    `<button type="button" class="chip" data-folder="${esc(x.id)}" data-drop="folder" data-folder-id="${esc(x.id)}" aria-pressed="${s.folderFilter === x.id}"><span style="color:${esc(x.color)}">${icon(x.icon, 16)}</span>${esc(x.name)}</button>`).join('');
+  roots = top.map((x) => ({ id: x.id, html: `<button type="button" class="chip" data-folder="${esc(x.id)}" data-drop="folder" data-folder-id="${esc(x.id)}" title="${esc(x.name)}" aria-pressed="${s.folderFilter === x.id}"><span style="color:${esc(x.color)}">${icon(x.icon, 16)}</span><span class="fn">${esc(x.name)}</span></button>` }));
+  fitFolders();
 }
+
+/* ---------- the folder filter: the chips that fit, the others behind "+3" ---------- */
+const FIELD = 270; // the text field with its icon keeps at least this
+const folderPop = document.getElementById('legendPop');
+let roots = [], drawn = '', focusOn = ''; // focusOn: the folder whose chip gets the focus after the next redraw
+function fitFolders() {
+  if (!legend.getClientRects().length) { drawn = ''; return; } // phones have no filter in the bar
+  const css = getComputedStyle(bar), help = document.getElementById('helpBtn');
+  const room = bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 2 * parseFloat(css.columnGap) - help.offsetWidth - chips.offsetWidth - FIELD;
+  const now = JSON.stringify([room, state.folderFilter, roots]);
+  if (now === drawn) return; // nothing new: the buttons stay, with their focus
+  drawn = now;
+  const had = focusOn || (legend.contains(document.activeElement) && document.activeElement.dataset.folder); focusOn = '';
+  const label = '<span class="lbl">Folders:</span>', more = (n) => `<button type="button" class="chip" data-morefolders aria-haspopup="dialog" aria-expanded="${!folderPop.hidden}" aria-controls="legendPop" aria-label="${n} more folders">+${n}</button>`;
+  legend.innerHTML = label + roots.map((x) => x.html).join('') + more(roots.length);
+  const els = [...legend.children], w = (el) => el.getBoundingClientRect().width, gap = parseFloat(getComputedStyle(legend).columnGap);
+  const show = fitChips(els.slice(1, -1).map(w), room - (w(els[0]) ? w(els[0]) + gap : 0), { more: w(els.at(-1)), gap, chosen: roots.findIndex((x) => x.id === state.folderFilter) });
+  const rest = roots.filter((_, i) => !show.includes(i));
+  legend.innerHTML = label + show.map((i) => roots[i].html).join('') + (rest.length ? more(rest.length) : '');
+  folderPop.innerHTML = `<p>More folders</p><div>${rest.map((x) => x.html).join('')}</div>`;
+  if (!rest.length) folderPop.hidden = true;
+  if (had) legend.querySelector(`[data-folder="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+}
+export const foldersOpen = () => !folderPop.hidden && folderPop.getClientRects().length > 0;
+const moreBtn = () => legend.querySelector('[data-morefolders]');
+function toggleFolders(show) {
+  const b = moreBtn(); if (!b) return;
+  folderPop.hidden = !show; b.setAttribute('aria-expanded', String(show));
+  if (!show) return;
+  folderPop.style.right = Math.round(bar.getBoundingClientRect().right - b.getBoundingClientRect().right) + 'px';
+  folderPop.querySelector('button').focus();
+}
+export function closeFolders() { toggleFolders(false); moreBtn()?.focus(); }
 
 // Text in the bar survives the reload for a new version. It stays in this tab only, and only until the page is back.
 const KEPT = 'tm2.bar';
@@ -247,5 +280,16 @@ export function initBar() {
     if (e.target.closest('[data-clear]')) set({ folderFilter: '' });
     else if (e.target.closest('[data-nodate]')) { noDate = !noDate; renderBar(state); if (input.value) { build(input.value); paint(); } input.focus(); }
   });
-  legend.addEventListener('click', (e) => { const b = e.target.closest('[data-folder]'); if (b) set({ folderFilter: state.folderFilter === b.dataset.folder ? '' : b.dataset.folder }); });
+  const pick = (e) => {
+    if (e.target.closest('[data-morefolders]')) { toggleFolders(folderPop.hidden); return; }
+    const b = e.target.closest('[data-folder]'); if (!b) return;
+    toggleFolders(false);
+    focusOn = b.dataset.folder;
+    set({ folderFilter: state.folderFilter === b.dataset.folder ? '' : b.dataset.folder });
+  };
+  legend.addEventListener('click', pick);
+  folderPop.addEventListener('click', pick);
+  document.addEventListener('pointerdown', (e) => { if (!folderPop.hidden && !e.target.closest('#legendPop, [data-morefolders]')) toggleFolders(false); });
+  new ResizeObserver(fitFolders).observe(bar);
+  document.fonts?.ready.then(() => { drawn = ''; fitFolders(); });
 }

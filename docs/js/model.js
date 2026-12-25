@@ -244,6 +244,21 @@ export const DEFAULT_CATS = [
   { id: 'uni', name: 'Uni', color: '#f28fb8' },
 ];
 const DEFAULT_ICON = { work: 'briefcase', uni: 'cap', personal: 'user' };
+// The folder filter in the top bar: which chips fit into `room`? The others go behind "+3" (`more` wide).
+// The chosen folder is always shown. → the positions of the chips to show
+export function fitChips(widths, room, { more = 0, gap = 0, chosen = -1 } = {}) {
+  const need = (list, rest) => list.reduce((n, i) => n + widths[i] + gap, 0) + (rest ? more + gap : 0) - gap;
+  const show = widths.map((_, i) => i);
+  while (show.length && need(show, show.length < widths.length) > room) {
+    let at = show.length - 1;
+    if (show[at] === chosen && at > 0) at--;
+    show.splice(at, 1);
+  }
+  return show;
+}
+// The part of the height that Day gets when nobody has moved the border: half. In a low window it gets up to 380 px, as
+// long as Calendar keeps 250 px, so the tasks of today are on the screen below the deadlines.
+export const dayShare = (height) => (height > 0 ? Math.max(0.5, Math.min(380 / height, 1 - 250 / height)) : 0.5);
 // A web link as people type it: "meet.google.com/abc" gets https://. '' = empty, null = not a link.
 export function webLink(text) {
   const s = String(text || '').trim();

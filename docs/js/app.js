@@ -5,7 +5,7 @@ import { todayStr, addDays, dayChange } from './model.js?v=1.0.108';
 import { icon } from './icons.js?v=1.0.108';
 import { initLayout, maximise, isMaximised, focusPanel, awayFromDay, showTab } from './layout.js?v=1.0.108';
 import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.108';
-import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar, keepBarText } from './cmdbar.js?v=1.0.108';
+import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar, keepBarText, foldersOpen, closeFolders } from './cmdbar.js?v=1.0.108';
 import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.108';
 import { showToast } from './toast.js?v=1.0.108';
 import { nextRow } from './focus.js?v=1.0.108';
@@ -59,6 +59,7 @@ const LAYERS = [
   [moreOpen, closeMore],
   [bellOpen, () => toggleBell(false)],
   [deadlinesOpen, closeDeadlines],
+  [foldersOpen, closeFolders],
   [editorOpen, closeEditor], // an editor lies in front of Help
   [eventEditorOpen, closeEventEditor],
   [goalEditorOpen, closeGoalEditor],

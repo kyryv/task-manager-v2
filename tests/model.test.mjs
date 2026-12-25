@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7, monthGrid, dayMarkers,
   addDays, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, skipChanges, isOverdue,
-  undoItem, newItemDay, dayChange, normEvent, completeChanges,
+  undoItem, newItemDay, dayChange, normEvent, completeChanges, fitChips, dayShare,
 } from '../docs/js/model.js';
 
 const TODAY = '2026-12-14'; // Monday — the date used in every Figma mockup
@@ -281,4 +281,24 @@ test('midnight at the end of a month: Calendar follows unless the user looks at 
   const s = { today: '2026-12-31', selected: '2026-12-31' };
   assert.deepEqual(dayChange({ ...s, month: { y: 2026, m: 11 } }, '2027-01-01'), { today: '2027-01-01', selected: '2027-01-01', month: { y: 2027, m: 0 } });
   assert.deepEqual(dayChange({ ...s, month: { y: 2027, m: 4 } }, '2027-01-01'), { today: '2027-01-01', selected: '2027-01-01' });
+});
+
+test('folder filter: the chips that fit, the others behind “+3”, and the chosen folder is always there', () => {
+  const w = [50, 60, 70, 80, 90], o = { more: 30, gap: 10 };
+  assert.deepEqual(fitChips(w, 390, o), [0, 1, 2, 3, 4], 'all fit exactly, no “+3”');
+  assert.deepEqual(fitChips(w, 389, o), [0, 1, 2, 3]);
+  assert.deepEqual(fitChips(w, 220, o), [0, 1], '50 + 60 + “+3” with gaps = 160, a third one needs 240');
+  assert.deepEqual(fitChips(w, 220, { ...o, chosen: 4 }), [0, 4]);
+  assert.deepEqual(fitChips(w, 10, { ...o, chosen: 4 }), [], 'no room at all');
+  assert.deepEqual(fitChips([], 100, o), []);
+});
+
+test('Day gets more of a low window, and Calendar always keeps enough', () => {
+  assert.equal(dayShare(800), 0.5);
+  assert.equal(dayShare(760), 0.5);
+  assert.equal(dayShare(0), 0.5, 'not on screen yet');
+  for (const h of [500, 560, 600, 650, 700, 750]) {
+    const day = dayShare(h) * h;
+    assert.ok(day >= h / 2 && day <= 380.001 && h - day >= 249.999, `${h}: ${day}`);
+  }
 });

@@ -28,9 +28,13 @@ export function hold(on) { if (held === on) return; held = on; if (!on) released
 
 const SNAP = 15;
 // `must`: how much of it must fit before the end of the schedule.
-function slotAt(grid, clientY, minutes, must = minutes) {
-  const r = grid.getBoundingClientRect(), first = firstHour(grid) * 60;
-  let m = first + ((clientY - r.top) / HOUR_PX) * 60 - minutes / 2;
+// `held`: { at, start } of a block that is already in the schedule. The pointer keeps its place in the block, and a block
+// that has hardly moved keeps its time. Other items hang on the pointer by their middle.
+const minuteAt = (grid, clientY) => firstHour(grid) * 60 + ((clientY - grid.getBoundingClientRect().top) / HOUR_PX) * 60;
+function slotAt(grid, clientY, minutes, must = minutes, held = null) {
+  const first = firstHour(grid) * 60;
+  let m = minuteAt(grid, clientY) - (held ? held.at : minutes / 2);
+  if (held && Math.abs(m - held.start) < SNAP / 2) return held.start;
   m = Math.round(m / SNAP) * SNAP;
   return Math.max(first, Math.min(LAST_HOUR * 60 - must, m));
 }
@@ -220,7 +224,7 @@ function placeNoDate(el, y) {
 // The page can scroll under a drag (mouse wheel): the box and the target follow.
 window.addEventListener('scroll', () => { if (drag && drag.noDate && !drag.bar && drag.at) { placeNoDate(drag.noDate, drag.at.clientY); move(drag.at); } });
 
-function start(e, item) {
+function start(e, item, y = e.clientY) { // y: where the item was pressed
   if (!item.isConnected) { // the list was redrawn between press and drag (e.g. right after a drop): use the new row
     const k = item.dataset.dragId ? '[data-drag-id="' + CSS.escape(item.dataset.dragId) + '"]' : item.dataset.dragEvent ? '[data-drag-event="' + CSS.escape(item.dataset.dragEvent) + '"]' + (item.dataset.on ? `[data-on="${item.dataset.on}"]` : '') : item.dataset.dragFolder ? '[data-drag-folder="' + CSS.escape(item.dataset.dragFolder) + '"]' : '';
     item = (k && [...document.querySelectorAll(k)].find((n) => n.offsetWidth)) || null;
@@ -242,6 +246,8 @@ function start(e, item) {
   document.body.append(ghost, hint);
   item.classList.add('dragging-src');
   drag = { id, t, item, day: item.dataset.on, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
+  const tl = item.closest('.tl-grid');
+  if (tl) drag.held = { at: minuteAt(tl, y) - item.dataset.s, start: +item.dataset.s };
   drag.sort = evId ? null : setupSort(item, e);
   drag.noDate = evId ? null : noDatePlace(t, e.clientY);
   drag.bar = dropBar(evId ? ['trash'] : undefined);
@@ -322,13 +328,13 @@ function move(e) {
     drag.target = { kind: 'trash' }; text = `Delete${drag.isEvent && isSeries(drag.t) ? ' (asks which dates)' : ' (you can undo)'}`;
   } else if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
     const moment = !drag.isEvent && isMoment(drag.t) && drag.t.due === tg.dataset.day; // a deadline on its own day keeps one time
-    const long = moment ? 30 : drag.minutes, m = slotAt(tg, e.clientY, long, drag.isEvent ? Math.min(60, long) : long); // an event can end after midnight
+    const long = moment ? 30 : drag.minutes, m = slotAt(tg, e.clientY, long, drag.isEvent ? Math.min(60, long) : long, drag.held); // an event can end after midnight
     const ind = tg.querySelector('.tl-drop');
     ind.hidden = false;
     ind.style.top = (m / 60 - firstHour(tg)) * HOUR_PX + 'px';
     ind.style.height = (long / 60) * HOUR_PX - 2 + 'px';
     ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${drag.isEvent ? endOf(movedTime(drag.t, fromMin(m))) : fromMin(m + drag.minutes)}`}`;
-    drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
+    if (m !== drag.held?.start) drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) }; // the same time: nothing to change
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');
     if (drag.isEvent && occursOn(drag.t, tg.dataset.day)) text = `Already on ${formatHeading(tg.dataset.day)}`;
@@ -431,7 +437,7 @@ export function initDnd() {
     pending = { x: e.clientX, y: e.clientY, item, touch: e.pointerType !== 'mouse', t0: Date.now(), ev: e };
     if (pending.touch) {
       hold(true);
-      pending.timer = setTimeout(() => { if (pending) { start(pending.ev, pending.item); pending = null; if (!drag) hold(false); } }, 350);
+      pending.timer = setTimeout(() => { if (pending) { start(pending.ev, pending.item, pending.y); pending = null; if (!drag) hold(false); } }, 350);
     }
   });
   document.addEventListener('pointermove', (e) => {
@@ -442,7 +448,7 @@ export function initDnd() {
     pending.ev = e;
     const dist = Math.hypot(e.clientX - pending.x, e.clientY - pending.y);
     if (pending.touch) { if (dist > 10) { clearTimeout(pending.timer); pending = null; hold(false); } return; } // a scroll, not a drag
-    if (dist > 6) { start(e, pending.item); pending = null; }
+    if (dist > 6) { start(e, pending.item, pending.y); pending = null; }
   }, { passive: false });
   document.addEventListener('pointerup', () => { if (rz) { rzEnd(true); return; } if (pending) { clearTimeout(pending.timer); pending = null; } end(true); hold(false); });
   document.addEventListener('pointercancel', () => { if (rz) { rzEnd(false); return; } if (pending) clearTimeout(pending.timer); pending = null; end(false); hold(false); });

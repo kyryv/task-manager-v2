@@ -4,6 +4,7 @@ import { loadPrefs, savePrefs } from './state.js?v=1.0.108';
 import { showToast } from './toast.js?v=1.0.108';
 import { history } from './undo.js?v=1.0.108';
 import { icon } from './icons.js?v=1.0.108';
+import { dayShare } from './model.js?v=1.0.108';
 
 const grid = document.getElementById('grid');
 const MIN_W = 320, MIN_H = 240, GAP = 12;
@@ -24,6 +25,8 @@ const firstCol = () => { const w = grid.clientWidth - GAP; return w > 2 * MIN_W 
 const mid = matchMedia('(max-width: 1199px) and (min-width: 900px)'), MID_COL = 0.56;
 const p = loadPrefs();
 let choose = !p.split && !p.tourDone, key, c, r;
+// r = ROW, exactly half: nobody has moved this border (or it was reset). Then the height of the window decides (model.js).
+const row = () => (r === ROW ? dayShare(grid.clientHeight - GAP) : r);
 if (choose && mid.matches) { choose = false; savePrefs({ split: { c: MID_COL, r: ROW } }); }
 function read() {
   key = mid.matches ? 'splitMid' : 'split';
@@ -36,16 +39,16 @@ const resetCol = () => (mid.matches ? MID_COL : firstCol());
 function clamp() {
   const w = grid.clientWidth - GAP, h = grid.clientHeight - GAP;
   if (w > 2 * MIN_W) c = Math.min(1 - MIN_W / w, Math.max(MIN_W / w, c));
-  if (h > 2 * MIN_H) r = Math.min(1 - MIN_H / h, Math.max(MIN_H / h, r));
+  if (h > 2 * MIN_H && r !== ROW) r = Math.min(1 - MIN_H / h, Math.max(MIN_H / h, r));
 }
 function apply() {
   if (choose && grid.clientWidth) { choose = false; c = firstCol(); save(); }
   clamp();
   grid.style.setProperty('--c', c.toFixed(4));
-  grid.style.setProperty('--r', r.toFixed(4));
+  grid.style.setProperty('--r', row().toFixed(4));
   const v = document.getElementById('splitV'), hz = document.getElementById('splitH');
   v.setAttribute('aria-valuenow', Math.round(c * 100)); v.setAttribute('aria-valuemin', '0'); v.setAttribute('aria-valuemax', '100');
-  hz.setAttribute('aria-valuenow', Math.round(r * 100)); hz.setAttribute('aria-valuemin', '0'); hz.setAttribute('aria-valuemax', '100');
+  hz.setAttribute('aria-valuenow', Math.round(row() * 100)); hz.setAttribute('aria-valuemin', '0'); hz.setAttribute('aria-valuemax', '100');
 }
 const save = () => savePrefs({ [key]: { c, r } });
 
@@ -79,8 +82,8 @@ function drag(el, axes) {
     let used = true;
     if (axes.includes('x') && e.key === 'ArrowLeft') c -= step;
     else if (axes.includes('x') && e.key === 'ArrowRight') c += step;
-    else if (axes.includes('y') && e.key === 'ArrowUp') r -= step;
-    else if (axes.includes('y') && e.key === 'ArrowDown') r += step;
+    else if (axes.includes('y') && e.key === 'ArrowUp') r = row() - step;
+    else if (axes.includes('y') && e.key === 'ArrowDown') r = row() + step;
     else if (e.key === 'Home' || e.key === 'Enter') { c = axes.includes('x') ? resetCol() : c; r = axes.includes('y') ? ROW : r; }
     else used = false;
     if (used) { e.preventDefault(); apply(); save(); }
