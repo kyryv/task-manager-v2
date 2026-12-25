@@ -183,7 +183,9 @@ function noDatePlace(t) {
   const r = at.getBoundingClientRect(), el = document.createElement('div');
   el.className = 'nodate'; el.dataset.drop = 'nodate';
   el.innerHTML = `${icon('close', 16)}<span>${t.date ? 'No date' : 'No deadline'}</span>`;
-  el.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${Math.max(r.height, 40)}px`;
+  // In a panel, it takes the free edge above and beside the heading. It must not go below it: the list has its frame there.
+  const edge = at.id === 'tabs' ? 0 : 8;
+  el.style.cssText = `left:${r.left - edge}px;top:${r.top - edge}px;width:${r.width + 2 * edge}px;height:${r.height + edge}px`;
   document.body.append(el);
   return el;
 }
