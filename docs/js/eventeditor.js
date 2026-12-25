@@ -1,16 +1,16 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.107';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.107';
-import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.107';
-import { shownDay, hasOtherDates } from './series.js?v=1.0.107';
-import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.107';
-import { icon } from './icons.js?v=1.0.107';
-import { showToast } from './toast.js?v=1.0.107';
-import { remember, giveBack } from './focus.js?v=1.0.107';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.107';
-import { openWindow, closeWindow } from './ui.js?v=1.0.107';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.107';
+import { state, subscribe } from './state.js?v=1.0.108';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.108';
+import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.108';
+import { shownDay, hasOtherDates } from './series.js?v=1.0.108';
+import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.108';
+import { icon } from './icons.js?v=1.0.108';
+import { showToast } from './toast.js?v=1.0.108';
+import { remember, giveBack } from './focus.js?v=1.0.108';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.108';
+import { openWindow, closeWindow } from './ui.js?v=1.0.108';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.108';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
