@@ -161,7 +161,12 @@ export function skipChanges(t, tasks, { now = Date.now(), today = todayStr(), re
 // Not repeating: the task is done. Repeating: a done copy is kept for history (new id, no repeat, no parent),
 // the task moves one step on, a count goal restarts at 0, and its done steps become active again.
 // withSteps ("Complete all"): the open steps are done too. For a repeating task they are open again for the next date.
-export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = newId, rec = null, withSteps = false } = {}) {
+// The copy's id says which date was completed: two devices that complete the same date make one record in Done, not two.
+export function doneId(t, tasks) {
+  const id = `${t.id}-${t.date || t.due}`;
+  return (t.date || t.due) && id.length <= 200 && !tasks.some((x) => x.id === id) ? id : newId();
+}
+export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = () => doneId(t, tasks), rec = null, withSteps = false } = {}) {
   if (!t.repeat) return [t, ...(withSteps ? tasks.filter((k) => k.parent === t.id && k.status === 'active') : [])].map((k) => ({ ...k, status: 'done', closedAt: now, updated: now }));
   const copy = { ...t, id: id(), repeat: '', parent: '', status: 'done', closedAt: now, updated: now };
   const moved = { ...t, ...advance(t, today, rec), updated: now };

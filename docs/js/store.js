@@ -7,10 +7,11 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
-  writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence,
+  writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence, arrayUnion, arrayRemove, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { normGoal } from './goals-model.js?v=1.0.110';
+import { oddKeys, isPart } from './merge.js?v=1.0.110';
 import { normReminder } from './reminders-model.js?v=1.0.110';
 import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.110';
 
@@ -69,7 +70,7 @@ onAuthStateChanged(auth, async (u) => {
   if (last && last !== u.uid) {
     showGate('Switching account…');
     try { await terminate(db); await clearIndexedDbPersistence(db); } catch {}
-    try { localStorage.removeItem(ALLOWED_OK + last); } catch {}
+    try { localStorage.removeItem(ALLOWED_OK + last); localStorage.removeItem('tm2.journal'); } catch {}
     localStorage.setItem(LAST_UID, u.uid);
     location.reload();
     return;
@@ -120,61 +121,89 @@ const goalsCol = () => collection(db, 'users', current.uid, 'goals');     // v2 
 const logsCol = () => collection(db, 'users', current.uid, 'goallog');    // v2 only: daily amounts
 const remsCol = () => collection(db, 'users', current.uid, 'reminders');  // v2 only: reminders + read state
 const monthDaysCol = () => collection(db, 'users', current.uid, 'taskdays'); // v2 only: the day of the month a monthly task is meant for
+const notesCol = () => collection(db, 'users', current.uid, 'latenotes'); // v2 only: "changed without a connection", for the other devices (merge.js)
 const settingsDoc = () => doc(db, 'users', current.uid, 'meta', 'v2prefs'); // v2 only: settings that follow the account
 
+// → [items, { odd: { id: fields that the next patch must write too }, parts: { id: perhaps only a patch }, pendingIds: with a change on its way }]
+function read(kind, snap, normalise) {
+  const list = [], odd = new Map(), parts = {}, pendingIds = new Set();
+  snap.docs.forEach((d) => {
+    const raw = d.data();
+    if (d.metadata.hasPendingWrites) pendingIds.add(d.id);
+    if (isPart(raw)) { parts[d.id] = raw; return; }
+    const n = normalise(kind === 'tasks' ? raw : { ...raw, id: d.id });
+    const keys = oddKeys(raw, n);
+    if (keys.length) odd.set(n.id, keys);
+    list.push(n);
+  });
+  return [list, { odd, parts, pendingIds }];
+}
+const META = { includeMetadataChanges: true };
 // Live sync. onTasks(list, info) gets the whole normalised list on every change; onCats(items) the folders;
 // onTimes(map) the times of day { taskId: { start, minutes } }. Returns a function that stops listening.
-export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}, onReminders = () => {}, onMonthDays = () => {}) {
+export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}, onReminders = () => {}, onMonthDays = () => {}, onNotes = () => {}) {
   // includeMetadataChanges: also report when the server confirms the cached copy
   // (otherwise an unchanged list never says "from the server" — a v1 bug fixed the same way).
   const u1 = onSnapshot(tasksCol(), { includeMetadataChanges: true }, (snap) => {
-    onTasks(snap.docs.map((d) => norm(d.data())), { fromCache: snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites });
+    const [list, info] = read('tasks', snap, norm);
+    onTasks(list, { ...info, fromCache: snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites });
   }, (e) => onTasks(null, { error: e }));
   // onCats(list, known): an empty answer from this device's own memory does not mean that the account has no folders.
-  const u2 = onSnapshot(catsDoc(), { includeMetadataChanges: true }, (snap) => onCats(normCats(snap.exists() ? snap.data().items : null), snap.exists() || !snap.metadata.fromCache), () => onCats(normCats(null), false));
-  const u3 = onSnapshot(timesCol(), (snap) => {
-    const map = {};
-    snap.docs.forEach((d) => { const v = d.data(); if (/^\d\d:\d\d$/.test(v.start || '')) map[d.id] = { start: v.start, minutes: Math.max(15, +v.minutes || 60) }; });
-    onTimes(map);
+  const u2 = onSnapshot(catsDoc(), { includeMetadataChanges: true }, (snap) => onCats(normCats(snap.exists() ? snap.data().items : null), snap.exists() || !snap.metadata.fromCache, snap.exists()), () => onCats(normCats(null), false));
+  const u3 = onSnapshot(timesCol(), META, (snap) => {
+    const map = {}, waits = new Set();
+    snap.docs.forEach((d) => { const v = d.data(); if (d.metadata.hasPendingWrites) waits.add(d.id); if (/^\d\d:\d\d$/.test(v.start || '')) map[d.id] = { start: v.start, minutes: Math.max(15, +v.minutes || 60), updated: +v.updated || 0 }; });
+    onTimes(map, waits);
   }, () => onTimes({}));
-  const u4 = onSnapshot(eventsCol(), (snap) => onEvents(snap.docs.map((d) => normEvent({ ...d.data(), id: d.id }))), () => onEvents([]));
+  const u4 = onSnapshot(eventsCol(), META, (snap) => onEvents(...read('events', snap, normEvent)), () => onEvents([]));
   const u5 = onSnapshot(settingsDoc(), (snap) => onSettings(snap.exists() ? snap.data() : null), () => {});
-  const u6 = onSnapshot(goalsCol(), (snap) => onGoals(snap.docs.map((d) => normGoal({ ...d.data(), id: d.id }))), () => onGoals([]));
+  const u6 = onSnapshot(goalsCol(), META, (snap) => onGoals(...read('goals', snap, normGoal)), () => onGoals([]));
   const u7 = onSnapshot(logsCol(), (snap) => {
     const map = {};
     snap.docs.forEach((d) => { const v = d.data(); if (+v.amount) map[d.id] = +v.amount; });
     onLogs(map);
   }, () => onLogs({}));
-  const u8 = onSnapshot(remsCol(), (snap) => onReminders(snap.docs.map((d) => normReminder({ ...d.data(), id: d.id }))), () => onReminders([]));
+  const u8 = onSnapshot(remsCol(), META, (snap) => onReminders(...read('reminders', snap, normReminder)), () => onReminders([]));
   const u9 = onSnapshot(monthDaysCol(), (snap) => {
     const map = {};
     snap.docs.forEach((d) => { const v = normMonthDay(d.data()); if (v) map[d.id] = v; });
     onMonthDays(map);
   }, () => onMonthDays({}));
-  return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); };
+  const u10 = onSnapshot(notesCol(), (snap) => onNotes(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), () => {});
+  return () => { u10(); u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); };
 }
 
-// Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,
-// saves times of day and folders. Resolves when the server has the change (the local cache updates at once).
-export async function write({ tasks = [], removed = [], times = [], removedTimes = [], monthDays = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], removedGoals = [], logs = [], reminders = [], removedReminders = [] }) {
+// Saves a job of sync.js. A new item is written as a whole (tasks: all 18 fields — v1 reads missing fields as defaults), a
+// changed one as a patch. Resolves when the server has the change (the local cache updates at once).
+const COL = { tasks: tasksCol, events: eventsCol, goals: goalsCol, reminders: remsCol };
+const NORM = { tasks: norm, events: normEvent, goals: normGoal, reminders: normReminder };
+function patchOps(ref, id, p, odd, item) {
+  const v = { id, ...p.set };
+  p.gone.forEach((k) => { v[k] = deleteField(); });
+  Object.entries(p.inc).forEach(([k, n]) => { v[k] = increment(n); });
+  Object.entries(p.add).forEach(([k, l]) => { v[k] = arrayUnion(...l); });
+  (odd || []).forEach((k) => { v[k] = item[k] === undefined ? deleteField() : item[k]; });
+  const out = [(b) => b.set(ref, v, { merge: true })];
+  Object.entries(p.drop).forEach(([k, l]) => !(odd || []).includes(k) && out.push((b) => b.set(ref, { [k]: arrayRemove(...l) }, { merge: true })));
+  return out;
+}
+export async function write({ items = [], times = [], logs = [], monthDays = [], folders = null, settings = null, note = null }) {
   const ops = [];
-  tasks.forEach((t) => { const n = norm(t); ops.push((b) => b.set(doc(tasksCol(), n.id), n)); });
-  removed.forEach((id) => ops.push((b) => b.delete(doc(tasksCol(), String(id)))));
-  times.forEach(([id, v]) => ops.push((b) => b.set(doc(timesCol(), String(id)), { start: v.start, minutes: v.minutes, updated: Date.now() })));
-  removedTimes.forEach((id) => ops.push((b) => b.delete(doc(timesCol(), String(id)))));
-  monthDays.forEach(([id, v]) => ops.push((b) => (v ? b.set(doc(monthDaysCol(), String(id)), { day: v.day, at: v.at, updated: Date.now() }) : b.delete(doc(monthDaysCol(), String(id))))));
-  events.forEach((e) => { const n = normEvent(e); ops.push((b) => b.set(doc(eventsCol(), n.id), n)); });
-  removedEvents.forEach((id) => ops.push((b) => b.delete(doc(eventsCol(), String(id)))));
-  reminders.forEach((r) => { const n = normReminder(r); ops.push((b) => b.set(doc(remsCol(), n.id), n)); });
-  removedReminders.forEach((id) => ops.push((b) => b.delete(doc(remsCol(), String(id)))));
-  goals.forEach((g) => { const n = normGoal(g); ops.push((b) => b.set(doc(goalsCol(), n.id), n)); });
-  removedGoals.forEach((id) => ops.push((b) => b.delete(doc(goalsCol(), String(id)))));
-  logs.forEach(([key, amount]) => {
-    const i = key.lastIndexOf('_');
-    ops.push((b) => (amount ? b.set(doc(logsCol(), key), { goal: key.slice(0, i), date: key.slice(i + 1), amount, updated: Date.now() }) : b.delete(doc(logsCol(), key))));
+  items.forEach((x) => {
+    const ref = doc(COL[x.kind](), String(x.id));
+    if (x.remove) ops.push((b) => b.delete(ref));
+    else if (x.whole) { const n = NORM[x.kind](x.item); ops.push((b) => b.set(ref, n)); }
+    else ops.push(...patchOps(ref, x.id, x.patch, x.odd, NORM[x.kind](x.item)));
   });
-  if (categories) ops.push((b) => b.set(catsDoc(), { items: categories }));
-  if (settings) ops.push((b) => b.set(settingsDoc(), { ...settings, updated: Date.now() }, { merge: true }));
+  times.forEach(({ id, value: v, at }) => ops.push((b) => (v ? b.set(doc(timesCol(), String(id)), { start: v.start, minutes: v.minutes, updated: at }) : b.delete(doc(timesCol(), String(id))))));
+  monthDays.forEach(([id, v]) => ops.push((b) => (v ? b.set(doc(monthDaysCol(), String(id)), { day: v.day, at: v.at, updated: Date.now() }) : b.delete(doc(monthDaysCol(), String(id))))));
+  logs.forEach(({ key, prior, amount, whole, remove }) => {
+    const i = key.lastIndexOf('_'), ref = doc(logsCol(), key);
+    ops.push((b) => (remove ? b.delete(ref) : b.set(ref, { goal: key.slice(0, i), date: key.slice(i + 1), amount: whole ? amount : increment(amount - prior), updated: Date.now() }, { merge: true })));
+  });
+  if (folders) ops.push((b) => (folders.fresh ? b.set(catsDoc(), { items: arrayUnion(...folders.fresh) }, { merge: true }) : b.set(catsDoc(), { items: folders.all })));
+  if (settings && Object.keys(settings).length) ops.push((b) => b.set(settingsDoc(), { ...settings, updated: Date.now() }, { merge: true }));
+  if (note) ops.push((b) => b.set(doc(notesCol(), note.id), { at: note.at, items: note.items }));
   const commits = [];
   for (let i = 0; i < ops.length; i += 450) { // Firestore allows 500 writes per batch
     const b = writeBatch(db);
@@ -182,6 +211,12 @@ export async function write({ tasks = [], removed = [], times = [], removedTimes
     commits.push(b.commit());
   }
   await Promise.all(commits);
+}
+
+export async function dropNotes(ids) {
+  const b = writeBatch(db);
+  ids.slice(0, 450).forEach((id) => b.delete(doc(notesCol(), id)));
+  await b.commit();
 }
 
 // Everything of the signed-in user, from the server when online (for backups).

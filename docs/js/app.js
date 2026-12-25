@@ -9,13 +9,13 @@ import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar, k
 import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.110';
 import { showToast } from './toast.js?v=1.0.110';
 import { nextRow } from './focus.js?v=1.0.110';
-import { undoLast } from './actions.js?v=1.0.110';
+import { undoLast, bothChanged } from './actions.js?v=1.0.110';
 import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.110';
 import { initTimePicker, notATime } from './timepick.js?v=1.0.110';
 import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.110';
 import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.110';
 import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.110';
-import { useBackend, unsaved, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, applyTheme } from './sync.js?v=1.0.110';
+import { useBackend, unsaved, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, openJournal, applyTheme } from './sync.js?v=1.0.110';
 import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.110';
 import { initFolders, inFolder, leaveFolder, moreOpen, closeMore } from './folders.js?v=1.0.110';
 import { initGoals } from './goals.js?v=1.0.110';
@@ -143,10 +143,11 @@ if (new URLSearchParams(location.search).has('demo')) {
   });
   const user = await store.ready; // the sign-in screen stays up until then
   setAccount(user.email, () => store.logOut());
-  useBackend({ write: store.write, readAll: store.readAll });
+  useBackend({ write: store.write, readAll: store.readAll, dropNotes: store.dropNotes });
   set({ user, foldersKnown: false, loaded: false });
+  openJournal(bothChanged);
   show();
-  store.listen(receiveTasks, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays);
+  store.listen(receiveTasks, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes);
 }
 
 // A new version: save what is typed, then reload. The editors save when they close; the add bar keeps its text.

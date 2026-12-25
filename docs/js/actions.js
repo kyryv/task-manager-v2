@@ -4,6 +4,7 @@ import { state, savePrefs } from './state.js?v=1.0.110';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.110';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.110';
 import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.110';
+import { joinNotes } from './merge.js?v=1.0.110';
 import { showToast } from './toast.js?v=1.0.110';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.110';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.110';
@@ -434,6 +435,68 @@ export async function askRestore(x, giveBackItem, reopen) {
   const back = async () => { await giveBackItem(x.id); reopen(); };
   if (windowOpen()) { showToast(said, back, null, 'Restore'); return; }
   if (await ask({ title: said, text: 'It is in Trash, with everything that you typed here.', cancel: 'Leave it in Trash', buttons: [{ label: 'Restore', value: 1, kind: 'primary' }] })) back();
+}
+// Two devices changed the same field, and one of them had no connection, so it did not know about the other change. The
+// newer change stays; notes keep the text of both. list = [{ kind, id, at, fields: [{ field, mine, other, newer }], closedAt }] (sync.js)
+const FIELD_WORDS = { title: 'Title', desc: 'Notes', date: 'Date', due: 'Deadline', repeat: 'Repeat', cat: 'Folder', parent: 'Part of', status: 'State', state: 'State', t: 'Time', start: 'Time', end: 'Time', endNext: 'Time',
+  goal: 'Goal', place: 'Place', link: 'Link', target: 'Amount', unit: 'Unit', before: 'Reminder', at: 'Reminder', time: 'Reminder', off: 'Reminder' };
+const STATE_WORDS = { active: 'open', done: 'completed', deleted: 'in Trash', paused: 'paused' };
+function inWords(field, v) {
+  if (field === 't') return v ? v.start : 'none';
+  if (field === 'date' || field === 'due') return v ? formatDay(v, state.today) : 'none';
+  if (field === 'repeat') return v ? repeatLabel(v) : 'none';
+  if (field === 'cat') return folderName(v);
+  if (field === 'status' || field === 'state') return STATE_WORDS[v] || v;
+  if (['title', 'place', 'start', 'goal', 'target', 'unit'].includes(field)) return v === '' ? 'none' : `“${short(String(v))}”`;
+  return '';
+}
+// The question waits until nobody is typing and no window or editor is open.
+const busy = () => windowOpen() || !!document.querySelector('.sheet:not([hidden])') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
+let clashAsk = Promise.resolve();
+export async function bothChanged(list) {
+  const itemOf = (c) => (c.kind === 'times' ? find(c.id) : state[c.kind].find((x) => x.id === c.id));
+  const nameOf = (c) => { const x = itemOf(c) || {}, of = x.target ? find(x.target) || findEvent(x.target) || findGoal(x.target) : c.kind === 'goals' && !x.title ? find(c.id) : x; return (of && of.title) || 'An item'; };
+  // The versions to save: `older` = with the changes that lost.
+  const build = (older, updated) => {
+    const out = { tasks: [], events: [], goals: [], reminders: [], times: {} };
+    list.forEach((c) => {
+      const x = itemOf(c); if (!x) return;
+      if (c.kind === 'times') { const f = c.fields[0]; out.times[c.id] = ((f.newer === 'mine') !== older ? f.mine : f.other) || null; return; }
+      const v = { ...x };
+      c.fields.forEach((f) => {
+        const [a, b] = f.newer === 'mine' ? [f.mine, f.other] : [f.other, f.mine];
+        v[f.field] = f.field === 'desc' ? joinNotes(a, b, NOTES_MAX) ?? a : older ? b : a;
+        if (f.field === 'status') v.closedAt = v.status === 'active' ? 0 : x.closedAt || (c.closedAt && c.closedAt[0]) || c.at;
+      });
+      if (c.fields.some((f) => v[f.field] !== f.other)) out[c.kind].push({ ...v, updated: updated || Math.max(x.updated, c.at) });
+    });
+    return out;
+  };
+  list = list.filter(itemOf); if (!list.length) return;
+  const order = Object.keys(FIELD_WORDS);
+  list.forEach((c) => c.fields.sort((a, b) => order.indexOf(a.field) - order.indexOf(b.field)));
+  const now = build(false);
+  if (now.tasks.length + now.events.length + now.goals.length + now.reminders.length + Object.keys(now.times).length) apply(now);
+  clashAsk = clashAsk.then(async () => {
+    while (busy()) await pause(1000);
+    // A field that was changed again meanwhile is settled.
+    const stays = (c, f) => { const cur = c.kind === 'times' ? state.times[c.id] || '' : itemOf(c)[f.field] ?? '', a = f.newer === 'mine' ? f.mine : f.other; return f.field === 'desc' || JSON.stringify(cur) === JSON.stringify(a || ''); };
+    list = list.filter(itemOf).map((c) => ({ ...c, fields: c.fields.filter((f) => stays(c, f)) })).filter((c) => c.fields.length);
+    if (!list.length) return;
+    const lines = [], choice = list.some((c) => c.fields.some((f) => f.field !== 'desc'));
+    list.forEach((c) => {
+      const said = new Set();
+      c.fields.forEach((f) => {
+        const word = FIELD_WORDS[f.field] || 'Details'; if (said.has(word)) return; said.add(word);
+        const [a, b] = (f.newer === 'mine' ? [f.mine, f.other] : [f.other, f.mine]).map((v) => inWords(f.field, v));
+        lines.push(`${list.length > 1 ? `“${short(nameOf(c))}” · ` : ''}${word}: ${f.field === 'desc' ? 'the texts of both devices are kept.' : a && b ? `${a} is newer and stays. The other change was ${b}.` : 'the newer change stays.'}`);
+      });
+    });
+    const title = list.length === 1 ? `“${short(nameOf(list[0]))}” was changed on two devices` : `${list.length} items were changed on two devices`;
+    const text = [...lines.slice(0, 6), ...(lines.length > 6 ? [`… and ${lines.length - 6} more`] : [])].join('\n');
+    const older = await ask({ title, text, cancel: '', buttons: choice ? [{ label: 'Use the older one', value: 1 }, { label: 'Keep the newer one', value: 0, kind: 'primary' }] : [{ label: 'OK', value: 0, kind: 'primary' }] });
+    if (older) await change(() => build(true, Date.now()), `The older change is back${list.length === 1 ? `: “${short(nameOf(list[0]))}”` : ''}`);
+  }).catch(() => {});
 }
 export const sayGone = (id, title) => { if (!purgedHere(id)) showToast(`“${short(title)}” was deleted for good on another device`); };
 export function restoreHabit(id) {
