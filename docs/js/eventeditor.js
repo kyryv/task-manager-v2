@@ -1,16 +1,16 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.101';
-import { updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.101';
-import { isSeries, occursOn, seriesText } from './model.js?v=1.0.101';
-import { shownDay, hasOtherDates } from './series.js?v=1.0.101';
-import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.101';
-import { icon } from './icons.js?v=1.0.101';
-import { showToast } from './toast.js?v=1.0.101';
-import { remember, giveBack } from './focus.js?v=1.0.101';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.101';
-import { openWindow, closeWindow } from './ui.js?v=1.0.101';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.101';
+import { state, subscribe } from './state.js?v=1.0.102';
+import { updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.102';
+import { isSeries, occursOn, seriesText } from './model.js?v=1.0.102';
+import { shownDay, hasOtherDates } from './series.js?v=1.0.102';
+import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.102';
+import { icon } from './icons.js?v=1.0.102';
+import { showToast } from './toast.js?v=1.0.102';
+import { remember, giveBack } from './focus.js?v=1.0.102';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.102';
+import { openWindow, closeWindow } from './ui.js?v=1.0.102';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.102';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
