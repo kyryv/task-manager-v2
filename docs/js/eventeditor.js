@@ -1,7 +1,7 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.109';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.109';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.109';
 import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.109';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.109';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.109';
@@ -18,7 +18,7 @@ const find = (id) => state.events.find((e) => e.id === id);
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];
 // openDay = the date of a repeating event that the editor shows. cameFrom = the event and the date before the last
 // change: after Undo the editor goes back there.
-let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0;
+let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0, title = ''; // title: for the message when the event is gone
 
 /* ---------- date and time: the same row and the same rules in the editor (ids ev…) and in "New event" (ids ne…) ---------- */
 // An empty time means all day.
@@ -51,7 +51,7 @@ export function openEventEditor(id, day = '') {
   if (editorOpen()) closeEditor();
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'event' })); // the goal editor lets go of the sheet
   lastFocus = remember();
-  openId = id; openDay = day; cameFrom = null;
+  openId = id; openDay = day; cameFrom = null; title = find(id).title;
   startEdits(id);
   render();
   sheet.hidden = false;
@@ -179,7 +179,13 @@ export function initEventEditor() {
     if (!openId || afterPress(sync)) return;
     let e = find(openId);
     if (!e && cameFrom && find(cameFrom.id)) { openId = cameFrom.id; openDay = cameFrom.day; cameFrom = null; e = find(openId); }
-    if (!e || e.status === 'deleted') { closeEventEditor(); return; }
+    if (!e || e.status === 'deleted') {
+      const id = openId, day = openDay, was = title;
+      closeEventEditor();
+      if (!e) sayGone(id, was); else if (deletedElsewhere(e)) askRestore(e, restoreEvent, () => openEventEditor(id, day));
+      return;
+    }
+    title = e.title;
     paint(e);
     [['evTitle', e.title], ['evDesc', e.desc], ['evPlace', e.place], ['evLink', e.link]].forEach(([id, val]) => follow(sheet.querySelector('#' + id), val));
     const sig = sigOf(e);

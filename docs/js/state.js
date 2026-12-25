@@ -9,7 +9,10 @@ export const state = {
   tasks: [],             // normalised v1 tasks
   folders: [],           // normalised categories (with parent + icon)
   foldersKnown: true,    // false until the account's own folder list has arrived (app.js)
+  loaded: true,          // false until the account's own tasks have arrived (app.js, sync.js)
   sync: 'Loading…',
+  syncSlow: false,       // saving or loading takes long
+  refused: '',           // the database refused the last change: its code
   today: todayStr(),
   selected: todayStr(),  // the date Day and Calendar share
   month: null,           // { y, m } shown in Calendar

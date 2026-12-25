@@ -134,17 +134,19 @@ if (new URLSearchParams(location.search).has('demo')) {
   set({ demo: true, tasks, folders, events, goals, logs, reminders, sync: 'Demo data', times: { d7: { start: '17:00', minutes: 60 }, d14: { start: '10:00', minutes: 30 } } });
   show();
 } else {
-  const store = await import('./store.js?v=1.0.109');
+  const store = await import('./store.js?v=1.0.109').catch(() => { // the first start without a connection: nothing is stored on this device yet
+    const again = document.getElementById('gateRetry');
+    document.getElementById('gate').hidden = again.hidden = false;
+    document.getElementById('gateMsg').textContent = 'No connection. The app could not be loaded completely.';
+    again.onclick = () => location.reload();
+    return new Promise(() => {});
+  });
   const user = await store.ready; // the sign-in screen stays up until then
   setAccount(user.email, () => store.logOut());
   useBackend({ write: store.write, readAll: store.readAll });
-  set({ user, foldersKnown: false });
+  set({ user, foldersKnown: false, loaded: false });
   show();
-  store.listen((list, info) => {
-    if (!list) { set({ sync: 'Not connected' }); return; }
-    receiveTasks(list);
-    if (!/Saving|Not saved/.test(state.sync)) set({ sync: info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline') : 'All saved' });
-  }, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays);
+  store.listen(receiveTasks, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays);
 }
 
 // A new version: save what is typed, then reload. The editors save when they close; the add bar keeps its text.

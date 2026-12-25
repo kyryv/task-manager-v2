@@ -89,7 +89,7 @@ function renderCalendar(s) {
   }).join('');
   const wk = weekProgress(tasks, s.today);
   el.innerHTML = `<div class="phead">
-      <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}${wk.done || wk.left ? `<p class="wkprog" title="Tasks finished since Monday, and open tasks up to Sunday (late ones too)">This week: <b>${wk.done} done</b> · ${wk.left} left</p>` : ''}<span class="grow"></span>
+      <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}${s.loaded && (wk.done || wk.left) ? `<p class="wkprog" title="Tasks finished since Monday, and open tasks up to Sunday (late ones too)">This week: <b>${wk.done} done</b> · ${wk.left} left</p>` : ''}<span class="grow"></span>
       <button type="button" class="btn" data-act="new-event" title="Add an event on ${formatHeading(s.selected)}">${icon('plus', 16)}Event</button>
     </div>
     <div class="cal">

@@ -3,7 +3,7 @@
 import { state, loadPrefs } from './state.js?v=1.0.109';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto } from './model.js?v=1.0.109';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.109';
 import { icon } from './icons.js?v=1.0.109';
 import { folderDisplay } from './folders.js?v=1.0.109';
 import { habitsForDay } from './goals.js?v=1.0.109';
@@ -75,11 +75,15 @@ function noTasks(tasks, events, done = 0, later = 0) {
   const text = !evs.length ? (later ? 'No other tasks.' : done ? 'Everything for today is done.' : sel === today ? 'Nothing for today.' : `Nothing planned for ${formatHeading(sel)}.`)
     : `No ${later ? 'other ' : ''}tasks${done ? ' left' : ''}. ${plural(evs.length, 'event', 'events')}${name ? `${evs.length > 1 ? (sel === today ? ', next' : ', first') : ''}: <b>${esc(name.title)}</b>${name.start ? ' at ' + name.start : ''}` : ''}.`;
   const goals = new Map(state.goals.map((g) => [g.id, g]));
+  if (!state.loaded) return '';
   const free = withoutDay(tasks, state.tasks).filter((t) => !isQuest(t, goals)).sort(byTime({}));
   return `<div class="empty dayfree"><p>${text}</p><button type="button" class="btn" data-act="add-task">${icon('plus', 16)}Add a task</button>${free.length
     ? `<button type="button" class="btn" data-undated aria-expanded="${state.showUndated}">${state.showUndated ? 'Hide tasks without a day' : plural(free.length, 'task', 'tasks') + ' without a day'}</button>` : ''}</div>${
     free.length && state.showUndated ? `<ul class="rows">${free.map((t) => row(t)).join('')}</ul>` : ''}`;
 }
+// The tasks have not arrived: an empty day would look as if everything was lost.
+const wait = () => waitText({ loaded: state.loaded, sync: state.sync, slow: state.syncSlow });
+const waiting = () => (wait() ? `<div class="empty dayfree" role="status"><p>${wait()}</p>${state.sync === 'Not connected' ? '<button type="button" class="btn" data-reload>Reload the app</button>' : ''}</div>` : '');
 function lists(tasks, events) {
   const sel = state.selected, today = state.today, order = byTime(state.times);
   const doneBtn = (n) => n ? `<button type="button" class="chip" data-showdone aria-expanded="${state.showDone}">${state.showDone ? 'Hide done' : '+' + n + ' done'}</button>` : '';
@@ -101,6 +105,7 @@ function lists(tasks, events) {
     const open = tasks.filter((t) => isActive(t) && (t.date === sel || t.due === sel)).sort(order);
     const html = section('open', 'overdue', 'overdue', `STILL OPEN · ${open.length}`, open, { dateLabel: formatDay(sel, today), dateCls: 'overdue' }, doneBtn(done.length))
       + (state.showDone && done.length ? `<ul class="rows">${done.map((t) => row(t)).join('')}</ul>` : '');
+    if (!state.loaded) return html;
     return html || `<p class="empty">Nothing was left open on ${formatHeading(sel)}.${done.length ? ' ' + doneBtn(done.length) : ''}</p>`;
   }
   const due = tasks.filter((t) => isActive(t) && t.due === sel).sort(order);
@@ -184,7 +189,7 @@ export function renderDay(s, tasks, events = []) {
       <span class="grow"></span>
       <button type="button" class="chip dl7" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlPop" aria-label="${nearName(near)}" title="Show these deadlines">${icon('deadline', 16)}<span>${nearText(near)}</span></button>
     </div>
-    <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${lists(tasks, events)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
+    <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${waiting()}${lists(tasks, events)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
   renderDlBtn(near, s.today);
   el.querySelector('.daylist').scrollTop = listScroll;
   const tl = el.querySelector('[data-tl]');
@@ -199,7 +204,7 @@ const nearText = (n) => (!n.late.length && !n.today.length ? `${plural(n.next.le
   : [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`].filter(Boolean).join(' · ') + (n.next.length ? `<span class="nx"> · ${n.next.length} next 7 days</span>` : ''));
 // Phones: narrow ones leave out the third part (app.css .dlbtn .np); the list has them all.
 const nearShort = (n) => [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`]
-  .filter(Boolean).map((x, i) => `<span class="np">${i ? '&nbsp;· ' : ''}${x}</span>`).join('') || 'Nothing due soon';
+  .filter(Boolean).map((x, i) => `<span class="np">${i ? '&nbsp;· ' : ''}${x}</span>`).join('') || (state.loaded ? 'Nothing due soon' : /^(Offline|Not)/.test(state.sync) ? 'Not loaded' : 'Loading…');
 const nearName = (n) => `Deadlines: ${n.late.length} late, ${n.today.length} today, ${n.next.length} in the next 7 days`;
 let dlList = [], dlToday = '';
 function renderDlBtn(near, today) {
@@ -225,7 +230,7 @@ function paintDl() {
   p.innerHTML = `<p class="dlhead">${icon('deadline', 16)}Deadlines${dlList.some((t) => t.due <= dlToday) ? ' up to' : ' in'} the next 7 days</p>` + (dlList.length
     ? `<ul>${dlList.map((t) => { const f = state.folders.find((x) => x.id === t.cat);
         return `<li><button type="button" class="dlrow" data-dl="${esc(t.id)}"><span class="dot" style="background:${esc(f ? f.color : 'var(--accent)')}"></span><span class="t">${esc(t.title)}</span><span class="d ${t.due < dlToday ? 'overdue' : t.due <= addDays(dlToday, 1) ? 'soon' : ''}">${formatDay(t.due, dlToday)}</span></button></li>`; }).join('')}</ul>`
-    : '<p class="empty">Nothing due in the next 7 days.</p>');
+    : `<p class="empty">${wait() || 'Nothing due in the next 7 days.'}</p>`);
 }
 let dlAnchor = null;
 function toggleDl(force, anchor) {
@@ -244,6 +249,7 @@ function toggleDl(force, anchor) {
     if (ul) ul.style.maxHeight = rows.length > 4 ? (rows[4].offsetTop - rows[0].offsetTop - 4) + 'px' : '';
     p.focus(); }
 }
+document.getElementById('p-day').addEventListener('click', (e) => { if (e.target.closest('[data-reload]')) location.reload(); });
 document.getElementById('dlBtn')?.addEventListener('click', (e) => toggleDl(undefined, e.currentTarget));
 document.getElementById('p-day')?.addEventListener('click', (e) => { const c = e.target.closest('.dl7'); if (c) toggleDl(undefined, c); });
 document.addEventListener('click', (e) => { const p = document.getElementById('dlPop'); if (p && !p.hidden && !e.target.closest('#dlPop, #dlBtn, .dl7')) toggleDl(false); });

@@ -24,11 +24,13 @@ const gate = document.getElementById('gate');
 const gateMsg = document.getElementById('gateMsg');
 const gateBtn = document.getElementById('gateBtn');
 const gateOut = document.getElementById('gateOut');
-function showGate(msg, { signIn = false, other = false } = {}) {
+const gateRetry = document.getElementById('gateRetry');
+function showGate(msg, { signIn = false, other = false, retry = false } = {}) {
   gate.hidden = false;
   gateMsg.textContent = msg;
   gateBtn.hidden = !signIn;
   gateOut.hidden = !other;
+  gateRetry.hidden = !retry;
 }
 
 let resolveReady;
@@ -53,7 +55,7 @@ gateBtn.onclick = async () => {
     if (/popup-blocked|operation-not-supported|cancelled-popup|web-storage/i.test(e.code || '')) {
       try { await signInWithRedirect(auth, provider); return; } catch (e2) { err = e2; }
     }
-    showGate(err.code === 'auth/popup-closed-by-user' ? 'Sign in to see your tasks.' : 'Sign-in failed: ' + (err.code || err.message), { signIn: true });
+    showGate(err.code === 'auth/popup-closed-by-user' ? 'Sign in to see your tasks.' : err.code === 'auth/network-request-failed' ? 'No connection. Sign in again when you are online.' : 'Sign-in failed: ' + (err.code || err.message), { signIn: true });
   }
 };
 gateOut.onclick = () => logOut();
@@ -74,14 +76,30 @@ onAuthStateChanged(auth, async (u) => {
   }
   localStorage.setItem(LAST_UID, u.uid);
 
+  await checkAccess(u);
+});
+// Offline, and never checked on this device: that is not "no access". The check runs again on "Try again" and when the
+// connection comes back.
+let checking = false;
+async function checkAccess(u) {
+  if (checking || current) return;
+  checking = true;
   showGate('Checking access…');
   const email = (u.email || '').toLowerCase();
-  let allowed = false;
+  let allowed = false, answer = true;
   try {
     allowed = (await getDoc(doc(db, 'allowed', email))).exists();
   } catch (e) {
     // Offline: trust the last successful check on this device so the app still opens.
-    if (e.code === 'unavailable') allowed = localStorage.getItem(ALLOWED_OK + u.uid) === '1';
+    answer = e.code === 'permission-denied';
+    if (!answer) allowed = localStorage.getItem(ALLOWED_OK + u.uid) === '1';
+  }
+  checking = false;
+  if (!allowed && !answer) {
+    showGate('No connection. The app could not check your access.', { retry: true, other: true });
+    gateRetry.onclick = () => checkAccess(u);
+    addEventListener('online', () => checkAccess(u), { once: true });
+    return;
   }
   if (!allowed) {
     showGate('This account has no access. Ask the owner.' + (email ? ' (' + email + ')' : ''), { other: true });
@@ -91,7 +109,7 @@ onAuthStateChanged(auth, async (u) => {
   current = { uid: u.uid, email: u.email || '', name: u.displayName || '' };
   gate.hidden = true;
   resolveReady(current);
-});
+}
 
 /* ---------- data ---------- */
 const tasksCol = () => collection(db, 'users', current.uid, 'tasks');

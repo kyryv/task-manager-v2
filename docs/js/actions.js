@@ -1,12 +1,12 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which keeps the old
 // versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
 import { state, savePrefs } from './state.js?v=1.0.109';
-import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.109';
+import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.109';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.109';
 import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.109';
 import { showToast } from './toast.js?v=1.0.109';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.109';
-import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.109';
+import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.109';
 import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.109';
 import { normReminder } from './reminders-model.js?v=1.0.109';
 
@@ -50,7 +50,7 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
     folders: folders ? [foldersBefore, state.folders.map((f) => ({ ...f }))] : null,
     added: { tasks: pick(added, state.tasks), events: pick(addedEvents, state.events), goals: pick(newHabits, state.goals) },
   });
-  if (msg) showToast(msg, step && (() => undoStep(step)), extra);
+  if (msg) showToast(state.refused ? `${msg} · not saved yet` : msg, step && (() => undoStep(step)), extra);
   return { ...res, step };
 }
 
@@ -426,6 +426,16 @@ export function restore(id) {
   return change(() => ({ tasks: [t, ...steps].map((x) => ({ ...x, status: 'active', closedAt: 0, updated: Date.now() })) }),
     `Restored “${short(t.title)}”${steps.length ? ` and ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : ''}`);
 }
+// The item in an open editor was deleted somewhere else. The editor has saved the typed text and closed; x = the item, or
+// undefined when it is gone for good. `reopen` opens the editor again.
+export const deletedElsewhere = (x) => x && (x.status || x.state) === 'deleted' && !madeHere(x);
+export async function askRestore(x, giveBackItem, reopen) {
+  const said = `“${short(x.title)}” was deleted on another device`;
+  const back = async () => { await giveBackItem(x.id); reopen(); };
+  if (windowOpen()) { showToast(said, back, null, 'Restore'); return; }
+  if (await ask({ title: said, text: 'It is in Trash, with everything that you typed here.', cancel: 'Leave it in Trash', buttons: [{ label: 'Restore', value: 1, kind: 'primary' }] })) back();
+}
+export const sayGone = (id, title) => { if (!purgedHere(id)) showToast(`“${short(title)}” was deleted for good on another device`); };
 export function restoreHabit(id) {
   const g = findGoal(id); if (!g) return;
   return change(() => ({ goals: [{ ...g, state: 'active', updated: Date.now() }] }), `Restored habit “${short(g.title)}”`);

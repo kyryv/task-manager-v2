@@ -1160,8 +1160,29 @@ button.chip.dl7:hover { border-color: var(--accent); }
 /* ---------- "A new version is ready" (update.js): a line above the bar that stays until the reload ---------- */
 .newver { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; background: var(--card-2); border: 1px solid var(--accent-text); border-radius: 12px; font-weight: 500; }
 .newver[hidden] { display: none; }
+.app:has(> .newver:not([hidden]) ~ .newver:not([hidden])) { grid-template-rows: auto auto auto 1fr auto !important; }
+.notsaved { border-color: var(--overdue); }
+.notsaved .nsicon { display: grid; color: var(--overdue); }
+.notsaved > [role="alert"] { flex: 1; min-width: 0; }
+.notsaved .btn { flex: none; }
+.syncbtn[hidden], .btn[hidden] { display: none; }
+.syncbtn { color: var(--soon); }
+.syncbtn.bad { color: var(--overdue); }
+@media (min-width: 900px) { .syncbtn { display: none; } }
+/* The sign needs its place in the bar of a narrow phone: the deadline button keeps its first part. The list has them all. */
+@media (max-width: 400px) {
+  .cmdbar:has(.syncbtn:not([hidden])) { gap: 4px; }
+  .cmdbar:has(.syncbtn:not([hidden])) .dlbtn { flex: 0 1 auto; min-width: 0; }
+  .cmdbar:has(.syncbtn:not([hidden])) .dlbtn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmdbar:has(.syncbtn:not([hidden])) .dlbtn .np:nth-child(n+2) { display: none; }
+}
 .app:has(> .newver:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
 @media (max-width: 899px) { .newver { justify-content: space-between; } .app:has(> .newver:not([hidden])):not(:has(.sheet:not([hidden]))) .toast { top: 66px; } .app:has(> .newver:not([hidden])):has(.cmdbar.open):not(:has(.sheet:not([hidden]))) .toast { top: 122px; } }
+@media (max-width: 899px) {
+  .app:has(> .notsaved:not([hidden])):not(:has(.sheet:not([hidden]))) .toast { top: calc(20px + var(--notsaved, 86px)); }
+  .app:has(> .notsaved:not([hidden])):has(.cmdbar.open):not(:has(.sheet:not([hidden]))) .toast { top: calc(76px + var(--notsaved, 86px)); }
+  .app:has(> .newver:not([hidden]) ~ .notsaved:not([hidden])):not(:has(.sheet:not([hidden]))) .toast { top: calc(76px + var(--notsaved, 86px)); }
+}
 
 /* ---------- Medium screens: tasks and schedule side by side, also in a narrow Day panel ---------- */
 @media (max-width: 1199px) and (min-width: 900px) {

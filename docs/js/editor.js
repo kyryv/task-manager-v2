@@ -1,6 +1,6 @@
 // Task editor (side sheet, mockup D). Saves as you go; × takes the changes back, "Close" keeps them. Steps are full tasks linked by `parent` (v1 format).
 import { state, set, subscribe } from './state.js?v=1.0.109';
-import { startEdits, keepEdits, discardEdits, update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder } from './actions.js?v=1.0.109';
+import { startEdits, keepEdits, discardEdits, update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.109';
 import { parseQuick } from './parse.js?v=1.0.109';
 import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.109';
 import { icon } from './icons.js?v=1.0.109';
@@ -13,13 +13,14 @@ import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockC
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const find = (id) => state.tasks.find((t) => t.id === id);
-let openId = '', lastFocus = null, timer = 0;
+let openId = '', lastFocus = null, timer = 0, alive = null; // alive: the open task as it was before somebody deleted it
 
 export function openEditor(id) {
   if (!find(id)) return;
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'task' })); // the event editor lets go of the sheet
   lastFocus = remember();
   openId = id;
+  alive = find(id).status === 'deleted' ? null : find(id);
   startEdits(id);
   wantDue = '';
   set({ editing: id });
@@ -221,7 +222,15 @@ export function initEditor() {
   subscribe(function sync() {
     if (!openId || afterPress(sync)) return;
     const t = find(openId);
-    if (!t) { closeEditor(); return; }
+    if (!t) { const id = openId; closeEditor(); if (alive) sayGone(id, alive.title); return; }
+    if (alive && deletedElsewhere(t)) {
+      const el = sheet.querySelector('#edNewStep'), step = el ? el.value : '';
+      if (el) el.value = ''; // no new step in a deleted task
+      closeEditor();
+      askRestore(t, restore, () => { openEditor(t.id); const n = sheet.querySelector('#edNewStep'); if (n) n.value = step; });
+      return;
+    }
+    alive = t.status === 'deleted' ? null : t;
     paint(t);
     follow(sheet.querySelector('#edTitle'), t.title);
     follow(sheet.querySelector('#edDesc'), t.desc);

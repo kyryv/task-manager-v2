@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   norm, TASK_FIELDS, formatDay, nextOcc, advance, dayCounts, normCats, progressOf, deadlinesNext7, monthGrid, dayMarkers,
   addDays, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, skipChanges, isOverdue,
-  undoItem, newItemDay, dayChange, normEvent, completeChanges, fitChips, dayShare,
+  undoItem, newItemDay, dayChange, normEvent, completeChanges, fitChips, dayShare, syncText, refusedText, waitText,
 } from '../docs/js/model.js';
 
 const TODAY = '2026-12-14'; // Monday — the date used in every Figma mockup
@@ -301,4 +301,24 @@ test('Day gets more of a low window, and Calendar always keeps enough', () => {
     const day = dayShare(h) * h;
     assert.ok(day >= h / 2 && day <= 380.001 && h - day >= 249.999, `${h}: ${day}`);
   }
+});
+
+test('what the app says about saving', () => {
+  assert.equal(syncText({}), 'All saved');
+  assert.equal(syncText({ fromCache: true }), 'Loading…');
+  assert.equal(syncText({ busy: true }), 'Saving…');
+  assert.equal(syncText({ busy: true, loaded: false, fromCache: true }), 'Loading…', 'before the tasks are there, loading comes first');
+  assert.equal(syncText({ online: false, fromCache: true }), 'Offline');
+  assert.equal(syncText({ online: false, fromCache: true, busy: true }), 'Offline · saved here');
+  assert.equal(syncText({ refused: 'permission-denied', busy: true }), 'Not saved yet — retrying', 'never “All saved” or “Saving…” after a refusal');
+  assert.equal(syncText({ refused: 'x', broken: true }), 'Not connected');
+  for (const code of ['permission-denied', 'resource-exhausted', 'invalid-argument', 'unknown', '']) assert.match(refusedText(code), /^[A-Z].*\.$/);
+});
+
+test('an empty day before the tasks have arrived says so', () => {
+  assert.equal(waitText({ loaded: true, sync: 'Offline' }), '');
+  assert.equal(waitText({ loaded: false, sync: 'Loading…' }), 'Loading your tasks…');
+  assert.match(waitText({ loaded: false, sync: 'Loading…', slow: true }), /slow/);
+  assert.match(waitText({ loaded: false, sync: 'Offline · saved here' }), /^No connection/);
+  assert.match(waitText({ loaded: false, sync: 'Not connected' }), /could not be loaded/);
 });

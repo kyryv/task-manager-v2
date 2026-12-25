@@ -5,7 +5,7 @@
 // Both save as you go, like the task and event editors.
 import { state, subscribe } from './state.js?v=1.0.109';
 import {
-  startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX,
+  startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX, restore, restoreHabit, deletedElsewhere, askRestore, sayGone,
 } from './actions.js?v=1.0.109';
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.109';
 import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.109';
@@ -24,7 +24,7 @@ const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
 let open = null; // { kind: 'quest' | 'habit', id }
-let lastFocus = null, timer = 0, lastSig = '';
+let lastFocus = null, timer = 0, lastSig = '', title = ''; // title: for the message when the item is gone
 
 const task = (id) => state.tasks.find((t) => t.id === id);
 const goal = (id) => state.goals.find((g) => g.id === id);
@@ -41,6 +41,7 @@ function takeSheet(kind, id) {
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'goal' }));
   if (!open) lastFocus = remember();
   open = { kind, id };
+  title = (kind === 'quest' ? task(id) : goal(id)).title;
   startEdits(id);
   render();
   sheet.hidden = false;
@@ -377,6 +378,15 @@ export function initGoalEditor() {
     if (!open || afterPress(sync)) return;
     paint();
     const x = open.kind === 'quest' ? task(open.id) : goal(open.id);
+    if (!x || deletedElsewhere(x)) {
+      const { kind, id } = open, el = sheet.querySelector('#qNewStep'), step = el ? el.value : '', was = title;
+      if (el) el.value = ''; // no new step in a deleted quest
+      closeGoalEditor();
+      if (!x) sayGone(id, was);
+      else askRestore(x, kind === 'quest' ? restore : restoreHabit, () => { takeSheet(kind, id); const n = sheet.querySelector('#qNewStep'); if (n) n.value = step; });
+      return;
+    }
+    title = x.title;
     const sig = sigOf(x);
     if (sig === lastSig) return;
     lastSig = sig;

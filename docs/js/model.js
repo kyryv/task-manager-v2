@@ -256,6 +256,28 @@ export function fitChips(widths, room, { more = 0, gap = 0, chosen = -1 } = {}) 
   }
   return show;
 }
+// What the app says about saving. `busy`: a change has not reached the database yet. `refused`: the database did not take it.
+export function syncText({ online = true, loaded = true, fromCache = false, busy = false, refused = '', broken = false } = {}) {
+  if (broken) return 'Not connected';
+  if (refused) return 'Not saved yet — retrying';
+  if (!online) return busy ? 'Offline · saved here' : 'Offline';
+  if (busy && loaded) return 'Saving…';
+  return fromCache || !loaded ? 'Loading…' : 'All saved';
+}
+// Why the database refused a change, for a code of Firestore.
+export function refusedText(code) {
+  if (/permission-denied|unauthenticated/.test(code)) return 'Your account may not save at the moment.';
+  if (/resource-exhausted/.test(code)) return 'The database has reached its limit for today.';
+  if (/invalid-argument/.test(code)) return 'The database cannot store one of the changes.';
+  return 'The database did not accept the last change.';
+}
+// Day while the tasks have not arrived yet, or '' when they are there.
+export function waitText({ loaded = true, sync = '', slow = false } = {}) {
+  if (loaded) return '';
+  if (sync === 'Not connected') return 'Your tasks could not be loaded.';
+  if (/^Offline/.test(sync)) return 'No connection. Your tasks appear here when you are online again.';
+  return slow ? 'Still loading your tasks. The connection is slow.' : 'Loading your tasks…';
+}
 // The part of the height that Day gets when nobody has moved the border: half. In a low window it gets up to 380 px, as
 // long as Calendar keeps 250 px, so the tasks of today are on the screen below the deadlines.
 export const dayShare = (height) => (height > 0 ? Math.max(0.5, Math.min(380 / height, 1 - 250 / height)) : 0.5);

@@ -30,6 +30,8 @@ export function showToast(text, undo = null, extra = null, undoLabel = 'Undo') {
   requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `width ${ms}ms linear`; bar.style.width = '0%'; }));
   timer = setTimeout(hide, ms);
 }
+// The database has refused the change that this message is about.
+export function noteToast(text) { if (!box.hidden && undoFn) msg.textContent += text; }
 function hide() { clearTimeout(timer); box.hidden = true; undoFn = null; extraFn = null; finger = null; place(0); }
 btn.addEventListener('click', () => {
   if (!undoFn || Date.now() - pressed < 500 || Date.now() - shown < AIMED) return; // the second half of a double click must not undo one more step

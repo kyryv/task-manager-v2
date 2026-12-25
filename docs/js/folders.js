@@ -4,13 +4,13 @@
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.109';
 import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.109';
 import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.109';
-import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf } from './model.js?v=1.0.109';
+import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.109';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.109';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.109';
 import { hasReminder } from './reminders.js?v=1.0.109';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.109';
 import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.109';
-import { showToast } from './toast.js?v=1.0.109';
+import { showToast, noteToast } from './toast.js?v=1.0.109';
 import { startTour, account } from './help.js?v=1.0.109';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.109';
 import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.109';
@@ -212,7 +212,8 @@ function folderWindow(id) {
   const open = all.filter((t) => t.status === 'active' && !isQuest(t, gm())).length;
   const subRows = subs.map((s) => `<li class="trow strong" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
       <span class="check" style="color:${esc(s.color)}">${icon(s.icon || 'folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
-  const sum = [plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit'), events.length && plural(events.length, 'coming event')].filter(Boolean).join(' · ');
+  const wait = waitText({ loaded: state.loaded, sync: state.sync, slow: state.syncSlow });
+  const sum = [!wait && plural(open, 'open task'), subs.length && plural(subs.length, 'folder'), quests.length && plural(quests.length, 'quest'), habits.length && plural(habits.length, 'habit'), events.length && plural(events.length, 'coming event')].filter(Boolean).join(' · ');
   const actions = `${f && depthOf(f.id) < MAX_DEPTH ? `<button type="button" class="pill" data-newfolder="${esc(f.id)}" aria-label="New folder inside">${icon('plus', 16)}<span class="lbl">Folder</span></button>` : ''}
       ${manual && main.some((t) => t.status === 'active' && when(t)) ? `<button type="button" class="pill quiet" data-sortdate="${f ? esc(f.id) : 'inbox'}" title="Back to: quests, then by date, then the rest"><span class="lbl">Sort by date</span><span class="sh">Sort</span></button>` : ''}
 `;
@@ -220,7 +221,7 @@ function folderWindow(id) {
   const body = subRows + groups.filter((g) => g.quest).map((g) => g.html).join('') + habits.map(habitRow).join('') + events.map(eventRow).join('') + groups.filter((g) => !g.quest).map((g) => g.html).join('');
   return `<div class="win" data-drop="folder" data-folder-id="${f ? esc(f.id) : ''}">${head(f ? f.name : 'Inbox', f ? f.icon : 'inbox', f && f.color, { up: true, back: !f || !f.parent, edit: f ? f.id : '', actions })}
     <p class="wsum">${sum}</p>
-    ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${f ? 'This folder is empty.' : 'Nothing without a folder.'}</p>`}</div>`;
+    ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${wait || (f ? 'This folder is empty.' : 'Nothing without a folder.')}</p>`}</div>`;
 }
 function doneWindow() {
   const list = state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, gm())).sort((a, b) => b.closedAt - a.closedAt).slice(0, 200);
@@ -287,9 +288,36 @@ const SYNC_HELP = {
   'Offline': 'No connection. You see the copy saved on this device; changes are sent when you are back online.',
   'Not saved yet — retrying': 'The last change has not reached your account yet. The app keeps trying every few seconds.',
   'Loading…': 'Getting your data.',
+  'Not connected': 'The database does not answer. Reload the app, and check your connection.',
   'Demo data': 'Example data. Nothing is saved.',
 };
+const SLOW_HELP = {
+  'Saving…': 'Saving takes longer than usual. Your change is kept on this device and sent when the connection is better.',
+  'Loading…': 'Loading takes longer than usual. The connection is slow.',
+};
+const syncHelp = (s) => (s.syncSlow && SLOW_HELP[s.sync]) || SYNC_HELP[s.sync] || '';
+// The status stands in Folders. Something is wrong: phones also show a sign in the top bar, and a refused change is a line
+// above the bar that stays until the change is saved.
+function renderSync(s) {
+  const b = document.getElementById('syncBtn'), wrong = /^(Offline|Not )/.test(s.sync) || (s.syncSlow && !!SLOW_HELP[s.sync]);
+  if (b.hidden === wrong || (wrong && b.dataset.sync !== s.sync)) {
+    b.hidden = !wrong;
+    b.dataset.sync = s.sync;
+    b.classList.toggle('bad', /^Not /.test(s.sync));
+    b.innerHTML = icon('cloudoff', 16);
+    b.setAttribute('aria-label', `Saving: ${s.sync}`);
+  }
+  const line = document.getElementById('notSaved'), text = line.querySelector('[role="alert"]');
+  const say = s.refused ? `Not saved. ${refusedText(s.refused)} Keep this window open; the app tries again.` : '';
+  if (line.hidden === !!say) {
+    line.hidden = !say;
+    if (say) { text.textContent = say; noteToast(' · not saved yet'); }
+    document.getElementById('app').style.setProperty('--notsaved', line.offsetHeight + 'px'); // phones: the message lies below this line
+  }
+  if (text.textContent !== say) text.textContent = say;
+}
 export function renderFolders(s) {
+  renderSync(s);
   const el = document.getElementById('p-folders');
   if (el.querySelector('#importFile:focus')) return; // the file picker is open
   const keep = el.querySelector('.wrows, .sets')?.scrollTop || 0;
@@ -301,7 +329,7 @@ export function renderFolders(s) {
   const win = !o ? folderWindow('inbox') : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : o === 'quests' ? questsWindow(s) : o === 'habits' ? habitsWindow(s) : folderWindow(o);
   const body = desktop(win);
   el.innerHTML = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
-      <span class="sync" title="${esc(SYNC_HELP[s.sync] || '')}">${icon('cloud', 16)}<span>${esc(s.sync)}</span></span><span id="bellSlot"></span>
+      <span class="sync" title="${esc(syncHelp(s))}">${icon(document.getElementById('syncBtn').hidden ? 'cloud' : 'cloudoff', 16)}<span>${esc(s.sync)}</span></span><span id="bellSlot"></span>
       <button type="button" class="btn icon pmore${PLACES.some(([k]) => k === o) ? ' on' : ''}" data-more aria-haspopup="menu" aria-expanded="${!!more}" aria-label="More: Quests, Habits, Done, Trash and Settings">${icon('more', 20)}</button></div><div class="pbody">${body}</div>`;
   const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;
   const pl = el.querySelector('.places');
@@ -555,6 +583,9 @@ async function importFile(file) {
 }
 
 export function initFolders() {
+  addEventListener('resize', () => { const h = document.getElementById('notSaved').offsetHeight; if (h) document.getElementById('app').style.setProperty('--notsaved', h + 'px'); });
+  document.getElementById('syncBtn').addEventListener('click', () => showToast(`${state.sync}. ${syncHelp(state)}`));
+  document.querySelector('#notSaved .btn').addEventListener('click', async () => { await exportBackup(true); showToast('Copy saved as a file. It contains what this window shows.'); });
   window.addEventListener('resize', () => { if (more && !moreBtn()?.getClientRects().length) closeMore(); }); // the phone was turned: no "⋯" here
   applyTheme();
   setFolderDrop((id, target) => { if (target.kind === 'nest') nestFolder(id, target.into); else if (target.kind === 'trash') deleteFolder(id); });
