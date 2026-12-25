@@ -4,6 +4,7 @@
 //   (an event can also start from its chip in the calendar)
 //   onto a folder       → move it there (desktop icon, sub-folder row, path, or a folder chip in the bar)
 //   onto Done / Trash   → complete it / delete it
+//   onto "No date"      → take the day away (a place that is on screen only while you drag a task with a day)
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
 import { state } from './state.js?v=1.0.101';
@@ -11,7 +12,8 @@ import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder,
 import { toggleWithHamster } from './hamster.js?v=1.0.101';
 import { newHabit } from './goaleditor.js?v=1.0.101';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.101';
-import { formatHeading, isSeries, isMoment, occursOn } from './model.js?v=1.0.101';
+import { icon } from './icons.js?v=1.0.101';
+import { formatDay, formatHeading, isSeries, isMoment, occursOn } from './model.js?v=1.0.101';
 import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.101';
 
 let drag = null, justDragged = 0;
@@ -21,7 +23,7 @@ export const wasDragging = () => Date.now() - justDragged < 250;
 let held = false, released = () => {};
 export const touchHeld = () => held;
 export function onRelease(fn) { released = fn; }
-function hold(on) { if (held === on) return; held = on; if (!on) released(); }
+export function hold(on) { if (held === on) return; held = on; if (!on) released(); }
 
 const SNAP = 15;
 function slotAt(grid, clientY, minutes) {
@@ -126,6 +128,7 @@ function setupSort(item, e) {
 // neither does the last strip of a row right above the reordered ones, so "to the very top" stays easy to hit.
 function rowTarget(S, e) {
   const tg = targetAt(e.clientX, e.clientY);
+  if (tg && tg === drag.noDate) return true; // it can lie over the end of a long list
   if (!tg || tg.parentElement !== S.list || S.units.some((u) => u.els.includes(tg))) return false;
   if (drag.t.parent && tg.dataset.dragId === drag.t.parent) return false;
   const next = tg.nextElementSibling;
@@ -170,6 +173,37 @@ function endSort(S, dropped) {
   setTimeout(clean, 400);
 }
 
+// "No date": it covers the heading of Day on a PC and the tabs on a phone. Nothing can be dropped there otherwise.
+const noDateField = (t, shift) => (t.due && (shift || !t.date) ? 'due' : t.date ? 'date' : '');
+function noDatePlace(t, y) {
+  if (t.status !== 'active' || !noDateField(t)) return null;
+  const el = document.createElement('div');
+  el.className = 'nodate'; el.dataset.drop = 'nodate';
+  el.innerHTML = `${icon('close', 16)}<span>${t.date ? 'No date' : 'No deadline'}</span>`;
+  if (!placeNoDate(el, y)) return null;
+  document.body.append(el);
+  return el;
+}
+// y = the pointer. If the heading is scrolled away (medium screens), the box stays at the edge of the window: at the top,
+// or at the bottom if the pointer is near the top, because it must never appear under the pointer.
+function placeNoDate(el, y) {
+  const seen = (n) => n && n.getClientRects().length > 0;
+  const at = [document.getElementById('tabs'), document.querySelector('#p-day .phead'), ...document.querySelectorAll('.panel .phead')].find(seen);
+  if (!at) return false;
+  // In a panel, it takes the free edge above and beside the heading. It must not go below it: the list has its frame there.
+  const r = at.getBoundingClientRect(), edge = at.id === 'tabs' ? 0 : 8;
+  let top = r.top - edge, height = r.height + edge;
+  if (edge && top < 0) {
+    height = 40;
+    el.dataset.side ||= y < 80 ? 'bottom' : 'top';
+    top = el.dataset.side === 'top' ? 8 : innerHeight - height - 8;
+  } else delete el.dataset.side;
+  el.style.cssText = `left:${r.left - edge}px;top:${top}px;width:${r.width + 2 * edge}px;height:${height}px`;
+  return true;
+}
+// The page can scroll under a drag (mouse wheel): the box and the target follow.
+window.addEventListener('scroll', () => { if (drag && drag.noDate && drag.at) { placeNoDate(drag.noDate, drag.at.clientY); move(drag.at); } });
+
 function start(e, item) {
   if (!item.isConnected) { // the list was redrawn between press and drag (e.g. right after a drop): use the new row
     const k = item.dataset.dragId ? '[data-drag-id="' + CSS.escape(item.dataset.dragId) + '"]' : item.dataset.dragEvent ? '[data-drag-event="' + CSS.escape(item.dataset.dragEvent) + '"]' + (item.dataset.on ? `[data-on="${item.dataset.on}"]` : '') : item.dataset.dragFolder ? '[data-drag-folder="' + CSS.escape(item.dataset.dragFolder) + '"]' : '';
@@ -193,6 +227,7 @@ function start(e, item) {
   item.classList.add('dragging-src');
   drag = { id, t, item, day: item.dataset.on, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
   drag.sort = evId ? null : setupSort(item, e);
+  drag.noDate = evId ? null : noDatePlace(t, e.clientY);
   if (drag.sort) item.classList.remove('dragging-src');
   document.body.classList.add('is-dragging');
   try { getSelection().removeAllRanges(); } catch {}
@@ -201,7 +236,7 @@ function start(e, item) {
 function move(e) {
   if (!drag) return;
   drag.ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY - 14}px) rotate(-2deg)`;
-  drag.shift = e.shiftKey;
+  drag.shift = e.shiftKey; drag.at = e;
   clearMarks();
   if (drag.sort && sortMove(e)) return;
   const tg = targetAt(e.clientX, e.clientY);
@@ -215,6 +250,11 @@ function move(e) {
     if (drag.isEvent && drag.t.type === 'birthday') text = 'Birthdays have no folder';
     else if ((drag.t.cat || '') === cat && !drag.t.parent) { tg.classList.remove('drop-on'); text = ''; } // already there
     else { drag.target = { kind: 'folder', cat }; text = `Move to ${name}`; }
+  } else if (tg && tg.dataset.drop === 'nodate') {
+    const t = drag.t, field = noDateField(t, drag.shift), tm = state.times[t.id], day = (d) => formatDay(d, state.today);
+    tg.classList.add('drop-on');
+    drag.target = { kind: 'nodate', field };
+    text = `Remove the ${field === 'due' ? 'deadline' : 'date'} (${day(t[field])}${tm ? ' ' + tm.start : ''})${field === 'date' && t.due ? ` · deadline ${day(t.due)} stays` : ''}`;
   } else if (tg && tg.dataset.drop === 'done' && !drag.isEvent) {
     tg.classList.add('drop-on');
     if (drag.t.status === 'done') text = 'Already done';
@@ -291,12 +331,14 @@ function move(e) {
   }
   drag.hint.hidden = !text;
   drag.hint.textContent = text;
-  drag.hint.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 22}px)`;
+  // next to the pointer, but always on the screen: near the bottom it is above the finger
+  const w = drag.hint.offsetWidth, h = drag.hint.offsetHeight, low = e.clientY + 22 + h > innerHeight - 4;
+  drag.hint.style.transform = `translate(${Math.max(8, Math.min(e.clientX + 12, innerWidth - w - 8))}px, ${low ? e.clientY - 30 - h : e.clientY + 22}px)`;
 }
 function end(drop) {
   if (!drag) return;
   const d = drag; drag = null;
-  d.ghost.remove(); d.hint.remove();
+  d.ghost.remove(); d.hint.remove(); d.noDate?.remove();
   d.item.classList.remove('dragging-src');
   if (d.sort) endSort(d.sort, !!(drop && d.target && (d.target.kind === 'place' || d.target.kind === 'placelist')));
   document.body.classList.remove('is-dragging');
@@ -317,6 +359,7 @@ function end(drop) {
   else if (d.target.kind === 'time') setTime(d.id, d.target.day, d.target.start, d.minutes);
   else if (d.target.kind === 'day') setDay(d.id, d.target.field, d.target.day);
   else if (d.target.kind === 'untime') clearTime(d.id);
+  else if (d.target.kind === 'nodate') setDay(d.id, d.target.field, '');
 }
 
 // Resize a schedule block by its top or bottom edge: 15-minute steps, at least 15 minutes, live preview.

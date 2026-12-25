@@ -177,14 +177,13 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .tour .tnav .grow { flex: 1; color: var(--muted); font-size: var(--fs-sm); }
 .tour-hl { outline: 2px solid var(--accent-text) !important; outline-offset: 3px; }
 
-/* ---------- medium screens: two columns, no splitters ---------- */
+/* ---------- medium screens, for example a window beside another one: the same three panels as on a large screen ----------
+   They always fit the window, and each panel scrolls inside. Only a very low window scrolls as a page.
+   The rules for the narrower Day panel are at the end of this file. */
 @media (max-width: 1199px) and (min-width: 900px) {
   body { overflow: auto; }
-  .app { height: auto; min-height: 100vh; }
-  .grid { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; gap: 12px; }
-  #p-day { grid-area: 1 / 1; } #p-folders { grid-area: 1 / 2 / 3 / 3; } #p-calendar { grid-area: 2 / 1; }
-  .panel { min-height: 440px; }
-  .split, .knob { display: none; }
+  .app { height: max(100dvh, 600px); padding: 10px; gap: 10px; }
+  .panel { padding: 10px 14px 12px; gap: 8px; }
   .legend .lbl { display: none; }
 }
 
@@ -258,7 +257,7 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .tl-drop { position: absolute; left: 4px; right: 0; border: 1.5px dashed var(--accent-text); border-radius: 6px; background: rgba(0,87,183,.25); font-size: var(--fs-sm); font-weight: 600; padding: 4px 8px; pointer-events: none; }
 .day.drop-on { box-shadow: inset 0 0 0 2px var(--accent-text); background: rgba(0,87,183,.25); }
 .ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; background: var(--card); border: 1px solid var(--accent-text); border-radius: var(--r-sm); padding: 8px 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 10px 24px rgba(0,0,0,.55); }
-.drophint { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; background: var(--shell); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: var(--fs-sm); font-weight: 600; }
+.drophint { position: fixed; left: 0; top: 0; width: max-content; max-width: calc(100vw - 16px); z-index: 61; pointer-events: none; background: var(--shell); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: var(--fs-sm); font-weight: 600; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 @container panel (max-width: 560px) {
   /* narrow: list on top at its full height, Schedule below it; the panel body scrolls as a whole */
@@ -275,11 +274,11 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .sfoot { border-top: 1px solid var(--line); }
 .shead .small { font-size: var(--fs-xs); }
 .grow { flex: 1; }
-.sbody { flex: 1; overflow: auto; padding: 16px 18px; display: grid; grid-auto-rows: max-content; gap: 14px; align-content: start; }
+.sbody { flex: 1; overflow: auto; padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 14px; align-content: start; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .edtitle { width: 100%; resize: vertical; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: 600 var(--fs-2xl) var(--font); padding: 4px 0 8px; outline: none; }
 .edtitle:focus { border-color: var(--accent-text); }
-.fld { display: grid; gap: 6px; }
+.fld { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .fld > span:first-child { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
 .frow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .fld input[type="date"], .fld input[type="time"], .fld input[type="text"], .fld input[type="number"], .fld input[type="datetime-local"], .fld select, .fld textarea, .frow input[type="text"], .frow input[type="number"], .pastlog input {
@@ -1096,9 +1095,90 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .partrow .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .blk:focus-visible, .evchip:focus-visible { outline-offset: -2px; z-index: 3; }
 @media (max-width: 899px) { .kbset { display: none; } } /* a phone has no keys */
+
+/* ---------- Swipe the calendar (swipe.js) ---------- */
+#p-calendar { touch-action: pan-y pinch-zoom; }
+#p-calendar .cal { overflow-x: clip; overflow-clip-margin: 4px; }
+.days.from-right { animation: monthin .2s ease-out; }
+.days.from-left { animation: monthin .2s ease-out; --from: -45%; }
+@keyframes monthin { from { transform: translateX(var(--from, 45%)); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .days.from-right, .days.from-left { animation: none; } }
+
+/* ---------- "No date": on screen only while a task with a day is dragged (dnd.js) ---------- */
+.nodate { position: fixed; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--panel); border: 2px dashed var(--accent-text); border-radius: 12px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.nodate[data-side] { box-shadow: 0 6px 24px rgba(0,0,0,.5); } /* it lies over the page here */
+.nodate.drop-on { background: var(--accent); border-style: solid; color: #fff; }
 /* Trash on a phone: the name has its own line, or the two buttons leave no room for it */
 @media (max-width: 899px) {
   .wrow:has([data-restore]) { flex-wrap: wrap; row-gap: 4px; height: auto; padding-top: 6px; padding-bottom: 6px; }
   .wrow:has([data-restore]) .title { flex: 1 1 calc(100% - 40px); }
   .wrow:has([data-restore]) .wc { flex: 1; margin-left: 32px; }
 }
+
+/* ---------- Narrow calendar days (phones) ----------
+   Everything stays inside the day. The date comes first, then tasks and deadlines, then events on one line:
+   two icons, or one icon and "+3" for the others. A lower day leaves out numbers, never the date. */
+.day .evmore.short { display: none; }
+@container day (max-width: 62px) {
+  .day .num { flex: none; width: 20px; height: 18px; margin: -1px 0 0 -2px; border-radius: 9px; }
+  .day .mk { gap: 1px 4px; line-height: 13px; }
+  .day .evs { flex-wrap: nowrap; align-items: center; gap: 2px; }
+  .day .evs .evc { flex: none; height: 15px; padding: 0 1px; }
+  .day .many .evc:nth-child(n+2), .day .many .evmore:not(.short) { display: none; }
+  .day .many .evmore.short { display: block; padding: 0; line-height: 15px; }
+}
+@container day (max-width: 62px) and (max-height: 72px) { .day .mk { margin-top: -2px; } .day .evs { margin-bottom: -2px; } }
+@container day (max-width: 62px) and (max-height: 58px) { .day .mk { flex-wrap: nowrap; gap: 2px; } .day .mk span { font-size: 0; } }
+@container day (max-width: 62px) and (max-height: 46px) {
+  .day .evs { position: absolute; left: auto; right: 3px; top: 4px; margin: 0; }
+  .day .evs .evc { padding: 0; background: none; height: 14px; }
+  .day .evs .evc:nth-child(n+2), .day .many .evmore.short { display: none; }
+}
+
+/* Very low days in a wide calendar: the event icons are between the date and the marks. With two marks there is room for one. */
+@container day (min-width: 62.02px) and (max-height: 41px) {
+  .day .evs { left: 28px; }
+  .day:has(.mk > span + span) .mk { gap: 3px; right: 5px; }
+  .day:has(.mk > span + span) .evc { padding: 0; }
+  .day:has(.mk > span + span) .evc:nth-child(n+2), .day .evmore { display: none; }
+}
+
+/* ---------- "A new version is ready" (update.js): a line above the bar that stays until the reload ---------- */
+.newver { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; background: var(--card-2); border: 1px solid var(--accent-text); border-radius: 12px; font-weight: 500; }
+.newver[hidden] { display: none; }
+.app:has(> .newver:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
+@media (max-width: 899px) { .newver { justify-content: space-between; } .app:has(> .newver:not([hidden])):not(:has(.sheet:not([hidden]))) .toast { top: 122px; } }
+
+/* ---------- Medium screens: tasks and schedule side by side, also in a narrow Day panel ---------- */
+@media (max-width: 1199px) and (min-width: 900px) {
+  @container panel (min-width: 420px) and (max-width: 560px) {
+    .daybody { grid-template-columns: minmax(0, 1.35fr) minmax(150px, 1fr); grid-template-rows: minmax(0, 1fr); overflow: visible; gap: 12px; }
+    .daylist { min-height: 0; margin: -8px; padding: 8px; overflow-x: hidden; overflow-y: auto; }
+    .sched { padding: 0 0 0 10px; border-top: 0; border-left: 1px solid var(--line); }
+    .dl7 .nx { display: none; } /* late and today; the list behind the button has all */
+    .daylist .hu { display: none; } /* "1/3 this week": the name of a habit needs the place */
+  }
+  @container panel (max-width: 620px) { .daylist .hbar, .meta .par { display: none; } } /* names first */
+  /* a narrow block in the schedule: the name gets the place of the icons and two lines; the time shows if it fits below */
+  .tl .blk { container: blk / size; }
+  @container blk (max-width: 130px) {
+    .tl .blk .eic, .tl .blk .fic { display: none; }
+    .blk:not(.short) .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+    .blk .bm { overflow: hidden; white-space: nowrap; }
+    .blk.short .bm { display: none; }
+  }
+  @container blk (max-width: 130px) and (max-height: 40px) { .blk .bm { display: none; } }
+}
+/* Low calendar days of a middle width: marks without numbers, and one event icon if there is room for it.
+   (The width and height here are without the padding of the day, 4 to 7 px on each side.) */
+@container day (min-width: 62.02px) and (max-width: 80px) and (max-height: 41px) {
+  .day:has(.mk > span) .evc:nth-child(n+2) { display: none; }
+  .day:has(.mk > span + span) .mk { gap: 2px; right: 4px; }
+  .day:has(.mk > span + span) .mk span { font-size: 0; }
+}
+@container day (min-width: 48px) and (max-width: 62px) and (max-height: 41px) {
+  .day .mk { position: absolute; top: 6px; right: 3px; margin: 0; }
+  .day .evs { left: 20px; right: auto; }
+  .day:has(.mk > span + span) .evs { display: none; }
+}
+@container day (min-width: 48px) and (max-height: 14px) { .day .num { height: 18px; margin-top: -4px; border-radius: 9px; } }

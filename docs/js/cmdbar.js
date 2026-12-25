@@ -213,7 +213,19 @@ export function renderBar(s) {
     `<button type="button" class="chip" data-folder="${esc(x.id)}" data-drop="folder" data-folder-id="${esc(x.id)}" aria-pressed="${s.folderFilter === x.id}"><span style="color:${esc(x.color)}">${icon(x.icon, 16)}</span>${esc(x.name)}</button>`).join('');
 }
 
+// Text in the bar survives the reload for a new version. It stays in this tab only, and only until the page is back.
+const KEPT = 'tm2.bar';
+export function keepBarText() { try { if (input.value.trim()) sessionStorage.setItem(KEPT, input.value); } catch {} }
+function textBack() {
+  let text = '';
+  try { text = sessionStorage.getItem(KEPT) || ''; sessionStorage.removeItem(KEPT); } catch {}
+  if (!text) return;
+  input.value = text;
+  bar.classList.add('open'); openBtn.setAttribute('aria-expanded', 'true');
+}
+
 export function initBar() {
+  textBack();
   input.addEventListener('input', refresh);
   input.addEventListener('keydown', (e) => {
     const closed = !options.length && input.value.trim(); // text, but the list was closed: show it again first

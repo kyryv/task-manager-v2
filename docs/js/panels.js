@@ -10,8 +10,9 @@ import { renderDay } from './day.js?v=1.0.101';
 import { renderFolders } from './folders.js?v=1.0.101';
 import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.101';
 import { openEditor } from './editor.js?v=1.0.101';
-import { wasDragging } from './dnd.js?v=1.0.101';
+import { wasDragging, hold } from './dnd.js?v=1.0.101';
 import { showTab } from './layout.js?v=1.0.101';
+import { initSwipe } from './swipe.js?v=1.0.101';
 import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.101';
 import { focusBar } from './cmdbar.js?v=1.0.101';
 import { moveToToday, skipToNow } from './actions.js?v=1.0.101';
@@ -82,9 +83,9 @@ function renderCalendar(s) {
     if (evs.length) words.push(plural(evs.length, 'event', 'events'));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
     const items = hols.length + evs.length;
-    const chips = hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`).join('') + evs.slice(0, Math.max(0, 2 - hols.length)).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}" data-on="${d}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '');
+    const chips = hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`).join('') + evs.slice(0, Math.max(0, 2 - hols.length)).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}" data-on="${d}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span><span class="evmore short">+${items - 1}</span>` : '');
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}" tabindex="${d === stop ? 0 : -1}">
-      <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs">${chips}</span>` : ''}</button>`;
+      <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs${items > 2 ? ' many' : ''}">${chips}</span>` : ''}</button>`;
   }).join('');
   const wk = weekProgress(tasks, s.today);
   el.innerHTML = `<div class="phead">
@@ -116,8 +117,17 @@ function focusDay() {
   goTo = '';
 }
 
+// Another month in the calendar: 1 = next, -1 = previous. The selected day stays.
+function goMonth(step) {
+  const sel = parseD(state.selected), cur = state.month || { y: sel.getFullYear(), m: sel.getMonth() };
+  const d = new Date(cur.y, cur.m + step, 1);
+  set({ month: { y: d.getFullYear(), m: d.getMonth() } });
+}
+
 export function initPanels() {
-  document.getElementById('p-calendar').addEventListener('keydown', calendarKey);
+  const cal = document.getElementById('p-calendar');
+  cal.addEventListener('keydown', calendarKey);
+  initSwipe(cal, { sheet: () => cal.querySelector('.days'), go: goMonth, hold });
   document.getElementById('grid').addEventListener('click', (e) => {
     if (wasDragging()) return;
     // a click on an empty time in the schedule starts a new event there (half-hour steps)
@@ -146,11 +156,8 @@ export function initPanels() {
     else if (act === 'day-today' || act === 'cal-today') selectDay(state.today);
     else if (act === 'day-prev') selectDay(addDays(state.selected, -1));
     else if (act === 'day-next') selectDay(addDays(state.selected, 1));
-    else if (act === 'cal-prev' || act === 'cal-next') {
-      const cur = state.month || { y: parseD(state.selected).getFullYear(), m: parseD(state.selected).getMonth() };
-      const d = new Date(cur.y, cur.m + (act === 'cal-next' ? 1 : -1), 1);
-      set({ month: { y: d.getFullYear(), m: d.getMonth() } });
-    } else if (b.dataset.day) {
+    else if (act === 'cal-prev' || act === 'cal-next') goMonth(act === 'cal-next' ? 1 : -1);
+    else if (b.dataset.day) {
       const inCal = !!b.closest('#p-calendar'), phone = getComputedStyle(document.getElementById('tabs')).display !== 'none';
       if (inCal && !phone && b.dataset.day !== state.selected && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         // PC: the tapped day presses in, then Day changes and the new selected day springs back

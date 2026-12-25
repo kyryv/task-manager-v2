@@ -194,7 +194,7 @@ export function renderDay(s, tasks, events = []) {
 /* ---------- the deadline counter, in Day and in the header (phones, 1.0.76) ---------- */
 // "2 late · 2 today · 2 next 7 days"; only the parts that are not 0
 const nearText = (n) => (!n.late.length && !n.today.length ? `${plural(n.next.length, 'deadline', 'deadlines')} in the next 7 days`
-  : [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`].filter(Boolean).join(' · '));
+  : [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`].filter(Boolean).join(' · ') + (n.next.length ? `<span class="nx"> · ${n.next.length} next 7 days</span>` : ''));
 // Phones: narrow ones leave out the third part (app.css .dlbtn .np); the list has them all.
 const nearShort = (n) => [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`]
   .filter(Boolean).map((x, i) => `<span class="np">${i ? '&nbsp;· ' : ''}${x}</span>`).join('') || 'Nothing due soon';
