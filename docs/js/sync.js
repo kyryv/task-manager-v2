@@ -11,6 +11,7 @@ let backend = null;              // { write, readAll } — Firestore, or null in
 const dirty = new Set();         // task ids changed locally, not yet saved
 const removed = new Set();       // task ids to delete for good (not used for normal deletes, which are restorable)
 const dirtyTimes = new Set();    // task ids whose time of day changed
+const dirtyMonthDays = new Set(); // task ids whose day of the month changed (model.js meantDay)
 const dirtyEvents = new Set();   // event ids changed locally
 let dirtyCats = false;           // folders changed locally
 const removedEvents = new Set(); // event ids to delete for good (Trash → Delete forever)
@@ -89,8 +90,14 @@ export function receiveTimes(map) {
   set({ times: out });
 }
 
+export function receiveMonthDays(map) {
+  const out = { ...map };
+  dirtyMonthDays.forEach((id) => { if (state.monthDays[id]) out[id] = state.monthDays[id]; else delete out[id]; });
+  set({ monthDays: out });
+}
+
 // Apply new versions of tasks (and times) locally and queue them for saving.
-export function apply({ tasks = [], times = {}, events = [], goals = [], logs = {}, reminders = [] } = {}) {
+export function apply({ tasks = [], times = {}, monthDays = {}, events = [], goals = [], logs = {}, reminders = [] } = {}) {
   if (reminders.length) {
     const byId = new Map(state.reminders.map((r) => [r.id, r]));
     reminders.forEach((r) => { const n = normReminder(r); byId.set(n.id, n); dirtyRems.add(n.id); removedRems.delete(n.id); });
@@ -123,17 +130,24 @@ export function apply({ tasks = [], times = {}, events = [], goals = [], logs = 
     tkeys.forEach((id) => { if (times[id]) next[id] = times[id]; else delete next[id]; dirtyTimes.add(id); });
     state.times = next;
   }
-  set({ tasks: state.tasks, times: state.times, events: state.events, goals: state.goals, logs: state.logs, reminders: state.reminders });
+  const mkeys = Object.keys(monthDays);
+  if (mkeys.length) {
+    const next = { ...state.monthDays };
+    mkeys.forEach((id) => { if (monthDays[id]) next[id] = monthDays[id]; else delete next[id]; dirtyMonthDays.add(id); });
+    state.monthDays = next;
+  }
+  set({ tasks: state.tasks, times: state.times, monthDays: state.monthDays, events: state.events, goals: state.goals, logs: state.logs, reminders: state.reminders });
   queue();
 }
 // The records of items that are removed for good go too: time, amounts, reminder, quest details. → the new store lists
 function dropRecords(kind, ids) {
-  const r = recordsOf(kind, ids, state), times = { ...state.times }, logs = { ...state.logs };
+  const r = recordsOf(kind, ids, state), times = { ...state.times }, logs = { ...state.logs }, monthDays = { ...state.monthDays };
+  r.monthDays.forEach((id) => { delete monthDays[id]; dirtyMonthDays.add(id); });
   r.times.forEach((id) => { delete times[id]; dirtyTimes.add(id); });
   r.logs.forEach((k) => { delete logs[k]; dirtyLogs.add(k); });
   r.reminders.forEach((id) => { dirtyRems.delete(id); removedRems.add(id); });
   r.goals.forEach((id) => { dirtyGoals.delete(id); removedGoals.add(id); });
-  return { times, logs, reminders: state.reminders.filter((x) => !r.reminders.includes(x.id)), goals: state.goals.filter((g) => !r.goals.includes(g.id)) };
+  return { times, logs, monthDays, reminders: state.reminders.filter((x) => !r.reminders.includes(x.id)), goals: state.goals.filter((g) => !r.goals.includes(g.id)) };
 }
 // Remove tasks completely (undo of adding, Trash → Delete forever).
 export function purge(ids) {
@@ -163,12 +177,12 @@ function queue() {
 }
 async function flush() {
   if (saving) { queue(); return; }
-  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents], erem = [...removedEvents], gids = [...dirtyGoals], lks = [...dirtyLogs], rids = [...dirtyRems], grem = [...removedGoals], rrem = [...removedRems];
+  const ids = [...dirty], rem = [...removed], tids = [...dirtyTimes], eids = [...dirtyEvents], erem = [...removedEvents], gids = [...dirtyGoals], lks = [...dirtyLogs], rids = [...dirtyRems], grem = [...removedGoals], rrem = [...removedRems], mids = [...dirtyMonthDays];
   const cats = dirtyCats ? state.folders.map((f) => ({ ...f })) : null;
   const prefs = loadPrefs();
   const settings = dirtySettings ? Object.fromEntries(SYNCED.filter((k) => prefs[k]).map((k) => [k, prefs[k]])) : null;
-  if (!ids.length && !rem.length && !tids.length && !eids.length && !erem.length && !gids.length && !grem.length && !lks.length && !rids.length && !rrem.length && !cats && !settings) return;
-  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); removedEvents.clear(); dirtyGoals.clear(); removedGoals.clear(); dirtyLogs.clear(); dirtyRems.clear(); removedRems.clear(); dirtyCats = false; dirtySettings = false;
+  if (!ids.length && !rem.length && !tids.length && !eids.length && !erem.length && !gids.length && !grem.length && !lks.length && !rids.length && !rrem.length && !mids.length && !cats && !settings) return;
+  dirty.clear(); removed.clear(); dirtyTimes.clear(); dirtyEvents.clear(); removedEvents.clear(); dirtyGoals.clear(); removedGoals.clear(); dirtyLogs.clear(); dirtyRems.clear(); removedRems.clear(); dirtyMonthDays.clear(); dirtyCats = false; dirtySettings = false;
   const events = eids.map((id) => state.events.find((e) => e.id === id)).filter(Boolean);
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const tasks = ids.map((id) => byId.get(id)).filter(Boolean);
@@ -176,20 +190,20 @@ async function flush() {
   const removedTimes = tids.filter((id) => !state.times[id]);
   saving = true;
   // Firestore applies the write to the offline cache at once; the promise waits for the server.
-  const done = backend.write({ tasks, removed: rem, times, removedTimes, events, removedEvents: erem, removedGoals: grem, removedReminders: rrem, categories: cats, settings,
+  const done = backend.write({ tasks, removed: rem, times, removedTimes, monthDays: mids.map((id) => [id, state.monthDays[id] || null]), events, removedEvents: erem, removedGoals: grem, removedReminders: rrem, categories: cats, settings,
     goals: gids.map((id) => state.goals.find((g) => g.id === id)).filter(Boolean), logs: lks.map((k) => [k, state.logs[k] || 0]),
     reminders: rids.map((id) => state.reminders.find((r) => r.id === id)).filter(Boolean) });
   saving = false;
   setSync(navigator.onLine ? 'Saving…' : 'Offline · saved here');
   try { await done; setSync('All saved'); }
   catch (e) {
-    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); rrem.forEach((id) => removedRems.add(id)); tids.forEach((id) => dirtyTimes.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); gids.forEach((id) => dirtyGoals.add(id)); grem.forEach((id) => removedGoals.add(id)); lks.forEach((k) => dirtyLogs.add(k)); rids.forEach((id) => dirtyRems.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
+    ids.forEach((id) => dirty.add(id)); rem.forEach((id) => removed.add(id)); rrem.forEach((id) => removedRems.add(id)); tids.forEach((id) => dirtyTimes.add(id)); mids.forEach((id) => dirtyMonthDays.add(id)); eids.forEach((id) => dirtyEvents.add(id)); erem.forEach((id) => removedEvents.add(id)); gids.forEach((id) => dirtyGoals.add(id)); grem.forEach((id) => removedGoals.add(id)); lks.forEach((k) => dirtyLogs.add(k)); rids.forEach((id) => dirtyRems.add(id)); if (cats) dirtyCats = true; if (settings) dirtySettings = true;
     setSync('Not saved yet — retrying');
     setTimeout(queue, 5000);
   }
 }
 const setSync = (s) => set({ sync: s });
-export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size + removedEvents.size + dirtyGoals.size + removedGoals.size + dirtyLogs.size + dirtyRems.size + removedRems.size > 0 || dirtyCats || dirtySettings || saving;
+export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyMonthDays.size + dirtyEvents.size + removedEvents.size + dirtyGoals.size + removedGoals.size + dirtyLogs.size + dirtyRems.size + removedRems.size > 0 || dirtyCats || dirtySettings || saving;
 export const unsaved = () => !!(backend && pendingSave());
 addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -205,9 +219,10 @@ export async function exportBackup() {
   const pad = (n) => String(n).padStart(2, '0');
   const data = backend ? await backend.readAll() : { tasks: state.tasks, categories: state.folders, events: state.events, goals: state.goals, reminders: state.reminders,
     times: Object.entries(state.times).map(([id, v]) => ({ id, start: v.start, minutes: v.minutes })),
+    monthDays: Object.entries(state.monthDays).map(([id, v]) => ({ id, ...v })),
     goallog: Object.entries(state.logs).map(([id, amount]) => ({ id, goal: id.slice(0, id.lastIndexOf('_')), date: id.slice(id.lastIndexOf('_') + 1), amount })) };
   download(`tasks-${ymd(d)}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`,
-    { app: 'task-manager', version: 2, exported: d.toISOString(), categories: data.categories || [], tasks: data.tasks, events: data.events || [], goals: data.goals || [], goallog: data.goallog || [], reminders: data.reminders || [], times: data.times || [] });
+    { app: 'task-manager', version: 2, exported: d.toISOString(), categories: data.categories || [], tasks: data.tasks, events: data.events || [], goals: data.goals || [], goallog: data.goallog || [], reminders: data.reminders || [], times: data.times || [], monthDays: data.monthDays || [] });
 }
 
 // The first time v2 is about to change an account, ask once for a backup. Resolves when it is OK to go on.

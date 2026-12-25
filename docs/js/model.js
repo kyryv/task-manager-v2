@@ -90,7 +90,6 @@ export function repeatLabel(s) {
 // A monthly task for the 31st is on the 28th in February. Its task record cannot say that the 31st is meant (its fields
 // are v1's), so a small v2 record does: { day: 31, at: '2027-02-28' }. It counts only while the task is still on the day
 // `at`. If someone picks another day, or v1 moves the task, the record is simply out of date.
-// This version only reads these records.
 export function normMonthDay(v) {
   return v && Number.isInteger(v.day) && v.day >= 29 && v.day <= 31 && isDay(v.at) ? { day: v.day, at: v.at } : null;
 }
@@ -99,6 +98,13 @@ export function meantDay(t, rec) {
   if (!rec || !p || (p.u !== 'm' && p.u !== 'y') || rec.at !== from) return 0;
   const d = parseD(from), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   return d.getDate() === last && rec.day > last ? rec.day : 0;
+}
+// The record that a task needs when it moves on to the day `next` of a shorter month, or null.
+export function newMonthDay(t, rec, next) {
+  const p = parseSpec(t.repeat), from = t.date || t.due;
+  if (!p || (p.u !== 'm' && p.u !== 'y') || !from || !next) return null;
+  const day = meantDay(t, rec) || parseD(from).getDate();
+  return day > parseD(next).getDate() ? { day, at: next } : null;
 }
 // Completing a repeating task moves it one step after its current date (v1 rule: each missed day comes back once).
 export function advance(t, today = todayStr(), rec = null) {
@@ -126,7 +132,7 @@ export function laterRepeats(tasks, day, monthDays = {}) {
   for (const t of tasks) {
     if (!isActive(t) || !parseSpec(t.repeat)) continue;
     const from = t.date || t.due;
-    if (lands(t.repeat, from, meantDay(t, monthDays[t.id]))) out.push({ t, field: t.date ? 'date' : 'due' });
+    if (lands(t.repeat, from, from && (meantDay(t, monthDays[t.id]) || parseD(from).getDate()))) out.push({ t, field: t.date ? 'date' : 'due' });
     else if (t.date && t.due) { // the deadline keeps its distance from the planned day
       const gap = daysBetween(t.date, t.due);
       if (gap && t.due < day && laterRepeats([{ ...t, due: '' }], addDays(day, -gap), monthDays).length) out.push({ t, field: 'due' });
@@ -363,18 +369,27 @@ function exceptionsOf(e, date) {
 }
 // An event that ends on the next day: `end` stays '23:59' and `endNext` is the real end, for example '02:00' ('00:00' =
 // exactly midnight). Older versions keep the field and show an end at 23:59. If they change the time so that `end` is
-// another one, `endNext` no longer counts. This version shows such events and keeps them, but does not make new ones.
+// another one, `endNext` no longer counts.
 const LAST_MIN = '23:59';
 const nextEnd = (start, end, v) => (start && end === LAST_MIN && okTime(v) && v <= start ? { endNext: v } : {});
 const mins = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
 const hm = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
 export const endOf = (e) => e.endNext || e.end; // as text
 export const lengthOf = (e) => (!e.start || !e.end ? 60 : e.endNext ? 1440 - mins(e.start) + mins(e.endNext) : mins(e.end) - mins(e.start));
-// The time fields of an event that now starts at `start` and keeps its length.
-export function movedTime(e, start) {
-  const end = mins(start) + lengthOf(e);
-  if (e.endNext && end >= 1440) return { start, end: LAST_MIN, endNext: hm(end - 1440) };
-  return { start, end: hm(Math.min(1439, end)), ...(e.endNext ? { endNext: '' } : {}) };
+// The time fields of an event from `start` on, `minutes` long.
+export function timeSpan(start, minutes) {
+  const end = mins(start) + minutes;
+  return end >= 1440 ? { start, end: LAST_MIN, endNext: hm(end - 1440) } : { start, end: hm(end), endNext: '' };
+}
+// … and of an event that now starts at `start` and keeps its length.
+export const movedTime = (e, start) => timeSpan(start, lengthOf(e));
+// A typed end. Not after the start = on the next day, but at most 12 hours: "13:00 to 2" is a typing mistake (14:00 was
+// meant), and such mistakes always give more than 12 hours. → the time fields, or null
+export const LONGEST_NIGHT = 12 * 60;
+export function timesTo(start, end) {
+  if (end > start) return { start, end, endNext: '' };
+  const minutes = 1440 - mins(start) + mins(end);
+  return minutes <= LONGEST_NIGHT ? timeSpan(start, minutes) : null;
 }
 // Events of the day before that still go on after midnight of `day`.
 export const eventsInto = (events, day) => events.filter((e) => e.endNext && e.endNext !== '00:00' && occursOn(e, addDays(day, -1)))
@@ -485,6 +500,7 @@ export function recordsOf(kind, ids, st) {
   const own = new Set(ids);
   return {
     times: kind === 'task' ? Object.keys(st.times).filter((id) => own.has(id)) : [],
+    monthDays: kind === 'task' ? Object.keys(st.monthDays || {}).filter((id) => own.has(id)) : [],
     logs: kind === 'event' ? [] : Object.keys(st.logs).filter((k) => own.has(k.slice(0, k.lastIndexOf('_')))),
     reminders: st.reminders.filter((r) => r.kind === kind && own.has(r.target)).map((r) => r.id),
     goals: kind === 'task' ? st.goals.filter((g) => g.type === 'quest' && own.has(g.id)).map((g) => g.id) : [],

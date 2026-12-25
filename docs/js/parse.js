@@ -3,7 +3,7 @@
 // v2 adds times of day ("Gym tomorrow 17:00", "6pm", "at 5", "mon 10-11"), more dates ("day after tomorrow", "28th",
 // "15 jan 2028"), more repeats ("every mon wed fri", "every other tuesday", "1st of every month") and events.
 // Pure: pass `today` and the folders in.
-import { ymd, parseD, addDays, addMonths, makeSpec, repeatLabel, firstOcc } from './model.js?v=1.0.103';
+import { ymd, parseD, addDays, addMonths, makeSpec, repeatLabel, firstOcc, LONGEST_NIGHT } from './model.js?v=1.0.103';
 import { to24 } from './timepick.js?v=1.0.103';
 
 const WDS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
@@ -98,7 +98,8 @@ function readTime(m, isRange, before, after, clear, tonight) {
   }
   if (end > start) return { start, minutes: end - start, range: true };
   if (!a.full && !b.full && start < EVENING) return null; // "3-1" is a score, "22-2" is a night
-  return { start, minutes: 60, badEnd: end, range: true };
+  const night = 1440 - start + end; // "22:00-02:00" ends on the next day; more than 12 hours are a mistake ("15:00-14:00")
+  return night <= LONGEST_NIGHT ? { start, minutes: night, range: true } : { start, minutes: 60, badEnd: end, range: true };
 }
 function findTime(s) {
   const tonight = /\stonight(?=[\s,;!?])/i.test(s);
@@ -297,9 +298,9 @@ function read(text, today, folders, plain) {
   if (t) {
     const start = hhmm(t.start);
     out.time = { start, minutes: t.minutes };
-    if (t.badEnd !== undefined) out.badEnd = hhmm(t.badEnd); // the end is not after the start: the preview says so
+    if (t.badEnd !== undefined) out.badEnd = hhmm(t.badEnd); // the end cannot be right: the preview says so
     range = !!t.range;
-    out.tokens.push({ kind: 'time', label: range ? `${start}–${out.badEnd || hhmm(t.start + t.minutes)}` : start });
+    out.tokens.push({ kind: 'time', label: range ? `${start}–${out.badEnd || hhmm((t.start + t.minutes) % 1440)}` : start });
     cut(t.from, t.len, TIME);
   }
   // dates: "fri", "due 20.11", "next monday", "in 3 days"… · with a repeat also "from 4 jan"
@@ -341,7 +342,7 @@ function read(text, today, folders, plain) {
 }
 
 // Returns { title, cat, unknownFolder, date, due, repeat, time: {start, minutes} | null, tokens,
-//   event: { type, link } | null }, and badEnd: 'HH:MM' when the typed end is not after the start. `event` is set when
+//   event: { type, link } | null }, and badEnd: 'HH:MM' when the typed end cannot be right ("15:00-14:00"). `event` is set when
 //   the text is an event: a time range ("15:00–16:00"), a link, "online" / "offline" with a time, or a birthday.
 //   asTask: only with an event — the same text as a task: "online", "birthday" and the link stay in its title.
 //   maybe: { type, title } — not an event, but "New event…" can start with this kind ("Team call online", "Anna bday").

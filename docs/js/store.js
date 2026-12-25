@@ -137,12 +137,13 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
 
 // Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,
 // saves times of day and folders. Resolves when the server has the change (the local cache updates at once).
-export async function write({ tasks = [], removed = [], times = [], removedTimes = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], removedGoals = [], logs = [], reminders = [], removedReminders = [] }) {
+export async function write({ tasks = [], removed = [], times = [], removedTimes = [], monthDays = [], events = [], removedEvents = [], categories = null, settings = null, goals = [], removedGoals = [], logs = [], reminders = [], removedReminders = [] }) {
   const ops = [];
   tasks.forEach((t) => { const n = norm(t); ops.push((b) => b.set(doc(tasksCol(), n.id), n)); });
   removed.forEach((id) => ops.push((b) => b.delete(doc(tasksCol(), String(id)))));
   times.forEach(([id, v]) => ops.push((b) => b.set(doc(timesCol(), String(id)), { start: v.start, minutes: v.minutes, updated: Date.now() })));
   removedTimes.forEach((id) => ops.push((b) => b.delete(doc(timesCol(), String(id)))));
+  monthDays.forEach(([id, v]) => ops.push((b) => (v ? b.set(doc(monthDaysCol(), String(id)), { day: v.day, at: v.at, updated: Date.now() }) : b.delete(doc(monthDaysCol(), String(id))))));
   events.forEach((e) => { const n = normEvent(e); ops.push((b) => b.set(doc(eventsCol(), n.id), n)); });
   removedEvents.forEach((id) => ops.push((b) => b.delete(doc(eventsCol(), String(id)))));
   reminders.forEach((r) => { const n = normReminder(r); ops.push((b) => b.set(doc(remsCol(), n.id), n)); });
@@ -179,5 +180,7 @@ export async function readAll() {
   try { goallog = (await getDocs(logsCol())).docs.map((d) => ({ id: d.id, ...d.data() })); } catch {}
   let times = [];
   try { times = (await getDocs(timesCol())).docs.map((d) => ({ id: d.id, start: d.data().start, minutes: d.data().minutes })); } catch {}
-  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog, reminders, times };
+  let monthDays = [];
+  try { monthDays = (await getDocs(monthDaysCol())).docs.map((d) => ({ id: d.id, day: d.data().day, at: d.data().at })); } catch {}
+  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog, reminders, times, monthDays };
 }

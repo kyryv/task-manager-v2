@@ -42,12 +42,14 @@ test('a birthday is every year by nature, not a series', () => {
   const e = normEvent({ id: 'l', title: 'Lecture', date: '2026-12-07', repeat: '1w', start: '09:00', end: '10:30' });
   assert.deepEqual([e, { ...e, repeat: '' }, { title: 'Anna', type: 'birthday', date: '2026-12-14' }].map((x) => isSeries(normEvent(x))), [true, false, false]);
 });
-test('quick add marks an end that is not after the start', () => {
-  for (const [text, end] of [['Party 23:00-02:00', '02:00'], ['meet 15:00-14:00', '14:00'], ['meet 15:00-15:00', '15:00'], ['Call 10:00-11:00', undefined], ['Gym 17:00', undefined]]) {
+test('quick add marks an end that cannot be right', () => {
+  for (const [text, start, minutes, end] of [['Meeting 15:00-14:00', '15:00', 60, '14:00'], ['Meeting 10:00-10:00', '10:00', 60, '10:00'], ['Meeting 10:00-11:00', '10:00', 60, undefined],
+    ['Party 23:00-02:00', '23:00', 180, undefined], ['Night shift tomorrow 19:00-7:00', '19:00', 720, undefined], ['Trip 18:00-7:00', '18:00', 60, '07:00']]) {
     const p = P(text);
-    assert.equal(p.badEnd, end, text);
-    assert.deepEqual(Object.keys(p.time), ['start', 'minutes'], text); // the stored time has no extra field
+    assert.deepEqual([p.time, p.badEnd, p.event && p.event.type], [{ start, minutes }, end, 'offline'], text);
   }
+  assert.equal(P('Party 22:00-02:00').title, 'Party');
+  assert.equal(P('Party 22:00-02:00').tokens.find((x) => x.kind === 'time').label, '22:00–02:00');
 });
 test('quick add recognises events', () => {
   let p = P('Team call 10:00-11:00 online #work');
@@ -127,13 +129,14 @@ test('a folder shows its own coming events, earliest first', () => {
 test('Delete forever takes the records of the item, and only these', () => {
   const st = {
     times: { a: { start: '10:00' }, ab: { start: '11:00' }, b: { start: '12:00' } },
+    monthDays: { a: { day: 31, at: '2027-02-28' }, ab: { day: 31, at: '2027-02-28' } },
     logs: { 'a_2026-12-14': 2, 'ab_2026-12-14': 1, 'h_2026-12-14': 3 },
     reminders: [{ id: 't_a', kind: 'task', target: 'a' }, { id: 't_b', kind: 'task', target: 'b' }, { id: 'e_a', kind: 'event', target: 'a' }, { id: 'h_h', kind: 'habit', target: 'h' }],
     goals: [{ id: 'a', type: 'quest' }, { id: 'b', type: 'quest' }, { id: 'h', type: 'habit', quest: 'a' }],
   };
-  assert.deepEqual(recordsOf('task', ['a'], st), { times: ['a'], logs: ['a_2026-12-14'], reminders: ['t_a'], goals: ['a'] });
-  assert.deepEqual(recordsOf('event', ['a'], st), { times: [], logs: [], reminders: ['e_a'], goals: [] });
-  assert.deepEqual(recordsOf('habit', ['h'], st), { times: [], logs: ['h_2026-12-14'], reminders: ['h_h'], goals: [] });
+  assert.deepEqual(recordsOf('task', ['a'], st), { times: ['a'], monthDays: ['a'], logs: ['a_2026-12-14'], reminders: ['t_a'], goals: ['a'] });
+  assert.deepEqual(recordsOf('event', ['a'], st), { times: [], monthDays: [], logs: [], reminders: ['e_a'], goals: [] });
+  assert.deepEqual(recordsOf('habit', ['h'], st), { times: [], monthDays: [], logs: ['h_2026-12-14'], reminders: ['h_h'], goals: [] });
 });
 
 /* ---------- exceptions of a series: skip and until ---------- */

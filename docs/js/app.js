@@ -15,7 +15,7 @@ import { initTimePicker, notATime } from './timepick.js?v=1.0.103';
 import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.103';
 import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.103';
 import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.103';
-import { useBackend, unsaved, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, applyTheme } from './sync.js?v=1.0.103';
+import { useBackend, unsaved, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, applyTheme } from './sync.js?v=1.0.103';
 import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.103';
 import { initFolders, inFolder, leaveFolder } from './folders.js?v=1.0.103';
 import { initGoals } from './goals.js?v=1.0.103';
@@ -142,7 +142,7 @@ if (new URLSearchParams(location.search).has('demo')) {
     if (!list) { set({ sync: 'Not connected' }); return; }
     receiveTasks(list);
     if (!/Saving|Not saved/.test(state.sync)) set({ sync: info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline') : 'All saved' });
-  }, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, (monthDays) => set({ monthDays }));
+  }, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays);
 }
 
 // A new version: save what is typed, then reload. The editors save when they close; the add bar keeps its text.

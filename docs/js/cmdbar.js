@@ -1,6 +1,6 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
 import { state, set } from './state.js?v=1.0.103';
-import { formatHeading, formatDay, isOverdue, newItemDay, typedDay } from './model.js?v=1.0.103';
+import { formatHeading, formatDay, isOverdue, newItemDay, typedDay, endOf, timeSpan } from './model.js?v=1.0.103';
 import { icon } from './icons.js?v=1.0.103';
 import { showToast } from './toast.js?v=1.0.103';
 import { parseQuick, parseHabit, parseQuest } from './parse.js?v=1.0.103';
@@ -22,12 +22,15 @@ function eventHtml(p) {
   const day = typedDay(p, noDate ? state.today : newDay(), state.today);
   const bits = f ? [folderBit(f)] : [];
   bits.push(`<span>${formatDay(day, state.today)}</span>`);
-  if (p.time && ev.type !== 'birthday') bits.push(`<span>${icon('time', 16)}${p.time.start}–${addMinutesLabel(p.time)}</span>`);
+  if (p.time && ev.type !== 'birthday') bits.push(`<span>${icon('time', 16)}${p.time.start}–${endOf(timeSpan(p.time.start, p.time.minutes))}${timeSpan(p.time.start, p.time.minutes).endNext > '00:00' ? ' next day' : ''}</span>`);
   if (ev.type === 'birthday') bits.push('<span>every year</span>', `<span title="Reminder 1 day before">${icon('reminder', 16, 'Reminder 1 day before')}</span>`); else if (p.repeat) bits.push(repeatBit(p));
   return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
 }
-// "23:00-02:00": the end must be after the start, on the same day. Say what the item gets instead, on a line of its own.
-const badEndHtml = (p) => (p.badEnd && p.event?.type !== 'birthday' ? `<span class="bad">Ends at ${addMinutesLabel(p.time)}, not at ${esc(p.badEnd)}</span>` : '');
+// "15:00-14:00", or a task (not an event) over midnight: say what the item gets instead, on a line of its own.
+const badEndHtml = (p) => {
+  const span = p.time && timeSpan(p.time.start, p.time.minutes), typed = p.badEnd || (span && !p.event && span.endNext && p.time.minutes !== 60 ? span.endNext : '');
+  return typed && p.event?.type !== 'birthday' ? `<span class="bad">Ends at ${p.event ? endOf(span) : addMinutesLabel(p.time)}, not at ${esc(typed)}</span>` : '';
+};
 // "Pay 31 feb", "Vacation 28 dec - 3 jan": what looks like a date, time or repeat but stayed in the title.
 const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice(0, 2).map((u) => `“${esc(u.text)}” is not ${u.wrong ? '' : 'used as '}a ${u.kind}`).join(' · ')}</span>` : '');
 const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`;
@@ -170,7 +173,7 @@ function choose(i) {
   }
   close();
   if (o.kind === 'newquest') { newQuest(o.parsed.title, { ...o.parsed, cat: newFolder(o.parsed) }); return; }
-  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, ...p.maybe, date: typedDay(p, newDay(), state.today), start: p.time ? p.time.start : '', end: p.time ? addMinutesLabel(p.time) : '', repeat: p.repeat || '', cat: newFolder(p) }); return; }
+  if (o.kind === 'newevent') { const p = o.parsed; newEvent({ title: p.title, ...p.maybe, date: typedDay(p, newDay(), state.today), ...(p.time ? timeSpan(p.time.start, p.time.minutes) : {}), repeat: p.repeat || '', cat: newFolder(p) }); return; }
   if (o.kind === 'newhabit') { newHabit(o.parsed.title, '', { ...o.parsed, cat: newFolder(o.parsed) }); return; }
   if (o.kind === 'place') {
     set({ openFolder: o.place.id });

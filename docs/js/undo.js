@@ -1,6 +1,6 @@
 // The list of steps that Undo can take back, and the rules for it (pure: no screen, no saving).
 // A step holds data, not functions: pairs of [before, after] for each item it changed.
-//   { label, tasks, events, goals, reminders: [[before, after]], times, logs: { key: [before, after] },
+//   { label, tasks, events, goals, reminders: [[before, after]], times, logs, monthDays: { key: [before, after] },
 //     folders: [before, after] | null, added: { tasks, events, goals: [items as they were added] }, key }
 // or { label, run } for something outside the data (panel sizes).
 // The rule: an item that was changed after the step (on another device, in version 1) stays as it is. Undo never
@@ -9,12 +9,12 @@ import { undoItem, undoKeys } from './model.js?v=1.0.103';
 
 export const MAX_STEPS = 20;
 const LISTS = ['tasks', 'events', 'goals', 'reminders'];
-const MAPS = ['times', 'logs'];
+const MAPS = ['times', 'logs', 'monthDays'];
 // These change by themselves and say nothing about what the user did.
 const SOFT = ['updated', 'readUntil', 'snoozeUntil'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sameTime = (a, b) => (a && b ? a.start === b.start && a.minutes === b.minutes : !a && !b);
-const sameValue = { times: sameTime, logs: (a, b) => (a || 0) === (b || 0) };
+const sameValue = { times: sameTime, logs: (a, b) => (a || 0) === (b || 0), monthDays: (a, b) => (a && b ? a.day === b.day && a.at === b.at : !a && !b) };
 const differs = (a, b, skip) => [...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !skip.includes(k) && !same(a[k], b[k]));
 
 // Was something that this step changed changed again since then? Other fields do not count: they are kept anyway.
@@ -78,14 +78,14 @@ export function makeHistory(max = MAX_STEPS) {
 export const history = makeHistory();
 
 /* ---------- what one Undo does ---------- */
-// st = the data as it is now. → what to save: { tasks, events, goals, reminders, times, logs, folders (or null),
+// st = the data as it is now. → what to save: { tasks, events, goals, reminders, times, logs, monthDays, folders (or null),
 // gone: ids to remove completely, trashed: added items that were changed since (they go to Trash), kept: how many
 // items stay because they were changed since, did: false when nothing is left to undo }
 export function planUndo(step, st, now = Date.now()) {
-  const out = { tasks: [], events: [], goals: [], reminders: [], times: {}, logs: {}, folders: null, gone: { tasks: [], events: [], goals: [] }, trashed: 0, kept: 0, did: false };
+  const out = { tasks: [], events: [], goals: [], reminders: [], times: {}, logs: {}, monthDays: {}, folders: null, gone: { tasks: [], events: [], goals: [] }, trashed: 0, kept: 0, did: false };
   const maps = Object.fromEntries(LISTS.map((k) => [k, new Map((st[k] || []).map((x) => [x.id, x]))]));
   // One item can have a pair here, a time and an amount: they go back together or not at all.
-  const owner = { tasks: (x) => x.id, events: (x) => x.id, goals: (x) => x.id, reminders: (x) => x.target || x.id, times: (k) => k, logs: (k) => k.slice(0, k.lastIndexOf('_')) };
+  const owner = { tasks: (x) => x.id, events: (x) => x.id, goals: (x) => x.id, reminders: (x) => x.target || x.id, times: (k) => k, monthDays: (k) => k, logs: (k) => k.slice(0, k.lastIndexOf('_')) };
   const stay = new Set();
   // An item that was deleted forever meanwhile: its time, reminder and amounts are gone too and must not come back alone.
   const exists = (id) => maps.tasks.has(id) || maps.events.has(id) || maps.goals.has(id);
@@ -122,6 +122,7 @@ export function planUndo(step, st, now = Date.now()) {
     out[k].push({ ...x, updated: now });
   }));
   Object.entries(step.times || {}).forEach(([id, [b]]) => { if (free(id)) out.times[id] = b || null; });
+  Object.entries(step.monthDays || {}).forEach(([id, [b]]) => { if (free(id)) out.monthDays[id] = b || null; });
   Object.entries(step.logs || {}).forEach(([k, [b]]) => { if (free(owner.logs(k))) out.logs[k] = b || 0; });
 
   if (step.folders) {

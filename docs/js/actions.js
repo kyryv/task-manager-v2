@@ -3,7 +3,7 @@
 import { state, savePrefs } from './state.js?v=1.0.103';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.103';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.103';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime } from './model.js?v=1.0.103';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.103';
 import { showToast } from './toast.js?v=1.0.103';
 import { history, planUndo } from './undo.js?v=1.0.103';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.103';
@@ -17,7 +17,7 @@ const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.n
 // New steps go to the end of their task's list.
 const endOrder = (parentId) => stepsOf(parentId, state.tasks).reduce((m, x) => Math.max(m, x.order), 0) + 1;
 
-// Run `make()` → { tasks: [new versions], times: {id: value|null}, added: [task ids], events, addedEvents: [ids],
+// Run `make()` → { tasks: [new versions], times, monthDays: {id: value|null}, added: [task ids], events, addedEvents: [ids],
 // folders: [whole new folder list], goals, goalsWere: [goals that were not saved before, as they looked], logs, reminders }
 // and show `msg` with Undo. Without `msg` it is a quiet save, which Ctrl+Z still takes back: `label` says what it was,
 // and saves in a row with the same `key` are one step (`pause`: how long the row can pause, see undo.js). → { ...what make() gave, step }
@@ -25,7 +25,7 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
   if (!(await beforeFirstChange())) return null;
   const res = make();
   if (!res) return null;
-  const { tasks = [], times = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], goalsWere = [], logs = {}, reminders = [] } = res;
+  const { tasks = [], times = {}, monthDays = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], goalsWere = [], logs = {}, reminders = [] } = res;
   const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || normReminder({ ...r, off: true }));
   // Undoing a new habit removes it; it must not turn up in the Trash.
   const newHabits = goals.filter((g) => g.type === 'habit' && !state.goals.some((x) => x.id === g.id)).map((g) => g.id);
@@ -33,10 +33,11 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
   const logsBefore = Object.fromEntries(Object.keys(logs).map((k) => [k, state.logs[k] || 0]));
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => find(t.id)).filter(Boolean);
   const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
+  const monthDaysBefore = Object.fromEntries(Object.keys(monthDays).map((id) => [id, state.monthDays[id] || null]));
   const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => findEvent(e.id) || normEvent({ ...e, status: 'deleted' }));
   const foldersBefore = folders ? state.folders.map((f) => ({ ...f })) : null;
   if (folders) setFolders(folders);
-  apply({ tasks, times, events, goals, logs, reminders });
+  apply({ tasks, times, monthDays, events, goals, logs, reminders });
   // Pairs of [before, after] per item; at Undo each one is compared with the item as it is then.
   const pairs = (list, all) => list.map((b) => [b, all.find((x) => x.id === b.id)]).filter(([, a]) => a);
   const both = (was, all, none) => Object.fromEntries(Object.entries(was).map(([k, v]) => [k, [v, all[k] || none]]));
@@ -44,7 +45,7 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
   const step = history.push({
     label, key, pause,
     tasks: pairs(before, state.tasks), events: pairs(eventsBefore, state.events), goals: pairs(goalsBefore, state.goals), reminders: pairs(remsBefore, state.reminders),
-    times: both(timesBefore, state.times, null), logs: both(logsBefore, state.logs, 0),
+    times: both(timesBefore, state.times, null), monthDays: both(monthDaysBefore, state.monthDays, null), logs: both(logsBefore, state.logs, 0),
     folders: folders ? [foldersBefore, state.folders.map((f) => ({ ...f }))] : null,
     added: { tasks: pick(added, state.tasks), events: pick(addedEvents, state.events), goals: pick(newHabits, state.goals) },
   });
@@ -87,6 +88,8 @@ function hiddenNote(cat) {
   return ` · hidden by the filter “${short(filter.name)}”`;
 }
 // p = parseQuick result; ctx = { date (selected day or ''), cat (folder filter or ''), parent }
+// The time of a task ends before midnight; only an event can go on after it.
+const inOneDay = ({ start, minutes }) => { const [h, m] = start.split(':').map(Number); return { start, minutes: Math.max(15, Math.min(minutes, 1439 - h * 60 - m)) }; };
 export function addTask(p, ctx = {}) {
   if (!p.title.trim()) return null;
   const now = Date.now();
@@ -99,7 +102,7 @@ export function addTask(p, ctx = {}) {
     repeat: p.repeat || '', parent: parent ? parent.id : '', order: parent ? endOrder(parent.id) : topOrder(), created: now, updated: now,
   });
   const where = t.due ? 'due ' + formatDay(t.due, state.today) : t.date ? formatDay(t.date, state.today) : 'no date';
-  return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: p.time } : {} }), `Added “${short(t.title)}” · ${where}${hiddenNote(t.cat)}`);
+  return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: inOneDay(p.time) } : {} }), `Added “${short(t.title)}” · ${where}${hiddenNote(t.cat)}`);
 }
 
 // A goal was accomplished (or a habit met): hamster.js listens and sends the hamster (it imports this file, so no import back).
@@ -121,7 +124,8 @@ export async function toggleDone(id, { withSteps } = {}) {
   const changes = completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id] });
   if (withSteps) open.forEach((s) => changes.push({ ...s, status: 'done', closedAt: now, updated: now }));
   let msg = `Completed “${short(t.title)}”`;
-  if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)})`; }
+  const monthDays = keepDay(t, changes[0]), kept = monthDays[id];
+  if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)}${kept ? ' on day ' + kept.day : ''})`; }
   const quest = !t.repeat && isQuest(t, goalMap());
   if (quest) msg = null; // the Undo message comes after "Trophy shelf or Done?" is answered
   // Last open step of a main task: offer to complete the main task too.
@@ -134,7 +138,7 @@ export async function toggleDone(id, { withSteps } = {}) {
   // Done is the default place, also when a trophy was reopened and is achieved again
   const g = goalMap().get(id);
   const goals = g && g.trophy ? [{ ...g, trophy: false, updated: now }] : [];
-  const res = await change(() => ({ tasks: changes, goals, added: t.repeat ? [changes[1].id] : [] }), msg, extra, { label: msg || `Completed “${short(t.title)}”` });
+  const res = await change(() => ({ monthDays, tasks: changes, goals, added: t.repeat ? [changes[1].id] : [] }), msg, extra, { label: msg || `Completed “${short(t.title)}”` });
   if (res && (isQuest(t, goalMap()) || isSubQuest(t, goalMap()))) goalDone(t);
   if (res && quest) trophyAsk = trophyAsk.then(() => askTrophy(id, res.step)).catch(() => {});
   return res;
@@ -200,11 +204,13 @@ export function moveToToday(list) {
   return change(() => ({ tasks }), tasks.length === 1 ? `Moved to today · “${short(tasks[0].title)}”` : `${tasks.length} tasks moved to today`);
 }
 // A late repeating task → its first date from today on. The missed days are not written to Done.
+// A monthly task that lands on a shorter month: remember the day that is meant (model.js meantDay). → { id: record } or {}
+const keepDay = (t, moved) => { const v = t.repeat ? newMonthDay(t, state.monthDays[t.id], moved.date || moved.due) : null; return v ? { [t.id]: v } : {}; };
 export function skipToNow(id) {
   const t = find(id); if (!t) return null;
   const tasks = skipChanges(t, state.tasks, { today: state.today, rec: state.monthDays[t.id] });
   if (!tasks.length) return null;
-  return change(() => ({ tasks }), `Skipped to ${formatDay(tasks[0].date || tasks[0].due, state.today)} · “${short(t.title)}”`);
+  return change(() => ({ tasks, monthDays: keepDay(t, tasks[0]) }), `Skipped to ${formatDay(tasks[0].date || tasks[0].due, state.today)} · “${short(t.title)}”`);
 }
 export function setTime(id, day, start, minutes) {
   const t = find(id); if (!t) return;
@@ -284,7 +290,7 @@ export function addEvent(p, ctx = {}) {
   const e = normEvent({
     id: p.id || newId(), title: p.title.trim(), type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
     date: typedDay(p, ctx.date || state.today, state.today),
-    start: p.time ? p.time.start : '', end: p.time ? (p.time.end || addMinutes(p.time.start, p.time.minutes)) : '',
+    ...(!p.time ? { start: '', end: '' } : p.time.end ? { start: p.time.start, end: p.time.end, endNext: p.time.endNext } : timeSpan(p.time.start, p.time.minutes)),
     cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: p.desc || '',
   });
   const now = Date.now();
@@ -438,12 +444,14 @@ export function importData(data, palette) {
   const fresh = new Set([...tasks, ...events, ...goals].map((x) => x.id));
   const times = {};
   (Array.isArray(data.times) ? data.times : []).forEach((x) => { if (x && fresh.has(String(x.id)) && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.start || '')) times[String(x.id)] = { start: x.start, minutes: Math.max(15, +x.minutes || 60) }; });
+  const monthDays = {};
+  (Array.isArray(data.monthDays) ? data.monthDays : []).forEach((x) => { const v = normMonthDay(x); if (v && fresh.has(String(x.id))) monthDays[String(x.id)] = v; });
   const haveRem = new Set(state.reminders.map((r) => r.id));
   const reminders = (Array.isArray(data.reminders) ? data.reminders : []).filter((r) => r && r.id != null && !String(r.id).includes('/') && fresh.has(String(r.target)) && !haveRem.has(String(r.id))).map((r) => normReminder(r));
   const newFolders = folders.length - state.folders.length;
   const report = { inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
   if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(logs).length) return report;
-  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, reminders }),
+  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, monthDays, reminders }),
     `Imported ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${events.length ? ` · ${events.length} ${events.length === 1 ? 'event' : 'events'}` : ''}${newFolders ? ` · ${newFolders} ${newFolders === 1 ? 'folder' : 'folders'}` : ''}`);
   return report;
 }

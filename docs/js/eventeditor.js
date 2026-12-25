@@ -2,13 +2,13 @@
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.103';
 import { updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.103';
-import { isSeries, occursOn, seriesText, endOf, movedTime } from './model.js?v=1.0.103';
+import { isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.103';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.103';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.103';
 import { icon } from './icons.js?v=1.0.103';
 import { showToast } from './toast.js?v=1.0.103';
 import { remember, giveBack } from './focus.js?v=1.0.103';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, minutesBetween, typed, follow } from './edmenu.js?v=1.0.103';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow } from './edmenu.js?v=1.0.103';
 import { openWindow, closeWindow } from './ui.js?v=1.0.103';
 import { closeEditor, editorOpen } from './editor.js?v=1.0.103';
 
@@ -25,19 +25,25 @@ let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0;
 const whenRow = (pre, { date, start, end, endNext }, bday) => `<div class="whenrow">
         <div class="wcol whenday"><label for="${pre}Date">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="${pre}Date" value="${date}"></span></div>
         ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" value="${endOf({ end, endNext })}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
-      </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span>${endNext ? '<span class="muted small" data-nextday>Ends on the next day</span>' : ''}`;
+      </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span><span class="muted small" data-nextday${!bday && endNext ? '' : ' hidden'}>Ends on the next day</span>`;
 // A new start keeps the length, a new end changes it, an empty field makes it all day.
-// → { start, end, note } (note: the time is not exactly what was typed) or { error }
+// An end that is not after the start is on the next day (up to 12 hours).
+// → { start, end, endNext, note } (note: the time is not exactly what was typed) or { error }
+const LAST_START = '23:45';
 function whenChange(which, v, ev) {
-  const { start, end, endNext } = ev;
-  if (!v) return { start: '', end: '', ...(endNext ? { endNext: '' } : {}) };
-  if (endNext) { // it ends on the next day, and it may stay so
-    if (which === 'start') return movedTime(ev, v);
-    return v <= start ? { start, end: '23:59', endNext: v } : { start, end: v, endNext: '' };
+  const { start } = ev;
+  if (!v) return { start: '', end: '', endNext: '' };
+  if (which === 'start') {
+    const from = v > LAST_START ? LAST_START : v;
+    return { ...movedTime(ev, from), note: from !== v ? `An event can start at ${from} at the latest` : '' };
   }
-  const next = clockChange(which, v, start ? { start, minutes: end ? minutesBetween(start, end) : 60 } : null);
-  if (next.error) return { error: next.error + ', on the same day' };
-  return { start: next.start, end: addMinutes(next.start, next.minutes), note: which === 'start' && next.start !== v ? `An event can start at ${next.start} at the latest` : '' };
+  if (start) {
+    const next = timesTo(start, v);
+    if (!next) return { error: `The end must be after ${start}. On the next day, 12 hours are the limit` };
+    if (next.endNext) return next;
+  }
+  const next = clockChange(which, v, start ? { start, minutes: 60 } : null); // at least 15 minutes
+  return next.error ? { error: next.error } : { start: next.start, end: addMinutes(next.start, next.minutes), endNext: '' };
 }
 
 export function openEventEditor(id, day = '') {
@@ -157,7 +163,7 @@ export function initEventEditor() {
     if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEventEditor();
     else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
-    else if (b.hasAttribute('data-allday')) change({ start: '', end: '', ...(find(openId).endNext ? { endNext: '' } : {}) }, 'evDate');
+    else if (b.hasAttribute('data-allday')) change({ start: '', end: '', endNext: '' }, 'evDate');
     else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(find(openId))), 'evTitle');
     else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(find(id)))) && openId === id) closeEventEditor(); }
   });
@@ -183,7 +189,7 @@ export function initEventEditor() {
 /* ---------- New event (Calendar "+ Event", a click on the schedule, the command bar) ---------- */
 // Folder, repeat and reminder: the same chip, icons and menus as in the editors. Nothing is saved before "Add event".
 export const BIRTHDAY_REMINDER = { before: 1440, at: '' }; // a birthday has a reminder from the start
-export function newEvent({ title = '', date = state.selected, start = '', end = '', type = 'offline', repeat = '', cat = state.folderFilter } = {}) {
+export function newEvent({ title = '', date = state.selected, start = '', end = '', endNext = '', type = 'offline', repeat = '', cat = state.folderFilter } = {}) {
   let d = document.getElementById('eventDlg');
   if (!d) {
     d = document.createElement('div');
@@ -193,7 +199,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
   }
   const dayBefore = BIRTHDAY_REMINDER;
   const st = { type, reminder: type === 'birthday' ? dayBefore : null, place: '', link: '', repeat, cat };
-  if (start && !end) end = addMinutes(start, 60);
+  if (start && !end) ({ end, endNext } = timeSpan(start, 60));
   // Text that is not a time, or an end that is not possible, stays in its field, with the reason, until it is right.
   let badStart = '', badEnd = '', msg = '';
   d.wrongTime = (e) => {
@@ -211,7 +217,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <div class="fld">${whenRow('ne', { date, start, end }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
+      <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
       ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}`}
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
@@ -236,19 +242,20 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
   // The fields are filled in place, not drawn again: Tab and a click on "Add event" keep their target.
   const showTimes = () => {
     const s = d.querySelector('#neStart'), n = d.querySelector('#neEnd'); if (!s) return;
-    for (const [el, v, bad] of [[s, start, badStart], [n, end, badEnd]]) {
+    for (const [el, v, bad] of [[s, start, badStart], [n, endOf({ end, endNext }), badEnd]]) {
       putTime(el, bad || v);
       if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
     }
     const allDay = !(start || badStart || badEnd);
     d.querySelector('[data-allday]').hidden = allDay;
     d.querySelector('[data-alldaynote]').hidden = !allDay;
+    d.querySelector('[data-nextday]').hidden = !endNext || !!(badStart || badEnd);
     d.querySelector('#neWhenMsg').textContent = msg;
   };
   const setTime = (which, v) => {
-    const next = whenChange(which, v, { start, end });
+    const next = whenChange(which, v, { start, end, endNext });
     badStart = ''; badEnd = next.error ? v : ''; msg = next.error || next.note || '';
-    if (!next.error) { start = next.start; end = next.end; }
+    if (!next.error) ({ start, end, endNext } = next);
     showTimes();
   };
   const keep = () => { // keep what was typed and chosen when the kind changes: the form is drawn again
@@ -269,7 +276,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     if (timed && (badStart || badEnd)) { d.querySelector(badStart ? '#neStart' : '#neEnd').focus(); return; }
     closeMenu();
     saving = true;
-    const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: timed && start ? { start, end } : null,
+    const added = await addEvent({ title: name.value, event: { type: st.type, link: v('neLink').trim() }, date: v('neDate') || date, time: timed && start ? { start, end, endNext } : null,
       place: v('nePlace').trim(), repeat: timed ? st.repeat : '', cat: timed ? st.cat : '', reminder: st.reminder }, {});
     saving = false;
     if (added) closeWindow(d); // not added: Cancel in the backup question, so the text stays

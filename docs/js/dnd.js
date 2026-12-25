@@ -27,11 +27,12 @@ export function onRelease(fn) { released = fn; }
 export function hold(on) { if (held === on) return; held = on; if (!on) released(); }
 
 const SNAP = 15;
-function slotAt(grid, clientY, minutes) {
+// `must`: how much of it must fit before the end of the schedule.
+function slotAt(grid, clientY, minutes, must = minutes) {
   const r = grid.getBoundingClientRect(), first = firstHour(grid) * 60;
   let m = first + ((clientY - r.top) / HOUR_PX) * 60 - minutes / 2;
   m = Math.round(m / SNAP) * SNAP;
-  return Math.max(first, Math.min(LAST_HOUR * 60 - minutes, m));
+  return Math.max(first, Math.min(LAST_HOUR * 60 - must, m));
 }
 function clearMarks() {
   document.querySelectorAll('.drop-on, .drop-above, .drop-below').forEach((n) => n.classList.remove('drop-on', 'drop-above', 'drop-below'));
@@ -216,7 +217,7 @@ function start(e, item) {
   const id = evId || item.dataset.dragId;
   const t = evId ? state.events.find((x) => x.id === id) : state.tasks.find((x) => x.id === id);
   if (!t) return;
-  const evMinutes = evId && !t.endNext ? lengthOf(t) : 60; // an event that ends after midnight can start until 22:00: only its first hour must fit
+  const evMinutes = evId ? Math.min(lengthOf(t), t.endNext ? 60 : 1440) : 60; // the pointer holds the middle of it, or of its first hour
   const r = item.getBoundingClientRect();
   const ghost = document.createElement('div');
   ghost.className = 'ghost';
@@ -305,12 +306,12 @@ function move(e) {
     drag.target = { kind: 'trash' }; text = `Delete${drag.isEvent && isSeries(drag.t) ? ' (asks which dates)' : ' (you can undo)'}`;
   } else if (tg && tg.dataset.drop === 'timeline' && !(drag.isEvent && drag.t.type === 'birthday')) {
     const moment = !drag.isEvent && isMoment(drag.t) && drag.t.due === tg.dataset.day; // a deadline on its own day keeps one time
-    const long = moment ? 30 : drag.minutes, m = slotAt(tg, e.clientY, long);
+    const long = moment ? 30 : drag.minutes, m = slotAt(tg, e.clientY, long, drag.isEvent ? Math.min(60, long) : long); // an event can end after midnight
     const ind = tg.querySelector('.tl-drop');
     ind.hidden = false;
     ind.style.top = (m / 60 - firstHour(tg)) * HOUR_PX + 'px';
     ind.style.height = (long / 60) * HOUR_PX - 2 + 'px';
-    ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${drag.t.endNext ? endOf(movedTime(drag.t, fromMin(m))) : fromMin(m + drag.minutes)}`}`;
+    ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${drag.isEvent ? endOf(movedTime(drag.t, fromMin(m))) : fromMin(m + drag.minutes)}`}`;
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');

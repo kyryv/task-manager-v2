@@ -62,8 +62,7 @@ test('hours after a day: "mon 10-11"', () => {
     ['Gym every mon 18-19', null, '18:00', 60, 'Gym'],
   ]);
   assert.equal(P('Meeting mon 10-11').event.type, 'offline');
-  assert.equal(P('Party fri 22-2').badEnd, '02:00');
-  assert.equal(P('Party fri 8pm-12').badEnd, '00:00');
+  for (const [text, start, minutes] of [['Party fri 22-2', '22:00', 240], ['Party fri 8pm-12', '20:00', 240]]) assert.deepEqual([P(text).time, P(text).badEnd], [{ start, minutes }, undefined], text); // on the next day
 });
 test('a weekday beside a time is a date, also in the middle of the text', () => like([
   ['Meeting fri 10:00 with Anna', '2026-12-18', '10:00', 60, 'Meeting with Anna'], ['Buy sun cream at 5', null, '17:00', 60, 'Buy sun cream'],
