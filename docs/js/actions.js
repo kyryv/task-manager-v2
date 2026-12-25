@@ -1,14 +1,14 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which keeps the old
 // versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
-import { state, savePrefs } from './state.js?v=1.0.102';
-import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.102';
-import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.102';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime } from './model.js?v=1.0.102';
-import { showToast } from './toast.js?v=1.0.102';
-import { history, planUndo } from './undo.js?v=1.0.102';
-import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.102';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.102';
-import { normReminder } from './reminders-model.js?v=1.0.102';
+import { state, savePrefs } from './state.js?v=1.0.103';
+import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.103';
+import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.103';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime } from './model.js?v=1.0.103';
+import { showToast } from './toast.js?v=1.0.103';
+import { history, planUndo } from './undo.js?v=1.0.103';
+import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.103';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.103';
+import { normReminder } from './reminders-model.js?v=1.0.103';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;
