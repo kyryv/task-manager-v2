@@ -121,7 +121,7 @@ export function scopesOf(e, day, patch) {
   const early = !!before(e, day), late = !!after(e, day), keys = Object.keys(patch);
   if (bday) return ['all'];
   if (!early && !late) return rule ? ['all'] : ['one'];
-  const time = ('start' in patch && patch.start !== e.start) || ('end' in patch && patch.end !== e.end);
+  const time = ('start' in patch && patch.start !== e.start) || ('end' in patch && patch.end !== e.end) || ('endNext' in patch && (patch.endNext || '') !== (e.endNext || ''));
   if (keys.length && !rule && !time && !patch.status && !(patch.date && patch.date !== day)) return [];
   const same = !rule && !time && !patch.status && patch.date && patch.date !== day; // only the day changes
   const works = (s) => { const r = planChange(e, day, s, patch, 'new'); return !!r && !(same && s === 'all' && r.events[0].date === e.date && r.events[0].repeat === e.repeat); };

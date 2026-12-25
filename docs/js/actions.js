@@ -3,7 +3,7 @@
 import { state, savePrefs } from './state.js?v=1.0.102';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange } from './sync.js?v=1.0.102';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.102';
-import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent } from './model.js?v=1.0.102';
+import { norm, normEvent, newId, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime } from './model.js?v=1.0.102';
 import { showToast } from './toast.js?v=1.0.102';
 import { history, planUndo } from './undo.js?v=1.0.102';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow } from './ui.js?v=1.0.102';
@@ -118,7 +118,7 @@ export async function toggleDone(id, { withSteps } = {}) {
     return toggleDone(id, { withSteps: choice });
   }
   const now = Date.now();
-  const changes = completeChanges(t, state.tasks, { now, today: state.today });
+  const changes = completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id] });
   if (withSteps) open.forEach((s) => changes.push({ ...s, status: 'done', closedAt: now, updated: now }));
   let msg = `Completed “${short(t.title)}”`;
   if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)})`; }
@@ -195,14 +195,14 @@ export function setDay(id, field, day) {
 // Give a task a time on `day`. Its "do on" day becomes `day`; a deadline on another day is kept (plan it before).
 // Old plans → today, in one change with one Undo. Only `date` changes: deadlines, times, steps and amounts stay.
 export function moveToToday(list) {
-  const today = state.today, tasks = movableToToday(list, today).map((t) => ({ ...t, date: today, updated: Date.now() }));
+  const today = state.today, tasks = movableToToday(list, today, state.monthDays).map((t) => ({ ...t, date: today, updated: Date.now() }));
   if (!tasks.length) return null;
   return change(() => ({ tasks }), tasks.length === 1 ? `Moved to today · “${short(tasks[0].title)}”` : `${tasks.length} tasks moved to today`);
 }
 // A late repeating task → its first date from today on. The missed days are not written to Done.
 export function skipToNow(id) {
   const t = find(id); if (!t) return null;
-  const tasks = skipChanges(t, state.tasks, { today: state.today });
+  const tasks = skipChanges(t, state.tasks, { today: state.today, rec: state.monthDays[t.id] });
   if (!tasks.length) return null;
   return change(() => ({ tasks }), `Skipped to ${formatDay(tasks[0].date || tasks[0].due, state.today)} · “${short(t.title)}”`);
 }
@@ -292,7 +292,6 @@ export function addEvent(p, ctx = {}) {
   return change(() => ({ events: [e], addedEvents: [e.id], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${hiddenNote(e.cat)}`);
 }
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
-const minutesOf = (e) => { if (!e.start || !e.end) return 60; const [a, b] = [e.start, e.end].map((x) => x.split(':').map(Number)); return (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]); };
 export async function updateEvent(id, patch, msg = null) {
   const e = findEvent(id); if (!e) return false;
   return !!(await change(() => patched(id, patch), msg, null, msg ? inARow('event', id, patch) : typedText('event', id, e.title, patch)));
@@ -335,7 +334,7 @@ async function changeDates(id, day, patch, { title, said, text = '', step = {} }
 }
 const firstDayOf = (e) => nextDayOf(e, e.date) || e.date;
 const says = (e, before, rest) => (which) => `${before}“${short(e.title)}”${which}${rest ? ' · ' + rest : ''}`;
-const clock = (e) => (e.start ? `${e.start}${e.end ? '–' + e.end : ''}` : 'all day');
+const clock = (e) => (e.start ? `${e.start}${e.end ? '–' + endOf(e) : ''}` : 'all day');
 // Date, time, kind and repeat from the editor, which shows the date `day`. → { id, day } or null, as above
 export async function changeEvent(id, day, patch) {
   const e = findEvent(id); if (!e) return null;
@@ -355,7 +354,7 @@ export async function moveEvent(id, to, start, from) {
   const stays = !to || occursOn(e, to), day = isSeries(e) ? (stays && to) || from : e.date;
   if (stays && (!start || start === e.start)) return null; // it is already there
   const patch = stays ? {} : { date: to };
-  if (start) { patch.start = start; patch.end = addMinutes(start, minutesOf(e)); }
+  if (start) Object.assign(patch, movedTime(e, start));
   const said = says(e, 'Moved ', (isSeries(e) ? 'to ' : '') + [stays && isSeries(e) ? '' : formatDay(patch.date || e.date, state.today), patch.start || e.start].filter(Boolean).join(' '));
   return changeDates(id, day, patch, { title: `Move “${short(e.title)}”${stays ? ` to ${start}` : ` to ${onDay(to)}`}?`, said });
 }
@@ -610,7 +609,7 @@ export function placeStep(id, targetId, below) {
 export async function resizeEvent(id, start, end, day) {
   const e = findEvent(id); if (!e) return null;
   if (e.start === start && e.end === end) return null;
-  return changeDates(id, day, { start, end }, { title: `Change the time of “${short(e.title)}”?`, said: says(e, '', `${start}–${end}`) });
+  return changeDates(id, day, { start, end }, { title: `Change the time of “${short(e.title)}”?`, said: says(e, '', clock(normEvent({ ...e, start, end }))) });
 }
 
 // Reorder top-level tasks in a folder (drag above / below). Tasks with a date stay in date order, so the drag order

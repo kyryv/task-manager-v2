@@ -12,7 +12,7 @@ import {
 import { firebaseConfig } from '../firebase-config.js';
 import { normGoal } from './goals-model.js?v=1.0.102';
 import { normReminder } from './reminders-model.js?v=1.0.102';
-import { norm, normCats, normEvent } from './model.js?v=1.0.102';
+import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.102';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.
@@ -101,11 +101,12 @@ const eventsCol = () => collection(db, 'users', current.uid, 'events');   // v2 
 const goalsCol = () => collection(db, 'users', current.uid, 'goals');     // v2 only: quests' details, habits
 const logsCol = () => collection(db, 'users', current.uid, 'goallog');    // v2 only: daily amounts
 const remsCol = () => collection(db, 'users', current.uid, 'reminders');  // v2 only: reminders + read state
+const monthDaysCol = () => collection(db, 'users', current.uid, 'taskdays'); // v2 only: the day of the month a monthly task is meant for
 const settingsDoc = () => doc(db, 'users', current.uid, 'meta', 'v2prefs'); // v2 only: settings that follow the account
 
 // Live sync. onTasks(list, info) gets the whole normalised list on every change; onCats(items) the folders;
 // onTimes(map) the times of day { taskId: { start, minutes } }. Returns a function that stops listening.
-export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}, onReminders = () => {}) {
+export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}, onReminders = () => {}, onMonthDays = () => {}) {
   // includeMetadataChanges: also report when the server confirms the cached copy
   // (otherwise an unchanged list never says "from the server" — a v1 bug fixed the same way).
   const u1 = onSnapshot(tasksCol(), { includeMetadataChanges: true }, (snap) => {
@@ -126,7 +127,12 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
     onLogs(map);
   }, () => onLogs({}));
   const u8 = onSnapshot(remsCol(), (snap) => onReminders(snap.docs.map((d) => normReminder({ ...d.data(), id: d.id }))), () => onReminders([]));
-  return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); };
+  const u9 = onSnapshot(monthDaysCol(), (snap) => {
+    const map = {};
+    snap.docs.forEach((d) => { const v = normMonthDay(d.data()); if (v) map[d.id] = v; });
+    onMonthDays(map);
+  }, () => onMonthDays({}));
+  return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); };
 }
 
 // Saves whole tasks (all 18 fields — v1 reads missing fields as defaults), deletes removed ones,

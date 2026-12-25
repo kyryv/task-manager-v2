@@ -13,7 +13,7 @@ import { toggleWithHamster } from './hamster.js?v=1.0.102';
 import { newHabit } from './goaleditor.js?v=1.0.102';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.102';
 import { icon } from './icons.js?v=1.0.102';
-import { formatDay, formatHeading, isSeries, isMoment, occursOn } from './model.js?v=1.0.102';
+import { formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf } from './model.js?v=1.0.102';
 import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.102';
 
 let drag = null, justDragged = 0;
@@ -215,7 +215,7 @@ function start(e, item) {
   const id = evId || item.dataset.dragId;
   const t = evId ? state.events.find((x) => x.id === id) : state.tasks.find((x) => x.id === id);
   if (!t) return;
-  const evMinutes = evId && t.start && t.end ? (+t.end.slice(0, 2) * 60 + +t.end.slice(3)) - (+t.start.slice(0, 2) * 60 + +t.start.slice(3)) : 60;
+  const evMinutes = evId && !t.endNext ? lengthOf(t) : 60; // an event that ends after midnight can start until 22:00: only its first hour must fit
   const r = item.getBoundingClientRect();
   const ghost = document.createElement('div');
   ghost.className = 'ghost';
@@ -309,7 +309,7 @@ function move(e) {
     ind.hidden = false;
     ind.style.top = (m / 60 - firstHour(tg)) * HOUR_PX + 'px';
     ind.style.height = (long / 60) * HOUR_PX - 2 + 'px';
-    ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${fromMin(m + drag.minutes)}`}`;
+    ind.textContent = `${moment ? 'due ' + fromMin(m) : `${fromMin(m)} – ${drag.t.endNext ? endOf(movedTime(drag.t, fromMin(m))) : fromMin(m + drag.minutes)}`}`;
     drag.target = { kind: 'time', day: tg.dataset.day, start: fromMin(m) };
   } else if (tg && tg.dataset.drop === 'day') {
     tg.classList.add('drop-on');

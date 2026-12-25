@@ -3,7 +3,7 @@
 import { state, loadPrefs } from './state.js?v=1.0.102';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats } from './model.js?v=1.0.102';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto } from './model.js?v=1.0.102';
 import { icon } from './icons.js?v=1.0.102';
 import { folderDisplay } from './folders.js?v=1.0.102';
 import { habitsForDay } from './goals.js?v=1.0.102';
@@ -35,7 +35,7 @@ export function folderMark(t) {
 // calm = not red, also with an old plan date: a deadline of today is still in time. skip = a late repeating task gets "Skip to …".
 function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {}) {
   const [ic, cls, verb] = calm ? [t.due ? 'deadline' : 'task', t.due ? 'soon' : 'muted', 'Complete'] : statusIcon(t);
-  const to = skip && t.repeat ? skipMissed(t, state.today) : null;
+  const to = skip && t.repeat ? skipMissed(t, state.today, state.monthDays[t.id]) : null;
   const time = state.times[t.id];
   const parent = t.parent ? taskById(t.parent) : null;
   const p = progressOf(t, state.tasks);
@@ -86,7 +86,7 @@ function lists(tasks, events) {
   if (sel === today) {
     const { late, due, plans, todo } = dayLists(tasks, today);
     late.sort((a, b) => a.due.localeCompare(b.due) || order(a, b)); plans.sort((a, b) => a.date.localeCompare(b.date) || order(a, b)); due.sort(order); todo.sort(order);
-    const n = movableToToday(tasks, today).length;
+    const n = movableToToday(tasks, today, state.monthDays).length;
     const move = n ? `<button type="button" class="chip" data-moveall>${n < plans.length ? 'Move ' + n : n === 1 ? 'Move' : 'Move all'} to today</button>` : '';
     const done = tasks.filter((t) => isDoneToday(t, today)).sort((a, b) => b.closedAt - a.closedAt);
     const html = section('late', 'overdue', 'overdue', `LATE DEADLINES · ${late.length}`, late, (t) => ({ dateLabel: formatDay(t.due, today), dateCls: 'overdue', skip: true }))
@@ -108,7 +108,7 @@ function lists(tasks, events) {
   const soon = sel <= addDays(today, 1);
   const html = section('due', 'deadline', 'soon', `DEADLINES · ${due.length}`, due, { dateLabel: formatDay(sel, today), dateCls: soon ? 'soon' : '' })
     + section('todo', 'task', '', `TO DO · ${todo.length}`, todo, {});
-  const later = laterRepeats(tasks, sel).sort((a, b) => order(a.t, b.t));
+  const later = laterRepeats(tasks, sel, state.monthDays).sort((a, b) => order(a.t, b.t));
   return html + laterSection(later) + (html ? '' : noTasks(tasks, events, 0, later.length));
 }
 
@@ -131,8 +131,8 @@ function schedule(tasks, events) {
   const blocks = items.map(({ t, ev, s, e, lane, lanes }) => {
     const top = (s - first * 60) / 60 * HOUR_PX, h = Math.max(22, (e - s) / 60 * HOUR_PX - 2);
     if (ev) {
-      return `<div class="blk ev${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick role="group" aria-label="${esc(ev.title)}, event, ${ev.start}–${ev.end}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>
-        <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm">${fromMin(s)}–${fromMin(e)}${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span></span>${folderMark(ev)}</div>`;
+      return `<div class="blk ev${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick role="group" aria-label="${esc(ev.title)}, event, ${ev.start}–${endOf(ev)}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i>${ev.endNext ? '' : '<i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
+        <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm">${fromMin(s)}–${ev.endNext || fromMin(e)}${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span></span>${folderMark(ev)}</div>`;
     }
     const [ic, cls] = statusIcon(t), moment = isMoment(t);
     return `<div class="blk${moment ? ` moment${cls === 'overdue' ? ' late' : ''}` : ''}${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick role="group" aria-label="${esc(t.title)}, in the schedule" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">${moment ? '' : '<i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
@@ -146,7 +146,9 @@ function schedule(tasks, events) {
   }
   const hols = loadPrefs().holidays === 'off' ? [] : holidaysOn(sel);
   const holChips = hols.map((h) => `<li class="evchip holiday" title="Czech public holiday">${icon('holiday', 16)}<span class="title">${esc(h.title)}</span></li>`).join('');
-  const strip = allDay.length || hols.length ? `<ul class="allday">${holChips}${allDay.map((ev) => `<li class="evchip ${ev.type}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick>${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span>${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
+  // Events of the evening before that go on after midnight: a line with their end. A click opens them on their own day.
+  const into = eventsInto(events, sel).map((ev) => `<li class="evchip ${ev.type}" data-open-event="${esc(ev.id)}" data-on="${addDays(sel, -1)}" tabindex="0" data-kbclick>${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span><span class="muted small">until ${ev.endNext}</span></li>`).join('');
+  const strip = allDay.length || hols.length || into ? `<ul class="allday">${holChips}${into}${allDay.map((ev) => `<li class="evchip ${ev.type}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick>${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span>${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
   return `<div class="sched"><h3>${icon('time', 16)}<span>SCHEDULE</span></h3>${strip}
     <div class="tl" data-tl><div class="tl-grid" data-drop="timeline" data-day="${sel}" data-first="${first}" style="height:${(LAST_HOUR - first) * HOUR_PX}px" aria-label="Schedule for ${formatHeading(sel)}">${hours.join('')}<div class="tl-items">${blocks}</div>${now}<div class="tl-drop" hidden></div></div></div></div>`;
 }

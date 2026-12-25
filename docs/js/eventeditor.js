@@ -2,7 +2,7 @@
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.102';
 import { updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg } from './actions.js?v=1.0.102';
-import { isSeries, occursOn, seriesText } from './model.js?v=1.0.102';
+import { isSeries, occursOn, seriesText, endOf, movedTime } from './model.js?v=1.0.102';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.102';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.102';
 import { icon } from './icons.js?v=1.0.102';
@@ -22,14 +22,19 @@ let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0;
 
 /* ---------- date and time: the same row and the same rules in the editor (ids ev…) and in "New event" (ids ne…) ---------- */
 // An empty time means all day.
-const whenRow = (pre, { date, start, end }, bday) => `<div class="whenrow">
+const whenRow = (pre, { date, start, end, endNext }, bday) => `<div class="whenrow">
         <div class="wcol whenday"><label for="${pre}Date">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="${pre}Date" value="${date}"></span></div>
-        ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" value="${end}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
-      </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span>`;
+        ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" value="${endOf({ end, endNext })}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
+      </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span>${endNext ? '<span class="muted small" data-nextday>Ends on the next day</span>' : ''}`;
 // A new start keeps the length, a new end changes it, an empty field makes it all day.
 // → { start, end, note } (note: the time is not exactly what was typed) or { error }
-function whenChange(which, v, { start, end }) {
-  if (!v) return { start: '', end: '' };
+function whenChange(which, v, ev) {
+  const { start, end, endNext } = ev;
+  if (!v) return { start: '', end: '', ...(endNext ? { endNext: '' } : {}) };
+  if (endNext) { // it ends on the next day, and it may stay so
+    if (which === 'start') return movedTime(ev, v);
+    return v <= start ? { start, end: '23:59', endNext: v } : { start, end: v, endNext: '' };
+  }
   const next = clockChange(which, v, start ? { start, minutes: end ? minutesBetween(start, end) : 60 } : null);
   if (next.error) return { error: next.error + ', on the same day' };
   return { start: next.start, end: addMinutes(next.start, next.minutes), note: which === 'start' && next.start !== v ? `An event can start at ${next.start} at the latest` : '' };
@@ -62,7 +67,7 @@ function dayOf(e) {
   if (cameFrom && cameFrom.id === e.id && !occursOn(e, openDay)) openDay = cameFrom.day;
   return shownDay(e, openDay, state.today);
 }
-const sigOf = (e) => [e.id, dayOf(e), e.type, e.date, e.start, e.end, e.repeat, e.skip, e.until, e.cat, state.folders.length].join('·');
+const sigOf = (e) => [e.id, dayOf(e), e.type, e.date, e.start, e.end, e.endNext, e.repeat, e.skip, e.until, e.cat, state.folders.length].join('·');
 function render() {
   const e = find(openId);
   if (!e) { closeEventEditor(); return; }
@@ -152,7 +157,7 @@ export function initEventEditor() {
     if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEventEditor();
     else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
-    else if (b.hasAttribute('data-allday')) change({ start: '', end: '' }, 'evDate');
+    else if (b.hasAttribute('data-allday')) change({ start: '', end: '', ...(find(openId).endNext ? { endNext: '' } : {}) }, 'evDate');
     else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(find(openId))), 'evTitle');
     else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(find(id)))) && openId === id) closeEventEditor(); }
   });

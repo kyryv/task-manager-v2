@@ -44,19 +44,20 @@ export function parseSpec(s) {
   return { n: +m[1], u: m[2], days: m[3] ? [...new Set(m[3].split(',').map(Number))] : null };
 }
 // The same day `n` months later; the last day of the month when that month is shorter (31 Jan → 28 Feb).
-export function addMonths(s, n) {
-  const d = parseD(s), day = d.getDate();
+// `day` = the day of the month that is meant, if it is not the one in `s` (28 Feb for the 31st → 31 Mar).
+export function addMonths(s, n, day = 0) {
+  const d = parseD(s); day = day || d.getDate();
   const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
   t.setDate(Math.min(day, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
   return ymd(t);
 }
 const weekStart = (s) => { const d = parseD(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
-// The first date after `from` that the rule lands on.
-export function nextOcc(spec, from) {
+// The first date after `from` that the rule lands on. `day`: see addMonths.
+export function nextOcc(spec, from, day = 0) {
   const p = parseSpec(spec); if (!p) return null;
   if (p.u === 'd') return addDays(from, p.n);
-  if (p.u === 'm') return addMonths(from, p.n);
-  if (p.u === 'y') return addMonths(from, 12 * p.n);
+  if (p.u === 'm') return addMonths(from, p.n, day);
+  if (p.u === 'y') return addMonths(from, 12 * p.n, day);
   if (!p.days) return addDays(from, 7 * p.n);
   const w0 = weekStart(from);
   for (let i = 1; i <= 7 * p.n + 7; i++) {
@@ -86,10 +87,23 @@ export function repeatLabel(s) {
   }
   return p.n === 1 ? (p.u === 'd' ? 'daily' : 'every ' + U[0]) : 'every ' + p.n + ' ' + U[1];
 }
+// A monthly task for the 31st is on the 28th in February. Its task record cannot say that the 31st is meant (its fields
+// are v1's), so a small v2 record does: { day: 31, at: '2027-02-28' }. It counts only while the task is still on the day
+// `at`. If someone picks another day, or v1 moves the task, the record is simply out of date.
+// This version only reads these records.
+export function normMonthDay(v) {
+  return v && Number.isInteger(v.day) && v.day >= 29 && v.day <= 31 && isDay(v.at) ? { day: v.day, at: v.at } : null;
+}
+export function meantDay(t, rec) {
+  const p = parseSpec(t.repeat), from = t.date || t.due;
+  if (!rec || !p || (p.u !== 'm' && p.u !== 'y') || rec.at !== from) return 0;
+  const d = parseD(from), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return d.getDate() === last && rec.day > last ? rec.day : 0;
+}
 // Completing a repeating task moves it one step after its current date (v1 rule: each missed day comes back once).
-export function advance(t, today = todayStr()) {
+export function advance(t, today = todayStr(), rec = null) {
   const anchor = t.date || t.due || today;
-  const next = nextOcc(t.repeat, anchor);
+  const next = nextOcc(t.repeat, anchor, meantDay(t, rec));
   const out = {};
   if (t.kind === 'count') out.count = 0;
   if (t.date) { out.date = next; if (t.due) out.due = addDays(t.due, daysBetween(t.date, next)); }
@@ -99,51 +113,51 @@ export function advance(t, today = todayStr()) {
 }
 // The later dates of repeating tasks: a task is one document with one date, and completing it moves it on (advance).
 // So on a day after that date it is only expected. field = 'date' or 'due', whichever falls on the day.
-export function laterRepeats(tasks, day) {
-  const lands = (spec, from) => {
+export function laterRepeats(tasks, day, monthDays = {}) {
+  const lands = (spec, from, meant) => {
     if (!from || from >= day) return false;
     const p = parseSpec(spec);
     if (p.u === 'd') return daysBetween(from, day) % p.n === 0;
     let d = from;
-    while (d < day) d = nextOcc(spec, d);
+    while (d < day) d = nextOcc(spec, d, meant);
     return d === day;
   };
   const out = [];
   for (const t of tasks) {
     if (!isActive(t) || !parseSpec(t.repeat)) continue;
     const from = t.date || t.due;
-    if (lands(t.repeat, from)) out.push({ t, field: t.date ? 'date' : 'due' });
+    if (lands(t.repeat, from, meantDay(t, monthDays[t.id]))) out.push({ t, field: t.date ? 'date' : 'due' });
     else if (t.date && t.due) { // the deadline keeps its distance from the planned day
       const gap = daysBetween(t.date, t.due);
-      if (gap && t.due < day && laterRepeats([{ ...t, due: '' }], addDays(day, -gap)).length) out.push({ t, field: 'due' });
+      if (gap && t.due < day && laterRepeats([{ ...t, due: '' }], addDays(day, -gap), monthDays).length) out.push({ t, field: 'due' });
     }
   }
   return out;
 }
 // Skipping missed days: a new round of a repeating task, on the first date of its rule from today on. Like advance(),
 // but as many steps as needed. Months and years count from the task's own date, so the 31st does not drift to the 28th.
-export function skipMissed(t, today = todayStr()) {
+export function skipMissed(t, today = todayStr(), rec = null) {
   const p = parseSpec(t.repeat), from = t.date || t.due;
   if (!p || !from) return null;
   const gap = t.date && t.due ? daysBetween(t.date, t.due) : 0;
   const ok = (d) => d >= today && addDays(d, gap) >= today;
   let next = from;
-  for (let k = 1; !ok(next); k++) next = p.u === 'm' || p.u === 'y' ? addMonths(from, k * p.n * (p.u === 'y' ? 12 : 1)) : nextOcc(t.repeat, next);
+  for (let k = 1; !ok(next); k++) next = p.u === 'm' || p.u === 'y' ? addMonths(from, k * p.n * (p.u === 'y' ? 12 : 1), meantDay(t, rec)) : nextOcc(t.repeat, next);
   return { ...(t.kind === 'count' ? { count: 0 } : {}), ...(t.date ? { date: next } : {}), ...(t.due ? { due: t.date ? addDays(next, gap) : next } : {}) };
 }
 // Everything that changes with it: the steps start again, as after completing. No copy goes to Done.
-export function skipChanges(t, tasks, { now = Date.now(), today = todayStr() } = {}) {
-  const to = skipMissed(t, today); if (!to) return [];
+export function skipChanges(t, tasks, { now = Date.now(), today = todayStr(), rec = null } = {}) {
+  const to = skipMissed(t, today, rec); if (!to) return [];
   return [{ ...t, ...to, updated: now }, ...tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }))];
 }
 
 // What completing a task changes (v1 rules). Returns the new versions of every task that changes.
 // Not repeating: the task is done. Repeating: a done copy is kept for history (new id, no repeat, no parent),
 // the task moves one step on, a count goal restarts at 0, and its done steps become active again.
-export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = newId } = {}) {
+export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = newId, rec = null } = {}) {
   if (!t.repeat) return [{ ...t, status: 'done', closedAt: now, updated: now }];
   const copy = { ...t, id: id(), repeat: '', parent: '', status: 'done', closedAt: now, updated: now };
-  const moved = { ...t, ...advance(t, today), updated: now };
+  const moved = { ...t, ...advance(t, today, rec), updated: now };
   const kids = tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }));
   return [moved, copy, ...kids];
 }
@@ -152,7 +166,7 @@ export function completeChanges(t, tasks, { now = Date.now(), today = todayStr()
 // Undo puts back only the fields that the action changed. `before` and `after` are the item around the action, `now` is
 // the item when Undo is pressed. Everything edited since then stays, such as a note.
 // Pairs go back together: half a pair would give a date or time nobody chose (a day and a deadline, an end before its start).
-const PAIRS = [['date', 'due'], ['start', 'end']];
+const PAIRS = [['date', 'due'], ['start', 'end', 'endNext']];
 // The fields that an Undo puts back.
 export function undoKeys(before, after) {
   const back = new Set([...Object.keys(before), ...Object.keys(after)].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])));
@@ -296,7 +310,7 @@ export function dayLists(tasks, today = todayStr()) {
 }
 // Old plans that can move to today. A repeating task only if today is a day of its rule; otherwise a move would shift
 // the rule itself (every Monday → every Wednesday), so it keeps its own "Skip to" button.
-export const movableToToday = (tasks, today = todayStr()) => dayLists(tasks, today).plans.filter((t) => !t.repeat || (!t.due && skipMissed(t, today)?.date === today));
+export const movableToToday = (tasks, today = todayStr(), monthDays = {}) => dayLists(tasks, today).plans.filter((t) => !t.repeat || (!t.due && skipMissed(t, today, monthDays[t.id])?.date === today));
 // Open tasks without a day, for the first step on an empty day. Steps show with their main task.
 export const withoutDay = (tasks, all = tasks) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all));
 
@@ -347,9 +361,27 @@ function exceptionsOf(e, date) {
   if (isDay(e.until)) out.until = e.until < date ? date : e.until;
   return out;
 }
+// An event that ends on the next day: `end` stays '23:59' and `endNext` is the real end, for example '02:00' ('00:00' =
+// exactly midnight). Older versions keep the field and show an end at 23:59. If they change the time so that `end` is
+// another one, `endNext` no longer counts. This version shows such events and keeps them, but does not make new ones.
+const LAST_MIN = '23:59';
+const nextEnd = (start, end, v) => (start && end === LAST_MIN && okTime(v) && v <= start ? { endNext: v } : {});
+const mins = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
+const hm = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+export const endOf = (e) => e.endNext || e.end; // as text
+export const lengthOf = (e) => (!e.start || !e.end ? 60 : e.endNext ? 1440 - mins(e.start) + mins(e.endNext) : mins(e.end) - mins(e.start));
+// The time fields of an event that now starts at `start` and keeps its length.
+export function movedTime(e, start) {
+  const end = mins(start) + lengthOf(e);
+  if (e.endNext && end >= 1440) return { start, end: LAST_MIN, endNext: hm(end - 1440) };
+  return { start, end: hm(Math.min(1439, end)), ...(e.endNext ? { endNext: '' } : {}) };
+}
+// Events of the day before that still go on after midnight of `day`.
+export const eventsInto = (events, day) => events.filter((e) => e.endNext && e.endNext !== '00:00' && occursOn(e, addDays(day, -1)))
+  .sort((x, y) => x.endNext.localeCompare(y.endNext) || x.title.localeCompare(y.title));
 // Fields that a newer version of v2 wrote. A tab that is still open with this version keeps them when it saves the
 // event. Only short simple values: Firestore must be able to store them, also when they come from a backup file.
-const EVENT_FIELDS = ['id', 'title', 'desc', 'type', 'date', 'start', 'end', 'place', 'link', 'cat', 'repeat', 'skip', 'until', 'status', 'created', 'updated'];
+const EVENT_FIELDS = ['id', 'title', 'desc', 'type', 'date', 'start', 'end', 'endNext', 'place', 'link', 'cat', 'repeat', 'skip', 'until', 'status', 'created', 'updated'];
 const simple = (v) => typeof v === 'boolean' || Number.isFinite(v) || (typeof v === 'string' && v.length <= 300);
 const newerFields = (e) => Object.fromEntries(Object.entries(e).filter(([k, v]) => !EVENT_FIELDS.includes(k) && /^[a-z][a-zA-Z0-9]{0,29}$/.test(k) && simple(v)).slice(0, 20));
 export function normEvent(e, now = Date.now()) {
@@ -364,7 +396,7 @@ export function normEvent(e, now = Date.now()) {
     id: String(e.id || newId()),
     title: String(e.title || '').slice(0, 300),
     desc: typeof e.desc === 'string' ? e.desc.slice(0, 5000) : '',
-    type, date, start, end,
+    type, date, start, end, ...nextEnd(start, end, e.endNext),
     place: typeof e.place === 'string' ? e.place.slice(0, 300) : '',
     link: typeof e.link === 'string' && /^https?:\/\//i.test(e.link) ? e.link.slice(0, 1000) : '',
     cat: type === 'birthday' ? '' : e.cat ? String(e.cat) : '', // birthdays stand on their own

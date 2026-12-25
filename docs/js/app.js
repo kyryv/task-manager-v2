@@ -142,7 +142,7 @@ if (new URLSearchParams(location.search).has('demo')) {
     if (!list) { set({ sync: 'Not connected' }); return; }
     receiveTasks(list);
     if (!/Saving|Not saved/.test(state.sync)) set({ sync: info.fromCache ? (navigator.onLine ? 'Loading…' : 'Offline') : 'All saved' });
-  }, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders);
+  }, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, (monthDays) => set({ monthDays }));
 }
 
 // A new version: save what is typed, then reload. The editors save when they close; the add bar keeps its text.

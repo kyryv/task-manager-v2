@@ -18,6 +18,7 @@ export const state = {
   showFolderDone: false,
   events: [],            // v2 events (online, offline, birthday)
   times: {},             // time of day per task id { start: 'HH:MM', minutes } (v2 only)
+  monthDays: {},         // monthly tasks for day 29-31 in a shorter month { taskId: { day, at } } (v2 only, see model.js meantDay)
   showDone: false,       // Day: done items collapsed behind "+N done"
   showUndated: false,    // Day, on a day without tasks: the tasks without a day
   editing: '',           // task id open in the editor
