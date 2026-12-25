@@ -167,13 +167,17 @@ export function initSheetMove(loadPrefs, savePrefs) {
 }
 
 // Long titles cut off with "…": on hover they slowly scroll left so the whole text can be read, then start over.
+// Not after a tap: a finger does not hover, and the title would go on after the window that it opened is closed.
 const MQ_SEL = '.title, .nm, .evc span, .rtxt b, .t, .whead h3, .qtop h4, .evchip .title';
 export function initMarquee() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const hovers = matchMedia('(hover: hover)');
   document.addEventListener('mouseover', (e) => {
+    if (!hovers.matches) return;
     const el = e.target.closest && e.target.closest(MQ_SEL);
     if (!el || el.classList.contains('mq-on') || el.closest('textarea, input')) return;
-    const over = el.scrollWidth - el.clientWidth;
+    const name = el.querySelector('.wname > .wn'); // a folder name has a glow around it, which is not text
+    const over = name ? Math.round(name.getBoundingClientRect().width) - el.clientWidth : el.scrollWidth - el.clientWidth;
     if (over < 4) return;
     const inner = document.createElement('span');
     inner.className = 'mq';

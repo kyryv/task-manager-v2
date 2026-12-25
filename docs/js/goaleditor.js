@@ -102,7 +102,7 @@ function renderQuest() {
           : `<ul class="rows qsteps">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-open="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" tabindex="0" data-kbclick>
               <button type="button" class="check ${s.status === 'done' ? 'ok' : 'muted'}" data-steptoggle="${esc(s.id)}" aria-label="${s.status === 'done' ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(s.status === 'done' ? 'done' : 'task', 16)}</button>
               <span class="title">${esc(s.title)}</span><span class="meta">${s.due || s.date ? `<span class="m">${formatDay(s.due || s.date, state.today)}</span>` : ''}</span></li>`).join('')}</ul>
-            <div class="frow"><input type="text" id="qNewStep" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" data-addstep>${icon('plus', 16)}Add</button></div>`}
+            <div class="frow"><input type="text" id="qNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" data-addstep>${icon('plus', 16)}Add</button></div>`}
         <input type="text" id="qDoneWhen" value="${esc(g.doneWhen)}" placeholder="Done when… (optional, e.g. “signed contract with the 20th client”)" maxlength="300" aria-label="Done when"></div>
       <div class="fld"><span>3 · By when?</span><div class="whenrow">
         <div class="wcol whenday"><label for="qDue">Deadline</label><span class="wfields"><input type="date" id="qDue" value="${t.due || ''}">${t.due

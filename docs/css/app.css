@@ -499,7 +499,7 @@ input.num { width: 72px; }
 .rtxt .title, .rtxt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rwhy { font-size: var(--fs-sm); color: var(--muted); }
 .btn.sm2 { min-height: 28px; padding: 3px 10px; font-size: var(--fs-sm); }
-.remalerts { position: fixed; right: 16px; bottom: 84px; display: grid; gap: 8px; z-index: 70; width: min(400px, calc(100vw - 24px)); }
+.remalerts { position: fixed; right: 16px; bottom: 84px; display: grid; gap: 8px; z-index: 69; width: min(400px, calc(100vw - 24px)); }
 .ralert { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; background: var(--card); border: 1px solid var(--accent-text); border-radius: 12px; padding: 10px 12px; box-shadow: 0 12px 34px rgba(0,0,0,.45); color: var(--text); }
 .ralert > svg { color: var(--accent-text); }
 .ralert .rtxt { display: grid; min-width: 0; }
@@ -1182,3 +1182,13 @@ button.chip.dl7:hover { border-color: var(--accent); }
   .day:has(.mk > span + span) .evs { display: none; }
 }
 @container day (min-width: 48px) and (max-height: 14px) { .day .num { height: 18px; margin-top: -4px; border-radius: 9px; } }
+
+/* ---------- Windows on a low screen (a phone with its keyboard open): they scroll, so every button can be reached ---------- */
+.modal { overflow-y: auto; overscroll-behavior: contain; align-items: start; }
+.modal > .modalcard { margin-block: auto; }
+/* After a tap, a phone keeps "hover" on the folder name: no glow there */
+@media (hover: none) { .whead .wname:hover:not(:focus-visible)::before { opacity: 0; } }
+/* "Add" stays beside the step field */
+.frow.addstep { flex-wrap: nowrap; }
+.frow.addstep input[type="text"] { flex: 1; width: auto; min-width: 0; }
+.frow.addstep .btn { flex: none; }

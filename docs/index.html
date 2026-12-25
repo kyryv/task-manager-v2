@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Task Manager v.2</title>
 <meta name="theme-color" content="#0A1A20">
 <meta name="description" content="Tasks, deadlines, events, quests and habits — same data as Task Manager v1">
@@ -85,7 +85,7 @@
   <div class="modal" id="folderDlg" role="dialog" aria-modal="true" aria-labelledby="fdTitle" hidden>
     <div class="modalcard">
       <h2 id="fdTitle">New folder</h2>
-      <label class="fld"><span>Name</span><input type="text" id="fdName" maxlength="40" autocomplete="off"></label>
+      <label class="fld"><span>Name</span><input type="text" id="fdName" enterkeyhint="done" maxlength="40" autocomplete="off"></label>
       <div class="fdrow">
         <label class="fld"><span>Inside</span><select id="fdParent"></select></label>
         <div class="fld"><span>Position</span><div class="posctl"><button type="button" class="btn icon" data-fup aria-label="Move earlier"></button><span id="fdPos" aria-live="polite">1 of 1</span><button type="button" class="btn icon" data-fdown aria-label="Move later"></button></div></div>

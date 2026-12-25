@@ -457,7 +457,9 @@ function openFolderDialog({ id = '', parent = '' } = {}) {
   d.querySelector('[data-fdelete]').hidden = !f;
   paintChoices();
   openWindow(d, { typed: () => { const v = d.querySelector('#fdName').value; return v.trim() === (f ? f.name : '') ? '' : v; } });
-  d.querySelector('#fdName').focus();
+  // A phone opens its keyboard for a text field, and that hides the icons, the colours and Save. Only a new folder needs it at once.
+  const h = d.querySelector('h2');
+  if (f && matchMedia('(hover: none)').matches) { h.tabIndex = -1; h.focus(); } else d.querySelector('#fdName').focus();
 }
 function paintChoices() {
   const d = dlg();

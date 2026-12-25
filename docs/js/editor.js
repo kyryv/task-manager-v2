@@ -29,6 +29,7 @@ export function openEditor(id) {
 export function closeEditor() {
   if (!openId) return;
   flushText();
+  addStep();
   closeMenu();
   openId = '';
   set({ editing: '' });
@@ -110,7 +111,7 @@ function render() {
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
       ${warnHtml(t, parent)}
       <div class="fld"><span id="stepsLbl">Steps</span><div id="edSteps"></div>
-        <input type="text" id="edNewStep" placeholder="Add a step… (Enter; “due fri” works)" aria-labelledby="stepsLbl" autocomplete="off"></div>
+        <div class="frow addstep"><input type="text" id="edNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Buy paint due fri”" aria-labelledby="stepsLbl" autocomplete="off"><button type="button" class="btn" data-addstep>Add</button></div></div>
       ${partHtml(t, parent)}
       <label class="fld"><span>Notes</span><textarea id="edDesc" rows="4" maxlength="5000">${esc(t.desc)}</textarea></label>
     </div>
@@ -147,20 +148,24 @@ function flushText() {
   return Object.keys(patch).length ? update(openId, patch) : undefined;
 }
 
+// What is typed in "Add a step" becomes a step: with Enter, "Add", or when the field or the editor is left.
+function addStep() {
+  const el = sheet.querySelector('#edNewStep'), text = el ? el.value.trim() : '';
+  if (!text || !find(openId)) return;
+  const p = parseQuick(text, { today: state.today, folders: state.folders });
+  if (!(p.asTask || p).title) return; // only a date: it stays in the field
+  el.value = '';
+  addTask(p.asTask || p, { parent: openId, date: '' });
+}
 export function initEditor() {
-  sheet.addEventListener('focusout', (e) => { if (openId && ['edTitle', 'edDesc'].includes(e.target.id)) flushText(); });
+  // The keyboard of a phone can have "Next" instead of Enter: a step is also added when its field is left.
+  sheet.addEventListener('focusout', (e) => { if (openId && ['edTitle', 'edDesc'].includes(e.target.id)) flushText(); else if (openId && e.target.id === 'edNewStep') addStep(); });
   sheet.addEventListener('input', (e) => {
     if (e.target.id === 'edTitle' || e.target.id === 'edDesc') { clearTimeout(timer); timer = setTimeout(flushText, 500); }
   });
   sheet.addEventListener('keydown', (e) => {
     if (e.target.id === 'edTitle' && e.key === 'Enter') { e.preventDefault(); flushText(); }
-    if (e.target.id === 'edNewStep' && e.key === 'Enter') {
-      e.preventDefault();
-      const text = e.target.value.trim(); if (!text) return;
-      const p = parseQuick(text, { today: state.today, folders: state.folders });
-      addTask(p.asTask || p, { parent: openId, date: '' });
-      e.target.value = '';
-    }
+    if (e.target.id === 'edNewStep' && e.key === 'Enter') { e.preventDefault(); addStep(); }
   });
   sheet.addEventListener('change', async (e) => {
     if (!openId) return; // the event or goal editor has the sheet
@@ -198,6 +203,7 @@ export function initEditor() {
     } else if (b.hasAttribute('data-noday')) setDay(openId, kind, '');
     else if (b.hasAttribute('data-dropother')) update(openId, kind === 'due' ? { date: '' } : { due: '' }, kind === 'due' ? 'Date removed' : 'Deadline removed');
     else if (b.dataset.fixdue) setDay(openId, 'due', b.dataset.fixdue);
+    else if (b.hasAttribute('data-addstep')) { addStep(); sheet.querySelector('#edNewStep')?.focus(); }
     else if (b.dataset.stepdone) toggleDone(b.dataset.stepdone);
     else if (b.dataset.goto && !e.target.closest('[data-stepdone]')) { flushText(); openEditor(b.dataset.goto); }
     else if (b.hasAttribute('data-delete')) { const id = openId; if (await remove(id) && openId === id) closeEditor(); }
