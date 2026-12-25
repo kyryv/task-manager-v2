@@ -1106,3 +1106,43 @@ button.chip.dl7:hover { border-color: var(--accent); }
 /* ---------- "No date": on screen only while a task with a day is dragged (dnd.js) ---------- */
 .nodate { position: fixed; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--panel); border: 2px dashed var(--accent-text); border-radius: 12px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
 .nodate.drop-on { background: var(--accent); border-style: solid; color: #fff; }
+/* Trash on a phone: the name has its own line, or the two buttons leave no room for it */
+@media (max-width: 899px) {
+  .wrow:has([data-restore]) { flex-wrap: wrap; row-gap: 4px; height: auto; padding-top: 6px; padding-bottom: 6px; }
+  .wrow:has([data-restore]) .title { flex: 1 1 calc(100% - 40px); }
+  .wrow:has([data-restore]) .wc { flex: 1; margin-left: 32px; }
+}
+
+/* ---------- Narrow calendar days (phones) ----------
+   Everything stays inside the day. The date comes first, then tasks and deadlines, then events on one line:
+   two icons, or one icon and "+3" for the others. A lower day leaves out numbers, never the date. */
+.day .evmore.short { display: none; }
+@container day (max-width: 62px) {
+  .day .num { flex: none; width: 20px; height: 18px; margin: -1px 0 0 -2px; border-radius: 9px; }
+  .day .mk { gap: 1px 4px; line-height: 13px; }
+  .day .evs { flex-wrap: nowrap; align-items: center; gap: 2px; }
+  .day .evs .evc { flex: none; height: 15px; padding: 0 1px; }
+  .day .many .evc:nth-child(n+2), .day .many .evmore:not(.short) { display: none; }
+  .day .many .evmore.short { display: block; padding: 0; line-height: 15px; }
+}
+@container day (max-width: 62px) and (max-height: 72px) { .day .mk { margin-top: -2px; } .day .evs { margin-bottom: -2px; } }
+@container day (max-width: 62px) and (max-height: 58px) { .day .mk { flex-wrap: nowrap; gap: 2px; } .day .mk span { font-size: 0; } }
+@container day (max-width: 62px) and (max-height: 46px) {
+  .day .evs { position: absolute; left: auto; right: 3px; top: 4px; margin: 0; }
+  .day .evs .evc { padding: 0; background: none; height: 14px; }
+  .day .evs .evc:nth-child(n+2), .day .many .evmore.short { display: none; }
+}
+
+/* Very low days in a wide calendar: the event icons are between the date and the marks. With two marks there is room for one. */
+@container day (min-width: 62.02px) and (max-height: 41px) {
+  .day .evs { left: 28px; }
+  .day:has(.mk > span + span) .mk { gap: 3px; right: 5px; }
+  .day:has(.mk > span + span) .evc { padding: 0; }
+  .day:has(.mk > span + span) .evc:nth-child(n+2), .day .evmore { display: none; }
+}
+
+/* ---------- "A new version is ready" (update.js): a line above the bar that stays until the reload ---------- */
+.newver { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; background: var(--card-2); border: 1px solid var(--accent-text); border-radius: 12px; font-weight: 500; }
+.newver[hidden] { display: none; }
+.app:has(> .newver:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
+@media (max-width: 899px) { .newver { justify-content: space-between; } .app:has(> .newver:not([hidden])):not(:has(.sheet:not([hidden]))) .toast { top: 122px; } }

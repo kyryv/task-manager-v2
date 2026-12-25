@@ -190,7 +190,8 @@ async function flush() {
 }
 const setSync = (s) => set({ sync: s });
 export const pendingSave = () => dirty.size + removed.size + dirtyTimes.size + dirtyEvents.size + removedEvents.size + dirtyGoals.size + removedGoals.size + dirtyLogs.size + dirtyRems.size + removedRems.size > 0 || dirtyCats || dirtySettings || saving;
-addEventListener('beforeunload', (e) => { if (backend && pendingSave()) { e.preventDefault(); e.returnValue = ''; } });
+export const unsaved = () => !!(backend && pendingSave());
+addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- backups (v1's export format, which v1 can import) ---------- */
 function download(name, data) {
