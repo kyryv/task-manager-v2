@@ -175,20 +175,34 @@ function endSort(S, dropped) {
 
 // "No date": it covers the heading of Day on a PC and the tabs on a phone. Nothing can be dropped there otherwise.
 const noDateField = (t, shift) => (t.due && (shift || !t.date) ? 'due' : t.date ? 'date' : '');
-function noDatePlace(t) {
+function noDatePlace(t, y) {
   if (t.status !== 'active' || !noDateField(t)) return null;
-  const seen = (el) => el && el.getClientRects().length > 0;
-  const at = [document.getElementById('tabs'), document.querySelector('#p-day .phead'), ...document.querySelectorAll('.panel .phead')].find(seen);
-  if (!at) return null;
-  const r = at.getBoundingClientRect(), el = document.createElement('div');
+  const el = document.createElement('div');
   el.className = 'nodate'; el.dataset.drop = 'nodate';
   el.innerHTML = `${icon('close', 16)}<span>${t.date ? 'No date' : 'No deadline'}</span>`;
-  // In a panel, it takes the free edge above and beside the heading. It must not go below it: the list has its frame there.
-  const edge = at.id === 'tabs' ? 0 : 8;
-  el.style.cssText = `left:${r.left - edge}px;top:${r.top - edge}px;width:${r.width + 2 * edge}px;height:${r.height + edge}px`;
+  if (!placeNoDate(el, y)) return null;
   document.body.append(el);
   return el;
 }
+// y = the pointer. If the heading is scrolled away (medium screens), the box stays at the edge of the window: at the top,
+// or at the bottom if the pointer is near the top, because it must never appear under the pointer.
+function placeNoDate(el, y) {
+  const seen = (n) => n && n.getClientRects().length > 0;
+  const at = [document.getElementById('tabs'), document.querySelector('#p-day .phead'), ...document.querySelectorAll('.panel .phead')].find(seen);
+  if (!at) return false;
+  // In a panel, it takes the free edge above and beside the heading. It must not go below it: the list has its frame there.
+  const r = at.getBoundingClientRect(), edge = at.id === 'tabs' ? 0 : 8;
+  let top = r.top - edge, height = r.height + edge;
+  if (edge && top < 0) {
+    height = 40;
+    el.dataset.side ||= y < 80 ? 'bottom' : 'top';
+    top = el.dataset.side === 'top' ? 8 : innerHeight - height - 8;
+  } else delete el.dataset.side;
+  el.style.cssText = `left:${r.left - edge}px;top:${top}px;width:${r.width + 2 * edge}px;height:${height}px`;
+  return true;
+}
+// The page can scroll under a drag (mouse wheel): the box and the target follow.
+window.addEventListener('scroll', () => { if (drag && drag.noDate && drag.at) { placeNoDate(drag.noDate, drag.at.clientY); move(drag.at); } });
 
 function start(e, item) {
   if (!item.isConnected) { // the list was redrawn between press and drag (e.g. right after a drop): use the new row
@@ -213,7 +227,7 @@ function start(e, item) {
   item.classList.add('dragging-src');
   drag = { id, t, item, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
   drag.sort = evId ? null : setupSort(item, e);
-  drag.noDate = evId ? null : noDatePlace(t);
+  drag.noDate = evId ? null : noDatePlace(t, e.clientY);
   if (drag.sort) item.classList.remove('dragging-src');
   document.body.classList.add('is-dragging');
   try { getSelection().removeAllRanges(); } catch {}
@@ -222,7 +236,7 @@ function start(e, item) {
 function move(e) {
   if (!drag) return;
   drag.ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY - 14}px) rotate(-2deg)`;
-  drag.shift = e.shiftKey;
+  drag.shift = e.shiftKey; drag.at = e;
   clearMarks();
   if (drag.sort && sortMove(e)) return;
   const tg = targetAt(e.clientX, e.clientY);

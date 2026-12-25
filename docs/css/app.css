@@ -1105,6 +1105,7 @@ button.chip.dl7:hover { border-color: var(--accent); }
 
 /* ---------- "No date": on screen only while a task with a day is dragged (dnd.js) ---------- */
 .nodate { position: fixed; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--panel); border: 2px dashed var(--accent-text); border-radius: 12px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.nodate[data-side] { box-shadow: 0 6px 24px rgba(0,0,0,.5); } /* it lies over the page here */
 .nodate.drop-on { background: var(--accent); border-style: solid; color: #fff; }
 /* Trash on a phone: the name has its own line, or the two buttons leave no room for it */
 @media (max-width: 899px) {
