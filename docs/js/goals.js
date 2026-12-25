@@ -231,7 +231,7 @@ export function habitsForDay(s) {
     return `<li class="row hrowday${ok ? ' done' : ''}" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick>
       <button type="button" class="check ${ok ? 'ok' : 'muted'}" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${ok ? -step : step}" aria-label="${one}" title="${one}">${icon(ok ? 'done' : 'habit', 16)}</button>
       <span class="title">${esc(h.title)}</span>
-      <span class="meta"><span class="hbar"><i style="width:${Math.min(100, (have / goal) * 100).toFixed(0)}%"></i></span><span class="m">${have}/${goal} ${esc(unitFor(goal, h.unit))}${h.per === 'week' ? ' this week' : ''}</span>
+      <span class="meta"><span class="hbar"><i style="width:${Math.min(100, (have / goal) * 100).toFixed(0)}%"></i></span><span class="m"><span>${have}/${goal}${h.per === 'week' ? `<span class="hu"> ${esc(unitFor(goal, h.unit))}</span> this week` : ` ${esc(unitFor(goal, h.unit))}`}</span></span>
       <button type="button" class="btn icon sm" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${step}" aria-label="Add ${step} ${esc(unitFor(step, h.unit))} to “${esc(h.title)}”">${icon('plus', 16)}</button>${fmark(h.cat)}</span></li>`;
   }).join('');
   return `<section class="sec" aria-label="Habits"><h3 class="muted">${icon('habit', 16)}<span>HABITS · ${list.length}</span></h3><ul class="rows">${rows}</ul></section>`;

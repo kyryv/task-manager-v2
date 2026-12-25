@@ -19,9 +19,19 @@ export const PANELS = [
 // the tour ends later.
 const COL = 0.6, ROW = 0.5, OLD_COL = 0.5, ICONS_W = 604;
 const firstCol = () => { const w = grid.clientWidth - GAP; return w > 2 * MIN_W ? Math.max(OLD_COL, Math.min(COL, 1 - ICONS_W / w)) : COL; };
+// A window beside another one (900 to 1199 px) has its own border positions, so it does not change the ones of the
+// large window. Day gets a little more than half there: it shows the tasks and the schedule side by side.
+const mid = matchMedia('(max-width: 1199px) and (min-width: 900px)'), MID_COL = 0.56;
 const p = loadPrefs();
-let c = p.split?.c ?? (p.tourDone ? OLD_COL : COL), r = p.split?.r ?? ROW;
-let choose = !p.split && !p.tourDone;
+let choose = !p.split && !p.tourDone, key, c, r;
+if (choose && mid.matches) { choose = false; savePrefs({ split: { c: MID_COL, r: ROW } }); }
+function read() {
+  key = mid.matches ? 'splitMid' : 'split';
+  const s = loadPrefs()[key];
+  c = s?.c ?? (mid.matches ? MID_COL : choose ? COL : OLD_COL); r = s?.r ?? ROW;
+}
+read();
+const resetCol = () => (mid.matches ? MID_COL : firstCol());
 
 function clamp() {
   const w = grid.clientWidth - GAP, h = grid.clientHeight - GAP;
@@ -37,7 +47,7 @@ function apply() {
   v.setAttribute('aria-valuenow', Math.round(c * 100)); v.setAttribute('aria-valuemin', '0'); v.setAttribute('aria-valuemax', '100');
   hz.setAttribute('aria-valuenow', Math.round(r * 100)); hz.setAttribute('aria-valuemin', '0'); hz.setAttribute('aria-valuemax', '100');
 }
-const save = () => savePrefs({ split: { c, r } });
+const save = () => savePrefs({ [key]: { c, r } });
 
 function drag(el, axes) {
   el.addEventListener('pointerdown', (e) => {
@@ -57,11 +67,11 @@ function drag(el, axes) {
     el.addEventListener('pointercancel', up, { once: true });
   });
   el.addEventListener('dblclick', () => {
-    const before = { c, r };
-    if (axes.includes('x')) c = firstCol();
+    const before = { c, r }, at = key;
+    if (axes.includes('x')) c = resetCol();
     if (axes.includes('y')) r = ROW;
     apply(); save();
-    const back = history.push({ label: 'Panel sizes reset', run: () => { c = before.c; r = before.r; apply(); save(); } });
+    const back = history.push({ label: 'Panel sizes reset', run: () => { savePrefs({ [at]: before }); read(); apply(); } });
     showToast('Panel sizes reset', () => { if (history.take(back)) back.run(); });
   });
   el.addEventListener('keydown', (e) => {
@@ -71,7 +81,7 @@ function drag(el, axes) {
     else if (axes.includes('x') && e.key === 'ArrowRight') c += step;
     else if (axes.includes('y') && e.key === 'ArrowUp') r -= step;
     else if (axes.includes('y') && e.key === 'ArrowDown') r += step;
-    else if (e.key === 'Home' || e.key === 'Enter') { c = axes.includes('x') ? firstCol() : c; r = axes.includes('y') ? ROW : r; }
+    else if (e.key === 'Home' || e.key === 'Enter') { c = axes.includes('x') ? resetCol() : c; r = axes.includes('y') ? ROW : r; }
     else used = false;
     if (used) { e.preventDefault(); apply(); save(); }
   });
@@ -132,6 +142,7 @@ export function initLayout() {
   drag(document.getElementById('splitH'), 'y');
   drag(document.getElementById('knob'), 'xy');
   apply();
+  mid.addEventListener('change', () => { read(); apply(); });
   new ResizeObserver(apply).observe(grid);
   tabs.setAttribute('role', 'tablist');
   tabs.innerHTML = PANELS.map(([k, label, ic]) =>
