@@ -1,16 +1,16 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.112';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.112';
-import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.112';
-import { shownDay, hasOtherDates } from './series.js?v=1.0.112';
-import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.112';
-import { icon } from './icons.js?v=1.0.112';
-import { showToast } from './toast.js?v=1.0.112';
-import { remember, giveBack } from './focus.js?v=1.0.112';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.112';
-import { openWindow, closeWindow } from './ui.js?v=1.0.112';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.112';
+import { state, subscribe } from './state.js?v=1.0.113';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.113';
+import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.113';
+import { shownDay, hasOtherDates } from './series.js?v=1.0.113';
+import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.113';
+import { icon } from './icons.js?v=1.0.113';
+import { showToast } from './toast.js?v=1.0.113';
+import { remember, giveBack } from './focus.js?v=1.0.113';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.113';
+import { openWindow, closeWindow } from './ui.js?v=1.0.113';
+import { closeEditor, editorOpen } from './editor.js?v=1.0.113';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
