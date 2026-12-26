@@ -1,7 +1,7 @@
 // The message after an action. With Undo it stays for 8 seconds; Ctrl+Z works longer (actions.js, undo.js).
 // Swipe it to the left or right to put it away early; the change stays, and Ctrl+Z still works.
 // An optional second button offers a follow-up (e.g. "Complete the main task").
-import { swipeStep } from './swipe.js?v=1.0.111';
+import { swipeStep } from './swipe.js?v=1.0.112';
 
 const box = document.getElementById('toast');
 const msg = document.getElementById('toastMsg');
