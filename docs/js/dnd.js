@@ -3,6 +3,7 @@
 //   onto a calendar day or the Day panel's list → plan it for that day (hold Shift: make it the deadline)
 //   (an event can also start from its chip in the calendar)
 //   onto a folder       → move it there (desktop icon, sub-folder row, path, or a folder chip in the bar)
+//   onto a task in a folder list → make it a step of that task (the middle of the row; the edges put it above or below)
 //   onto Done / Trash   → complete it / delete it
 //   onto "No date"      → take the day away (a place that is on screen only while you drag a task with a day)
 //   onto "Tomorrow"     → plan it for tomorrow (phones, where the calendar is not beside the list)
@@ -14,7 +15,8 @@ import { toggleWithHamster } from './hamster.js?v=1.0.120';
 import { newHabit } from './goaleditor.js?v=1.0.120';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.120';
 import { icon } from './icons.js?v=1.0.120';
-import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf } from './model.js?v=1.0.120';
+import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf, homesFor } from './model.js?v=1.0.120';
+import { sortSpot } from './sortspot.js?v=1.0.120';
 import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.120';
 
 let drag = null, justDragged = 0;
@@ -89,6 +91,16 @@ const goalWord = (t) => { const m = new Map(state.goals.map((g) => [g.id, g])); 
 // Is task `t` somewhere inside the task `id`? (Nothing can be dropped into itself.)
 const holds = (id, t) => { for (let p = t; p; p = p.parent ? state.tasks.find((x) => x.id === p.parent) : null) if (p.id === id) return true; return false; };
 
+// The tasks that take the dragged task as a step when it is dropped on them. Not the task it is in now, and not one where
+// its own steps would be too deep: a folder shows three levels of steps. A quest stays a quest.
+const levels = (id, seen = 0) => (seen > 3 ? 0 : 1 + Math.max(0, ...state.tasks.filter((x) => x.parent === id && x.status !== 'deleted').map((x) => levels(x.id, seen + 1))));
+const takers = (t) => new Set(goalWord(t) === 'part' || levels(t.id) > 3 ? [] : homesFor(t.id, state.tasks).filter((x) => x.id !== t.parent).map((x) => x.id));
+function intoTask(row, r) {
+  row.classList.add('drop-on');
+  drag.target = { kind: 'step', parent: r.id };
+  return `Add as a step of “${r.title}”`;
+}
+
 // Reordering inside a folder list: the dragged row (with its steps) lifts and follows the pointer,
 // the other rows slide out of its way. Leaving the list falls back to the normal drag (folders, Done, Trash…).
 const depthOfEl = (el) => +(el.style.getPropertyValue('--depth') || 0);
@@ -119,7 +131,8 @@ function setupSort(item, e) {
   const sc = scrollerOf(list), s0 = sc.scrollTop;
   const units = heads.map((h) => {
     const els = unitOf(h); const a = els[0].getBoundingClientRect(), b = els[els.length - 1].getBoundingClientRect();
-    return { id: h.dataset.rowId, els, top: a.top + s0, h: b.bottom - a.top };
+    const rows = els.map((el) => { const r = el.getBoundingClientRect(); return { id: el.dataset.rowId, top: r.top + s0, h: r.height, el }; });
+    return { id: h.dataset.rowId, els, rows, top: a.top + s0, h: b.bottom - a.top };
   });
   const from = units.findIndex((u) => u.id === item.dataset.rowId); if (from < 0) return null;
   const me = units[from];
@@ -149,10 +162,12 @@ function sortMove(e) {
   S.list.classList.toggle('sort-away', !inside);
   if (!inside) { S.units.forEach((u) => u.els.forEach((el) => { el.style.transform = ''; })); return false; }
   const dy = e.clientY - S.y0 + (S.sc.scrollTop - S.s0);
-  // a row makes way as soon as the dragged row's leading edge passes its middle
+  // a step makes way as soon as the dragged row's leading edge passes its middle; a task makes way when the pointer has
+  // passed its middle, because the middle takes the dragged task as a step
   const top = S.me.top + dy, bottom = top + S.me.h;
   const others = S.units.filter((u) => u !== S.me);
-  const idx = others.filter((u) => { const mid = u.top + u.h / 2; return S.units.indexOf(u) < S.from ? top > mid : bottom > mid; }).length;
+  const spot = S.kind === 'toprow' && drag.takers.size ? sortSpot(S.units, S.from, e.clientY + S.sc.scrollTop) : null;
+  const idx = spot ? spot.idx : others.filter((u) => { const mid = u.top + u.h / 2; return S.units.indexOf(u) < S.from ? top > mid : bottom > mid; }).length;
   others.forEach((u, i) => {
     const orig = S.units.indexOf(u);
     const off = orig < S.from && i >= idx ? S.shift : orig > S.from && i < idx ? -S.shift : 0;
@@ -168,7 +183,15 @@ function sortMove(e) {
     const row = below ? others[others.length - 1].id : others[idx].id;
     drag.target = S.kind === 'toprow' ? { kind: 'placelist', row, below, cat: S.cat, ids: S.units.map((u) => u.id) } : { kind: 'place', row, below };
   }
-  drag.hint.hidden = true;
+  const task = (id) => state.tasks.find((x) => x.id === id), el = (id) => S.units.flatMap((u) => u.rows).find((r) => r.id === id).el;
+  let text = '';
+  if (spot && spot.into) { if (drag.takers.has(spot.into)) text = intoTask(el(spot.into), task(spot.into)); }
+  else if (spot && spot.row && depthOfEl(el(spot.row)) + levels(drag.id) <= 4) { // deeper steps are not in the list
+    el(spot.row).classList.add(spot.below ? 'drop-below' : 'drop-above');
+    drag.target = { kind: 'place', row: spot.row, below: spot.below };
+    text = `Make it a step ${spot.below ? 'below' : 'above'} “${task(spot.row).title}”`;
+  }
+  showHint(e, text);
   return true;
 }
 function endSort(S, dropped) {
@@ -264,6 +287,7 @@ function start(e, item, y = e.clientY) { // y: where the item was pressed
   drag = { id, t, item, day: item.dataset.on, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
   const tl = item.closest('.tl-grid');
   if (tl) drag.held = { at: minuteAt(tl, y) - item.dataset.s, start: +item.dataset.s };
+  drag.takers = evId ? new Set() : takers(t);
   drag.sort = evId ? null : setupSort(item, e);
   drag.noDate = evId ? null : noDatePlace(t, e.clientY);
   drag.bar = dropBar(evId ? ['trash'] : undefined);
@@ -308,11 +332,14 @@ function move(e) {
     if (drag.t.status === 'done') text = 'Already done';
     else { drag.target = { kind: 'done' }; text = 'Complete'; }
   } else if (tg && tg.dataset.drop === 'toprow' && !drag.isEvent) {
-    // onto a task in a folder list: put it right there (the folder keeps your order from now on)
+    // onto the edge of a task in a folder list: put it right there (the folder keeps your order from now on)
     const r = state.tasks.find((x) => x.id === tg.dataset.rowId);
     const rect = tg.getBoundingClientRect();
     const below = e.clientY > rect.top + rect.height / 2;
-    if (r && r.id !== drag.id) {
+    const mid = Math.abs(e.clientY - rect.top - rect.height / 2) <= rect.height / 4;
+    if (r && mid && drag.takers.has(r.id)) text = intoTask(tg, r);
+    else if (r && mid && drag.t.parent === r.id) text = 'Already a step of this task';
+    else if (r && r.id !== drag.id) {
       tg.classList.add(below ? 'drop-below' : 'drop-above');
       const list = tg.closest('.win');
       drag.target = { kind: 'placelist', row: r.id, below, cat: list ? list.dataset.folderId || '' : r.cat,
@@ -377,6 +404,9 @@ function move(e) {
       }
     }
   }
+  showHint(e, text);
+}
+function showHint(e, text) {
   drag.hint.hidden = !text;
   drag.hint.textContent = text;
   // next to the pointer, but always on the screen: near the bottom it is above the finger

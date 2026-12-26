@@ -713,7 +713,7 @@ export function makeStep(id, parentId) {
   const t = find(id), q = find(parentId); if (!t || !q || t.id === q.id) return;
   for (let p = q; p; p = p.parent ? find(p.parent) : null) if (p.id === t.id) return; // never inside itself
   const now = Date.now();
-  const out = [{ ...t, parent: q.id, cat: q.cat, updated: now }];
+  const out = [{ ...t, parent: q.id, cat: q.cat, order: t.parent === q.id ? t.order : endOrder(q.id), updated: now }]; // the last step
   const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: q.cat, updated: now }); walk(k.id); });
   walk(id);
   const sub = isQuest(t, goalMap()) || isSubQuest(t, goalMap());
