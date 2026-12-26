@@ -1122,7 +1122,7 @@ button.chip.dl7:hover { border-color: var(--accent); }
 @keyframes monthin { from { transform: translateX(var(--from, 45%)); opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .days.from-right, .days.from-left { animation: none; } }
 
-/* ---------- "No date": on screen only while a task with a day is dragged (dnd.js) ---------- */
+/* ---------- "No date", and "Tomorrow" on a phone: on screen only while a task is dragged (dnd.js) ---------- */
 .nodate { position: fixed; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--panel); border: 2px dashed var(--accent-text); border-radius: 12px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
 .nodate[data-side] { box-shadow: 0 6px 24px rgba(0,0,0,.5); } /* it lies over the page here */
 .nodate.drop-on { background: var(--accent); border-style: solid; color: #fff; }
@@ -1261,8 +1261,9 @@ button.chip.dl7:hover { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .moresheet { animation: none; } }
 /* The same places while something is dragged (dnd.js). They lie over the tabs. */
 .dropbar { position: fixed; z-index: 50; display: flex; gap: 6px; padding: 6px 8px; background: var(--shell); }
-.dropbar > * { position: static; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: var(--fs-xs); font-weight: 600; line-height: 1.1; text-align: center; }
+.dropbar > * { position: static; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: var(--fs-xs); font-weight: 600; line-height: 1.1; text-align: center; }
 .dropbar > .nodate { border: 2px dashed var(--accent-text); }
+@media (max-width: 359px) { .dropbar { gap: 3px; padding-inline: 4px; } .dropbar > * { min-width: 40px; } }
 .dropbar > .drop-on { background: var(--accent); border-color: var(--accent-text); color: #fff; }
 
 /* ---------- Calendar days without room for all events: they say that there are more ----------

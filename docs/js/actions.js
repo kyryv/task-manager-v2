@@ -219,11 +219,12 @@ function askSteps(t, n) {
 
 /* ---------- dates and times ---------- */
 // One date per task (v1 rule): setting a "do on" day clears the deadline and the other way round.
-export function setDay(id, field, day) {
+// `both`: a planned day and a deadline stay together ("Tomorrow" moves only the planned day).
+export function setDay(id, field, day, both = false) {
   const t = find(id); if (!t) return;
   const other = field === 'due' ? 'date' : 'due';
   const next = { ...t, [field]: day || '', updated: Date.now() };
-  if (day) next[other] = '';
+  if (day && !both) next[other] = '';
   const msg = !day ? (field === 'due' ? 'Deadline removed' : 'Date removed') : `${field === 'due' ? 'Deadline' : 'Planned for'} ${formatDay(day, state.today)} · “${short(t.title)}”`;
   return change(() => ({ tasks: [next], times: !day && state.times[id] ? { [id]: null } : {} }), msg, null, inARow('day', id));
 }
