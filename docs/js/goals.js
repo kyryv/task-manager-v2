@@ -5,19 +5,19 @@
 //   Habits: a card per habit with today's amount, + / done buttons, and a Mon→Sun chart of last week and this
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
-import { state, set } from './state.js?v=1.0.119';
-import { formatDay, ymd, daysBetween, addDays, stepsOf } from './model.js?v=1.0.119';
+import { state, set } from './state.js?v=1.0.120';
+import { formatDay, ymd, daysBetween, addDays, stepsOf } from './model.js?v=1.0.120';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor, ruleOn, weekRule, pausedLately, round2,
-} from './goals-model.js?v=1.0.119';
-import { icon } from './icons.js?v=1.0.119';
-import { folderDisplay } from './folders.js?v=1.0.119';
-import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.119';
-import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.119';
-import { setSetting } from './sync.js?v=1.0.119';
-import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.119';
-import { loadPrefs } from './state.js?v=1.0.119';
+} from './goals-model.js?v=1.0.120';
+import { icon } from './icons.js?v=1.0.120';
+import { folderDisplay } from './folders.js?v=1.0.120';
+import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.120';
+import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.120';
+import { setSetting } from './sync.js?v=1.0.120';
+import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.120';
+import { loadPrefs } from './state.js?v=1.0.120';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -214,7 +214,7 @@ function openCheckin() {
     try { if (await finish()) closeWindow(dlg); } finally { saving = false; }
   };
   const finish = async () => {
-    const { addTask } = await import('./actions.js?v=1.0.119');
+    const { addTask } = await import('./actions.js?v=1.0.120');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim() && !(await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' }))) return false; // Cancel in the backup question
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);
