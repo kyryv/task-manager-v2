@@ -327,6 +327,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .day .evmore { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); padding-left: 2px; }
 @container panel (max-width: 560px) { .day .evc span { display: none; } .day .evs { display: flex; flex-wrap: wrap; gap: 2px; } .day .evc { padding: 0 3px; } }
 a.btn { text-decoration: none; }
+a.btn.icon { color: var(--text); }
 
 /* ---------- Folders: windows, settings, folder dialog ---------- */
 .win { display: flex; flex-direction: column; gap: 8px; min-height: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }

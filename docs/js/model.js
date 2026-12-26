@@ -292,6 +292,13 @@ export function webLink(text) {
   if (!s || /^https?:\/\/\S+$/i.test(s)) return s;
   return /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(:\d+)?([/?#]\S*)?$/u.test(s) ? 'https://' + s : null;
 }
+// The place of an event → its address in Google Maps, which searches for this text (on a phone, the Maps app can open it).
+// A pasted web address, such as a shared map, is opened as it is. '' = no place.
+export function mapLink(place) {
+  const s = String(place || '').trim().replace(/\s+/g, ' ');
+  if (!s || /^https?:\/\/\S+$/i.test(s)) return s;
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(s.toWellFormed ? s.toWellFormed() : s);
+}
 // A title holds 300 characters. The rest of a longer text goes to the notes → { title, rest }.
 export const TITLE_MAX = 300, NOTES_MAX = 5000;
 export function splitTitle(text) {

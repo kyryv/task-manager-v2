@@ -1,8 +1,8 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
-// Online events can hold a link ("Join"), offline events a place. Birthdays are all-day, yearly and have no folder.
+// Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.118';
 import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.118';
-import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.118';
+import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo } from './model.js?v=1.0.118';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.118';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.118';
 import { icon } from './icons.js?v=1.0.118';
@@ -26,6 +26,15 @@ const whenRow = (pre, { date, start, end, endNext }, bday) => `<div class="whenr
         <div class="wcol whenday"><label for="${pre}Date">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="${pre}Date" value="${date}"></span></div>
         ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" data-from="${pre}Start" value="${endOf({ end, endNext })}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
       </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span><span class="muted small" data-nextday${!bday && endNext ? '' : ' hidden'}>Ends on the next day</span>`;
+// The place, and beside it a link to Google Maps that follows the text while you type. Nothing goes to Google before a click.
+const placeRow = (pre, place, hint) => `<label class="fld"><span>Place</span><span class="frow addstep"><input type="text" id="${pre}Place" value="${esc(place)}" placeholder="${hint}" autocomplete="off" aria-label="Place">
+        <a class="btn icon" id="${pre}Map" target="_blank" rel="noopener noreferrer" title="Open in Google Maps" hidden>${icon('map', 16)}</a></span></label>`;
+function showMap(host, pre) {
+  const a = host.querySelector(`#${pre}Map`); if (!a) return;
+  const place = host.querySelector(`#${pre}Place`).value, to = mapLink(place);
+  a.hidden = !to;
+  if (to) { a.href = to; a.setAttribute('aria-label', `Open “${place.trim()}” in Google Maps`); } else a.removeAttribute('href');
+}
 // A new start keeps the length, a new end changes it, an empty field makes it all day.
 // An end that is not after the start is on the next day (up to 12 hours).
 // → { start, end, endNext, note } (note: the time is not exactly what was typed) or { error }
@@ -93,11 +102,12 @@ function render() {
           ${hasOtherDates(e, dayOf(e)) ? '<span class="frow"><button type="button" class="chip" data-separate>Edit only some dates…</button></span>' : ''}` : ''}</div>
       ${e.type === 'online' ? `<label class="fld"><span>Link</span><span class="frow"><input type="text" id="evLink" value="${esc(e.link)}" placeholder="https://…" autocomplete="off">
         ${e.link ? `<a class="btn primary" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Join</a>` : ''}</span></label>` : ''}
-      ${e.type === 'offline' ? `<label class="fld"><span>Place</span><input type="text" id="evPlace" value="${esc(e.place)}" placeholder="Where?" autocomplete="off"></label>` : ''}
+      ${e.type === 'offline' ? placeRow('ev', e.place, 'Where?') : ''}
       <label class="fld"><span>Notes</span><textarea id="evDesc" rows="4" maxlength="5000">${esc(e.desc)}</textarea></label>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
       <button type="button" class="btn primary" data-close>Close</button></div>`;
+  showMap(sheet, 'ev');
   lastSig = sigOf(e);
   paint(e);
 }
@@ -151,6 +161,7 @@ export function initEventEditor() {
   sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) { titleLeft(e.target); flushText(); } });
   sheet.addEventListener('input', (ev) => {
     if (!openId) return;
+    if (ev.target.id === 'evPlace') showMap(sheet, 'ev');
     if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(() => flushText(true), 500); }
   });
   sheet.addEventListener('change', async (ev) => {
@@ -188,6 +199,7 @@ export function initEventEditor() {
     title = e.title;
     paint(e);
     [['evTitle', e.title], ['evDesc', e.desc], ['evPlace', e.place], ['evLink', e.link]].forEach(([id, val]) => follow(sheet.querySelector('#' + id), val));
+    showMap(sheet, 'ev');
     const sig = sigOf(e);
     if (sig === lastSig) return;
     lastSig = sig;
@@ -232,9 +244,10 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}" tabindex="${st.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
       <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
-      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}`}
+      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : placeRow('ne', st.place, 'Where? (optional)')}`}
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
+    showMap(d, 'ne');
     showTimes();
     if (badStart || badEnd) queueMicrotask(showTimes); // the new fields can hold such text only after timepick.js has seen them
     showOptions();
@@ -314,5 +327,6 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     if (e.target.id === 'neStart') setTime('start', e.target.value);
     else if (e.target.id === 'neEnd') setTime('end', e.target.value);
   };
+  d.oninput = (e) => { if (e.target.id === 'nePlace') showMap(d, 'ne'); };
   d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.edmenu')) { e.preventDefault(); go(); } };
 }
