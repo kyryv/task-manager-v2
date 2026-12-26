@@ -374,7 +374,7 @@ const UNIT_WORDS = [['minutes', 'min|mins|minutes?'], ['hours', 'h|hrs?|hours?']
 const AMOUNT = new RegExp('(^|\\s)(?:(?:for|at least)\\s+)?(?:(once|twice)|(\\d{1,3}(?:[ ,]\\d{3})+|\\d+(?:[.,]\\d{1,2})?)(k)?[\\s-]*(' + UNIT_WORDS.map((u) => u[1]).join('|')
   + '))(?:\\s+of(?=\\s+\\S))?(?:\\s*(?:\\/|(?:a|an|per)\\s)\\s*(day|week))?(?=[\\s,;!?])', 'gi');
 const PER_END = /[\s,]+(?:a|per)\s+(day|week)$/i;
-// → { target, unit, per, from, len } or null. Only whole numbers fit in a habit; "1.5 hours" is 90 minutes.
+// → { target, unit, per, from, len } or null. "1.5 hours" is 90 minutes.
 function findAmount(s) {
   for (const m of s.matchAll(AMOUNT)) {
     if (/(?:^|\s)(?:every|each|in|after)$/i.test(s.slice(0, m.index))) continue; // "every 10 minutes"
@@ -383,7 +383,7 @@ function findAmount(s) {
     let n = m[2] ? (/^once$/i.test(m[2]) ? 1 : 2) : /[ ,]\d{3}(?!\d)/.test(m[3]) ? +m[3].replace(/[ ,]/g, '') : +m[3].replace(',', '.');
     if (m[4]) n *= 1000;
     if (unit === 'hours' && n % 1) { n = Math.round(n * 60); unit = 'minutes'; }
-    if (n % 1 || n < 1 || n > 100000) continue;
+    if (n <= 0 || n > 100000) continue;
     return { target: n, unit, per: (m[6] || '').toLowerCase(), from: m.index + m[1].length, len: m[0].length - m[1].length };
   }
   return null;

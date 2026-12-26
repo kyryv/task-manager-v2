@@ -10,7 +10,7 @@ import {
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence, arrayUnion, arrayRemove, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { normGoal } from './goals-model.js?v=1.0.113';
+import { normGoal, round2 } from './goals-model.js?v=1.0.113';
 import { oddKeys, isPart } from './merge.js?v=1.0.113';
 import { normReminder } from './reminders-model.js?v=1.0.113';
 import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.113';
@@ -160,7 +160,7 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
   const u6 = onSnapshot(goalsCol(), META, (snap) => onGoals(...read('goals', snap, normGoal)), () => onGoals([]));
   const u7 = onSnapshot(logsCol(), (snap) => {
     const map = {};
-    snap.docs.forEach((d) => { const v = d.data(); if (+v.amount) map[d.id] = +v.amount; });
+    snap.docs.forEach((d) => { const v = d.data(); if (+v.amount) map[d.id] = round2(+v.amount); });
     onLogs(map);
   }, () => onLogs({}));
   const u8 = onSnapshot(remsCol(), META, (snap) => onReminders(...read('reminders', snap, normReminder)), () => onReminders([]));
@@ -199,7 +199,7 @@ export async function write({ items = [], times = [], logs = [], monthDays = [],
   monthDays.forEach(([id, v]) => ops.push((b) => (v ? b.set(doc(monthDaysCol(), String(id)), { day: v.day, at: v.at, updated: Date.now() }) : b.delete(doc(monthDaysCol(), String(id))))));
   logs.forEach(({ key, prior, amount, whole, remove }) => {
     const i = key.lastIndexOf('_'), ref = doc(logsCol(), key);
-    ops.push((b) => (remove ? b.delete(ref) : b.set(ref, { goal: key.slice(0, i), date: key.slice(i + 1), amount: whole ? amount : increment(amount - prior), updated: Date.now() }, { merge: true })));
+    ops.push((b) => (remove ? b.delete(ref) : b.set(ref, { goal: key.slice(0, i), date: key.slice(i + 1), amount: whole ? amount : increment(round2(amount - prior)), updated: Date.now() }, { merge: true })));
   });
   if (folders) ops.push((b) => (folders.fresh ? b.set(catsDoc(), { items: arrayUnion(...folders.fresh) }, { merge: true }) : b.set(catsDoc(), { items: folders.all })));
   if (settings && Object.keys(settings).length) ops.push((b) => b.set(settingsDoc(), { ...settings, updated: Date.now() }, { merge: true }));

@@ -207,7 +207,7 @@ test('a habit takes the amount and the days from the text', () => {
     ['Walk 10,000 steps', 'Walk', 10000, 'steps', 'day', null], ['Walk 10k steps', 'Walk', 10000, 'steps', 'day', null], ['Study 1.5 hours a day', 'Study', 90, 'minutes', 'day', null],
     ['Read for 20 min before bed', 'Read before bed', 20, 'minutes', 'day', null], ['10 minutes every day', '10 minutes every day', 10, 'minutes', 'day', null],
     // no field for it: it stays in the title
-    ['Run 2.5 km', 'Run 2.5 km', 1, 'times', 'day', null], ['Do 20 push-ups every day', 'Do 20 push-ups', 1, 'times', 'day', null], ['Clean every 2 weeks', 'Clean every 2 weeks', 1, 'times', 'day', null],
+    ['Run 2.5 km', 'Run', 2.5, 'km', 'day', null], ['Do 20 push-ups every day', 'Do 20 push-ups', 1, 'times', 'day', null], ['Clean every 2 weeks', 'Clean every 2 weeks', 1, 'times', 'day', null],
     ['Stretch every 10 minutes', 'Stretch every 10 minutes', 1, 'times', 'day', null], ['Meditate 10 min at 7:00', 'Meditate at 7:00', 10, 'minutes', 'day', null],
     ['Read', 'Read', undefined, undefined, 'day', null], ['Plan a day off', 'Plan a day off', undefined, undefined, 'day', null], ['Play once', 'Play once', undefined, undefined, 'day', null],
   ]) assert.deepEqual(H(text), want, text);

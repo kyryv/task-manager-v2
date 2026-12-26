@@ -9,10 +9,11 @@ import {
   startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX, restore, restoreHabit, deletedElsewhere, askRestore, sayGone,
 } from './actions.js?v=1.0.113';
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.113';
-import { normGoal, isSubQuest, UNITS, amountOn, weekday } from './goals-model.js?v=1.0.113';
+import { normGoal, isSubQuest, UNITS, amountOn, weekday, round2 } from './goals-model.js?v=1.0.113';
 import { parseQuick } from './parse.js?v=1.0.113';
 import { icon } from './icons.js?v=1.0.113';
 import { remember, giveBack } from './focus.js?v=1.0.113';
+import { showToast } from './toast.js?v=1.0.113';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress } from './edmenu.js?v=1.0.113';
 import { defaultBefore } from './reminders.js?v=1.0.113';
 import { taskReminder } from './reminders-model.js?v=1.0.113';
@@ -133,13 +134,13 @@ function renderHabit() {
       <div class="crumbs">${folderChip(h.cat, NONE)}</div>
       <label class="fld"><span>Habit</span><textarea id="hTitle" class="edtitle" rows="2" maxlength="300">${esc(h.title)}</textarea></label>
       <div class="hchartbox">${habitChart(h)}${habitStats(h)}</div>
-      <div class="frow3"><label class="fld"><span>Amount</span><input type="number" id="hTarget" min="1" value="${h.target}"></label>
+      <div class="frow3"><label class="fld"><span>Amount</span><input type="number" id="hTarget" min="0" step="any" value="${h.target}"></label>
         <label class="fld"><span>Unit</span><input type="text" id="hUnit" list="unitList" value="${esc(h.unit)}" maxlength="30">${unitList}</label>
         <div class="fld"><span>Per</span><div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${h.per === 'day'}" aria-selected="${h.per === 'day'}">day</button>
           <button type="button" role="radio" data-per="week" aria-checked="${h.per === 'week'}" aria-selected="${h.per === 'week'}">week</button></div></div></div>
       ${h.per === 'day' ? `<div class="fld"><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-hday="${n}" aria-pressed="${h.days.includes(n)}">${l}</button>`).join('')}</div></div>` : ''}
       <label class="fld"><span>For a quest</span><select id="hQuest"><option value="">—</option>${quests.map((t) => `<option value="${esc(t.id)}"${t.id === h.quest ? ' selected' : ''}>${esc(t.title)}</option>`).join('')}</select></label>
-      <div class="fld"><span>The last 7 days (${esc(h.unit)})</span><div class="pastlog">${past.map((d) => `<label><span class="${weekday(d) >= 6 ? 'we' : ''}">${formatDay(d, state.today)}</span><input type="number" min="0" data-past="${d}" value="${amountOn(state.logs, h.id, d) || ''}" placeholder="0"></label>`).join('')}</div></div>
+      <div class="fld"><span>The last 7 days (${esc(h.unit)})</span><div class="pastlog">${past.map((d) => `<label><span class="${weekday(d) >= 6 ? 'we' : ''}">${formatDay(d, state.today)}</span><input type="number" min="0" step="any" data-past="${d}" value="${amountOn(state.logs, h.id, d) || ''}" placeholder="0"></label>`).join('')}</div></div>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-hdelete>${icon('trash', 16)}Delete</button>
       <button type="button" class="btn" data-hpause>${h.state === 'paused' ? 'Resume' : 'Pause'}</button><span class="grow"></span>
@@ -264,7 +265,7 @@ export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = stat
 export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes', per = 'day', days = null, cat = state.folderFilter } = {}) {
   const d = dialog(`${dlgHead('habit', 'New habit', 'nh')}
     <label class="fld"><span>What will you keep doing?</span><input type="text" id="nhTitle" value="${esc(title)}" placeholder="e.g. Read" maxlength="300" autocomplete="off"></label>
-    <div class="fld"><span>How much?</span><div class="frow"><input type="number" id="nhTarget" min="1" value="${target}" class="num" aria-label="Amount">
+    <div class="fld"><span>How much?</span><div class="frow"><input type="number" id="nhTarget" min="0" step="any" value="${target}" class="num" aria-label="Amount">
       <input type="text" id="nhUnit" list="unitList2" value="${esc(unit)}" maxlength="30" aria-label="Unit"><datalist id="unitList2">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
       <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${per === 'day'}" aria-selected="${per === 'day'}">a day</button><button type="button" role="radio" data-per="week" aria-checked="${per === 'week'}" aria-selected="${per === 'week'}">a week</button></div></div></div>
     <div class="fld" id="nhDaysF"${per === 'week' ? ' hidden' : ''}><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-d="${n}" aria-pressed="${!days || days.includes(n)}">${l}</button>`).join('')}</div></div>
@@ -278,10 +279,12 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
     if (saving) return;
     const t = d.querySelector('#nhTitle');
     if (!t.value.trim()) { t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
+    const much = d.querySelector('#nhTarget');
+    if (!(round2(+much.value) > 0)) { much.setAttribute('aria-invalid', 'true'); much.focus(); return; }
     const days = [...d.querySelectorAll('[data-d][aria-pressed="true"]')].map((b) => +b.dataset.d);
     closeMenu();
     saving = true;
-    const id = await addHabit({ title: t.value, target: +d.querySelector('#nhTarget').value || 1, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: st.cat, quest, reminder: st.reminder });
+    const id = await addHabit({ title: t.value, target: +much.value, unit: d.querySelector('#nhUnit').value.trim() || 'times', per, days, cat: st.cat, quest, reminder: st.reminder });
     saving = false;
     if (!id) return;
     closeWindow(d);
@@ -327,9 +330,20 @@ export function initGoalEditor() {
       else if (id === 'qFocus') { await setFocus(t.id, ev.target.checked); ev.target.checked = !!goal(t.id)?.focus; } // Focus can be full
     } else {
       const h = goal(open.id); if (!h) return;
-      if (id === 'hTarget') { const n = Math.max(1, Math.round(+val) || 1); updateHabit(open.id, { target: n }, say(`Amount ${n}`, h)); }
+      if (id === 'hTarget') {
+        const n = Math.min(100000, round2(+val));
+        if (!(n > 0)) { ev.target.value = h.target; showToast('The amount must be more than 0'); return; }
+        const old = !h.start || h.start < state.today;
+        if (n !== h.target) updateHabit(open.id, { target: n }, say(`Amount ${n}${old ? ` from ${h.per === 'week' ? 'this week' : 'today'} on` : ''}`, h));
+        ev.target.value = n;
+      }
       else if (id === 'hQuest') updateHabit(open.id, { quest: val }, say(val && task(val) ? `For the quest “${cut(task(val).title)}”` : 'For no quest', h));
-      else if (ev.target.dataset.past) logHabit(open.id, Math.max(0, +val || 0), ev.target.dataset.past);
+      else if (ev.target.dataset.past) { // the field shows what is saved
+        const day = ev.target.dataset.past, n = Math.min(100000, round2(+val || 0)), bad = n < 0 || ev.target.validity.badInput;
+        if (bad) showToast('An amount cannot be less than 0');
+        else logHabit(open.id, n, day);
+        ev.target.value = (bad ? amountOn(state.logs, open.id, day) : n) || '';
+      }
     }
   });
   sheet.addEventListener('keydown', (ev) => {

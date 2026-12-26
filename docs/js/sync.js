@@ -4,7 +4,7 @@
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.113';
 import { norm, normEvent, normCats, newId, recordsOf, ymd, syncText } from './model.js?v=1.0.113';
-import { normGoal } from './goals-model.js?v=1.0.113';
+import { normGoal, round2 } from './goals-model.js?v=1.0.113';
 import { normReminder } from './reminders-model.js?v=1.0.113';
 import { diff, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.113';
 import { openWindow, closeWindow } from './ui.js?v=1.0.113';
@@ -121,7 +121,7 @@ export const receiveReminders = (all, info) => receive('reminders', all, info);
 export function receiveLogs(map) {
   const out = {};
   Object.entries(map).forEach(([k, n]) => { if (n > 0 && !goneLogs.has(k)) out[k] = n; });
-  dirtyLogs.forEach((k) => { const n = Math.max(0, (map[k] || 0) + (state.logs[k] || 0) - (baseLogs[k] || 0)); if (n) out[k] = n; else delete out[k]; });
+  dirtyLogs.forEach((k) => { const n = Math.max(0, round2((map[k] || 0) + (state.logs[k] || 0) - (baseLogs[k] || 0))); if (n) out[k] = n; else delete out[k]; });
   baseLogs = map;
   set({ logs: out });
 }
@@ -321,7 +321,7 @@ function takeBack(job) {
   job.logs.forEach((x) => {
     if (x.remove) { if (!dirtyLogs.has(x.key)) { delete logs[x.key]; goneLogs.add(x.key); } return; }
     if ((baseLogs[x.key] || 0) === x.amount) baseLogs = { ...baseLogs, [x.key]: x.prior };
-    if (!dirtyLogs.has(x.key) && (logs[x.key] || 0) === (baseLogs[x.key] || 0)) back(logs, x.key, (baseLogs[x.key] || 0) + x.amount - x.prior);
+    if (!dirtyLogs.has(x.key) && (logs[x.key] || 0) === (baseLogs[x.key] || 0)) back(logs, x.key, round2((baseLogs[x.key] || 0) + x.amount - x.prior));
     dirtyLogs.add(x.key);
   });
   job.monthDays.forEach(([id, v, was]) => { back(baseDays = { ...baseDays }, id, was); if (!dirtyMonthDays.has(id)) back(monthDays, id, v); dirtyMonthDays.add(id); });

@@ -8,7 +8,7 @@ import { joinNotes } from './merge.js?v=1.0.113';
 import { showToast } from './toast.js?v=1.0.113';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.113';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.113';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor } from './goals-model.js?v=1.0.113';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.113';
 import { normReminder } from './reminders-model.js?v=1.0.113';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
@@ -501,7 +501,7 @@ export async function bothChanged(list) {
 export const sayGone = (id, title) => { if (!purgedHere(id)) showToast(`“${short(title)}” was deleted for good on another device`); };
 export function restoreHabit(id) {
   const g = findGoal(id); if (!g) return;
-  return change(() => ({ goals: [{ ...g, state: 'active', updated: Date.now() }] }), `Restored habit “${short(g.title)}”`);
+  return change(() => ({ goals: [{ ...g, ...withPause(g, false, state.today), updated: Date.now() }] }), `Restored habit “${short(g.title)}”`);
 }
 export function restoreEvent(id) {
   const e = findEvent(id); if (!e) return;
@@ -538,7 +538,7 @@ export function importData(data, palette) {
   const haveGoal = new Set(state.goals.map((g) => g.id));
   const goals = (Array.isArray(data.goals) ? data.goals : []).filter((g) => g && g.id != null && !String(g.id).includes('/') && !haveGoal.has(String(g.id))).map((g) => normGoal({ ...g, id: String(g.id) }));
   const logs = {};
-  (Array.isArray(data.goallog) ? data.goallog : []).forEach((l) => { const k = l && (l.id || (l.goal && l.date && logKey(l.goal, l.date))); if (k && !String(k).includes('/') && !state.logs[k] && +l.amount > 0) logs[k] = +l.amount; });
+  (Array.isArray(data.goallog) ? data.goallog : []).forEach((l) => { const k = l && (l.id || (l.goal && l.date && logKey(l.goal, l.date))); if (k && !String(k).includes('/') && !state.logs[k] && round2(+l.amount) > 0) logs[k] = round2(+l.amount); });
   // Times of day and reminders of the items that are added now (nothing of an item you already have is changed).
   const fresh = new Set([...tasks, ...events, ...goals].map((x) => x.id));
   const times = {};
@@ -602,7 +602,8 @@ export function pauseGoal(id, paused) {
   const base = g || (t && normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) }));
   if (!base) return;
   const name = base.type === 'habit' ? base.title : t ? t.title : '';
-  return change(() => ({ goals: [{ ...base, state: paused ? 'paused' : 'active', focus: paused ? false : base.focus, updated: Date.now() }] }),
+  const next = base.type === 'habit' ? withPause(base, paused, state.today) : { state: paused ? 'paused' : 'active', focus: paused ? false : base.focus };
+  return change(() => ({ goals: [{ ...base, ...next, updated: Date.now() }] }),
     `${paused ? 'Paused' : 'Resumed'} “${short(name)}”`);
 }
 // +1 / −1 on a count quest (v1's count field). Reaching the target offers to complete it, like v1.
@@ -626,7 +627,7 @@ export async function addHabit({ title, target = 1, unit = 'times', per = 'day',
 }
 export async function updateHabit(id, patch, msg = null) {
   const h = findGoal(id); if (!h) return null;
-  return change(() => { const g = findGoal(id); return g ? { goals: [{ ...g, ...patch, updated: Date.now() }] } : null; }, msg, null, msg ? inARow('habit', id, patch) : typedText('habit', id, h.title, patch));
+  return change(() => { const g = findGoal(id); return g ? { goals: [{ ...g, ...withRule(g, patch, state.today), updated: Date.now() }] } : null; }, msg, null, msg ? inARow('habit', id, patch) : typedText('habit', id, h.title, patch));
 }
 export function removeGoal(id) {
   const g = findGoal(id); if (!g) return;
@@ -635,15 +636,16 @@ export function removeGoal(id) {
 // Set the amount for a habit on a day (default: today). Message with Undo.
 export async function logHabit(id, amount, date = state.today) {
   const g = findGoal(id); if (!g) return;
-  const a = Math.max(0, Math.min(100000, Math.round(amount)));
+  const a = Math.max(0, Math.min(100000, round2(amount) || 0)), rule = g.per === 'week' || ruleOn(g, date).per === 'week' ? weekRule(g, date) : ruleOn(g, date);
   const key = logKey(id, date);
   if ((state.logs[key] || 0) === a) return;
   const was = state.logs[key] || 0;
-  const met = g.per === 'day' && was < g.target && a >= g.target;
-  const week = g.per === 'week' ? weekTotal(g, state.logs, date) : 0;
-  const weekMet = g.per === 'week' && week < g.target && week - was + a >= g.target;
+  const daily = rule.per === 'day'; // the amount that counted on that day
+  const met = daily && was < rule.target && a >= rule.target;
+  const week = daily ? 0 : weekTotal(g, state.logs, date);
+  const weekMet = !daily && week < rule.target && round2(week - was + a) >= rule.target;
   const when = date === state.today ? 'today' : formatDay(date, state.today);
-  const res = await change(() => ({ logs: { [key]: a } }), `${short(g.title)}: ${a}${g.per === 'day' ? ' / ' + g.target : ''} ${unitFor(g.per === 'day' ? g.target : a, g.unit)} ${when}${met ? ' · done' : ''}`);
+  const res = await change(() => ({ logs: { [key]: a } }), `${short(g.title)}: ${a}${daily ? ' / ' + rule.target : ''} ${unitFor(daily ? rule.target : a, g.unit)} ${when}${met ? ' · done' : ''}`);
   if (res && (met || weekMet)) goalDone(g);
   return res;
 }

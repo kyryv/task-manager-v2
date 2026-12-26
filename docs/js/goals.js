@@ -9,7 +9,7 @@ import { state, set } from './state.js?v=1.0.113';
 import { formatDay, ymd, daysBetween, addDays, stepsOf } from './model.js?v=1.0.113';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
-  consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor,
+  consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor, ruleOn, weekRule, pausedLately, round2,
 } from './goals-model.js?v=1.0.113';
 import { icon } from './icons.js?v=1.0.113';
 import { folderDisplay } from './folders.js?v=1.0.113';
@@ -119,7 +119,7 @@ function habitRow(h) {
   const step = stepFor(h);
   const lab = habitLabel(h, state.logs, state.today);
   const [lic, lcls] = HAB_IC[lab.key];
-  const amount = h.per === 'week' ? `${have}/${h.target} ${esc(unitFor(h.target, h.unit))} this week` : plannedOn(h, state.today) ? `${have}/${h.target} ${esc(unitFor(h.target, h.unit))}` : 'not today';
+  const amount = paused ? 'paused' : h.per === 'week' ? `${have}/${h.target} ${esc(unitFor(h.target, h.unit))} this week` : plannedOn(h, state.today) ? `${have}/${h.target} ${esc(unitFor(h.target, h.unit))}` : 'not today';
   const ok = have >= h.target;
   return `<li class="hrow2${paused ? ' muted' : ''}" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick>
     <span class="check ${paused ? 'muted' : lcls}" title="${paused ? 'paused' : lab.text}">${icon(paused ? 'habit' : lic, 16)}</span>
@@ -141,22 +141,28 @@ export function habitChart(h, today = state.today) {
   const days = [...weekDays(addDays(today, -7)), ...weekDays(today)];
   const amounts = days.map((d) => amountOn(state.logs, h.id, d));
   const daily = h.per === 'day';
-  const max = Math.max(daily ? h.target * 1.25 : 1, ...amounts, 1);
+  const goals = days.map((d) => { const r = ruleOn(h, d); return r.per === 'day' ? r.target : 0; }); // the amount can have changed in these two weeks
+  const max = Math.max(...(daily ? goals.map((g) => g * 1.25) : [1]), ...amounts, daily ? 0 : 1);
   const W = 300, H = 96, top = 8, base = 72, left = 30, gap = 10, colW = (W - left - gap) / 14;
   const y = (v) => base - (v / max) * (base - top);
   const cols = days.map((d, i) => {
     const x = left + i * colW + (i >= 7 ? gap : 0);
     const st = dayStatus(h, state.logs, d, today);
-    const a = amounts[i];
+    const a = amounts[i], perWeek = ruleOn(h, d).per === 'week';
     const bw = colW * 0.56, bx = x + (colW - bw) / 2;
     let mark = '';
-    if (a > 0) mark = `<rect class="b ${daily ? st : 'met wk'}" x="${bx.toFixed(1)}" y="${y(a).toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - y(a)).toFixed(1)}" rx="2"/>`;
+    if (a > 0) mark = `<rect class="b ${perWeek ? 'met wk' : st}" x="${bx.toFixed(1)}" y="${y(a).toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - y(a)).toFixed(1)}" rx="2"/>`;
     else if (st === 'missed') mark = `<path class="x" d="M${(bx + 2).toFixed(1)} ${base - 9} l${(bw - 4).toFixed(1)} 6 M${(bx + bw - 2).toFixed(1)} ${base - 9} l-${(bw - 4).toFixed(1)} 6"/>`;
     else if (st === 'coming' || st === 'today') mark = `<circle class="c ${st}" cx="${(x + colW / 2).toFixed(1)}" cy="${base - 5}" r="3.5"/>`;
     const hl = d === today ? `<rect class="todaycol" x="${x.toFixed(1)}" y="2" width="${colW.toFixed(1)}" height="${H - 4}" rx="4"/>` : '';
     return `${hl}${mark}<text class="dl${d === today ? ' isnow' : ''}${st === 'off' || st === 'before' ? ' off' : ''}" x="${(x + colW / 2).toFixed(1)}" y="${H - 6}">${DAY_LETTERS[i % 7]}</text>`;
   }).join('');
-  const target = daily ? `<line class="tgt" x1="${left}" x2="${W}" y1="${y(h.target).toFixed(1)}" y2="${y(h.target).toFixed(1)}"/><text class="yl" x="${left - 4}" y="${(y(h.target) + 4).toFixed(1)}">${h.target}</text>` : `<text class="yl" x="${left - 4}" y="${top + 8}">${Math.round(max)}</text>`;
+  const runs = []; // days with the same amount: one piece of the dashed line
+  if (daily) goals.forEach((g, i) => { const r = runs[runs.length - 1], x = left + i * colW + (i >= 7 ? gap : 0); if (!g) return; if (r && r.g === g && r.i === i - 1) { r.i = i; r.to = x + colW; } else runs.push({ g, i, from: r && r.i === i - 1 ? r.to : i ? x : left, to: x + colW }); });
+  const label = (g, cls = '') => `<text class="yl${cls}" x="${left - 4}" y="${(y(g) + 4).toFixed(1)}">${g}</text>`;
+  const old = runs.find((r) => r.g !== h.target && Math.abs(y(r.g) - y(h.target)) >= 11 && y(r.g) < base - 11);
+  const target = daily ? runs.map((r) => `<line class="tgt" x1="${r.from.toFixed(1)}" x2="${r.to.toFixed(1)}" y1="${y(r.g).toFixed(1)}" y2="${y(r.g).toFixed(1)}"/>`).join('') + label(h.target) + (old ? label(old.g) : '')
+    : `<text class="yl" x="${left - 4}" y="${top + 8}">${Math.round(max)}</text>`;
   const desc = days.map((d, i) => `${formatDay(d, today)} ${amounts[i]}`).join(', ');
   return `<svg class="hchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(h.title)}, last week and this week (${esc(h.unit)}): ${esc(desc)}">
     <text class="wk" x="${left}" y="9">last week</text><text class="wk" x="${left + 7 * colW + gap}" y="9">this week</text>
@@ -164,7 +170,7 @@ export function habitChart(h, today = state.today) {
 }
 export function habitStats(h) {
   const c = consistency(h, state.logs, state.today), streak = streakWeeks(h, state.logs, state.today), lab = habitLabel(h, state.logs, state.today);
-  return `<div class="hstats"><span>${lab.text}</span><span>${c === null ? 'first days' : `${Math.round(c * 100)}% of the last 4 weeks`}</span><span>${streak ? plural(streak, 'week') + ' in a row' : 'no streak yet'}</span></div>`;
+  return `<div class="hstats"><span>${lab.text}</span><span>${c === null ? 'first days' : `${Math.round(c * 100)}% of ${pausedLately(h, state.today) ? '4 unpaused weeks' : 'the last 4 weeks'}`}</span><span>${streak ? plural(streak, 'week') + ' in a row' : 'no streak yet'}</span></div>`;
 }
 
 /* ---------- weekly check-in (Sunday, or later in the week if it was skipped) ---------- */
@@ -218,20 +224,23 @@ function openCheckin() {
 export function habitsForDay(s) {
   const day = s.selected;
   if (day > s.today) return '';
-  const list = habitsOf(s).filter((h) => (!h.start || day >= h.start) && (h.per === 'week' || plannedOn(h, day)));
+  const list = habitsOf(s).filter((h) => ((!h.start || day >= h.start) && plannedOn(h, day)) || amountOn(s.logs, h.id, day) > 0);
   if (!list.length) return '';
   const rows = list.map((h) => {
     const a = amountOn(s.logs, h.id, day);
-    const goal = h.per === 'day' ? h.target : h.target;
-    const have = h.per === 'day' ? a : weekTotal(h, s.logs, day);
+    const daily = ruleOn(h, day).per === 'day', rule = daily ? ruleOn(h, day) : weekRule(h, day); // the amount that counted then
+    const goal = rule.target, weekly = !daily;
+    const have = daily ? a : weekTotal(h, s.logs, day);
     const ok = have >= goal;
-    const step = stepFor(h);
-    // one tap = one step, like "+"; on a finished habit it takes one step back
-    const one = `${ok ? 'Take back' : 'Add'} ${step} ${esc(unitFor(step, h.unit))} ${ok ? 'from' : 'to'} “${esc(h.title)}”`;
+    const step = stepFor({ ...h, target: goal, per: rule.per, days: rule.days });
+    // one tap = one step, like "+". On a finished habit it takes one step back, if that opens the habit again. Someone
+    // who did more than the amount would only lose a step, so there it opens the editor.
+    const back = ok && a > 0 && round2(have - Math.min(a, step)) < goal;
+    const one = ok && !back ? `Open “${esc(h.title)}”: ${have} of ${goal} ${esc(unitFor(goal, h.unit))}` : `${ok ? 'Take back' : 'Add'} ${step} ${esc(unitFor(step, h.unit))} ${ok ? 'from' : 'to'} “${esc(h.title)}”`;
     return `<li class="row hrowday${ok ? ' done' : ''}" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick>
-      <button type="button" class="check ${ok ? 'ok' : 'muted'}" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${ok ? -step : step}" aria-label="${one}" title="${one}">${icon(ok ? 'done' : 'habit', 16)}</button>
+      <button type="button" class="check ${ok ? 'ok' : 'muted'}" ${ok && !back ? `data-edithabit="${esc(h.id)}"` : `data-log="${esc(h.id)}" data-logday="${day}" data-delta="${ok ? -step : step}"`} aria-label="${one}" title="${one}">${icon(ok ? 'done' : 'habit', 16)}</button>
       <span class="title">${esc(h.title)}</span>
-      <span class="meta"><span class="hbar"><i style="width:${Math.min(100, (have / goal) * 100).toFixed(0)}%"></i></span><span class="m"><span>${have}/${goal}${h.per === 'week' ? `<span class="hu"> ${esc(unitFor(goal, h.unit))}</span> this week` : ` ${esc(unitFor(goal, h.unit))}`}</span></span>
+      <span class="meta"><span class="hbar"><i style="width:${Math.min(100, (have / goal) * 100).toFixed(0)}%"></i></span><span class="m"><span>${have}/${goal}${weekly ? `<span class="hu"> ${esc(unitFor(goal, h.unit))}</span> this week` : ` ${esc(unitFor(goal, h.unit))}`}</span></span>
       <button type="button" class="btn icon sm" data-log="${esc(h.id)}" data-logday="${day}" data-delta="${step}" aria-label="Add ${step} ${esc(unitFor(step, h.unit))} to “${esc(h.title)}”">${icon('plus', 16)}</button>${fmark(h.cat)}</span></li>`;
   }).join('');
   return `<section class="sec" aria-label="Habits"><h3 class="muted">${icon('habit', 16)}<span>HABITS · ${list.length}</span></h3><ul class="rows">${rows}</ul></section>`;
@@ -239,7 +248,7 @@ export function habitsForDay(s) {
 
 export function initGoals() {
   const handler = (e) => {
-    let b = e.target.closest('[data-bump], [data-focus], [data-log], [data-resume], [data-complete], [data-qtab], [data-newquest], [data-newhabit], [data-checkin], [data-skipcheckin], button[data-editquest]');
+    let b = e.target.closest('[data-bump], [data-focus], [data-log], [data-resume], [data-complete], [data-qtab], [data-newquest], [data-newhabit], [data-checkin], [data-skipcheckin], button[data-editquest], button[data-edithabit]');
     if (!b) {
       if (e.target.closest('button, a, input, [data-open]')) return; // steps: the panels' own handler opens / completes them
       b = e.target.closest('[data-editquest], [data-edithabit]');

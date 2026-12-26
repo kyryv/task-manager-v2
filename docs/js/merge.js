@@ -99,7 +99,7 @@ export function addedFolders(was, now) {
 // Each device keeps a journal of its own changes: { 'tasks/id': { title: [value, time] } }. A device that saves without a
 // connection adds a note for the others: { k: kind, id, at: time of the change, seen: the version it knew, f: { field: mark of the
 // new value }, was: { field: mark of the value it knew } }. The note holds no text. With both, a device can tell that its change was not known to the other one.
-const QUIET = ['order', 'q', 'subs', 'count', 'skip', 'closedAt', 'readUntil', 'snoozeUntil', 'auto', 'focus', 'created', 'updated', 'kind', 'measure'];
+const QUIET = ['order', 'q', 'subs', 'count', 'skip', 'closedAt', 'readUntil', 'snoozeUntil', 'auto', 'focus', 'rules', 'pauses', 'created', 'updated', 'kind', 'measure'];
 export function mark(v) {
   const s = JSON.stringify(v ?? '');
   let h = 5381;
