@@ -3,8 +3,8 @@
 // v2 adds times of day ("Gym tomorrow 17:00", "6pm", "at 5", "mon 10-11"), more dates ("day after tomorrow", "28th",
 // "15 jan 2028"), more repeats ("every mon wed fri", "every other tuesday", "1st of every month") and events.
 // Pure: pass `today` and the folders in.
-import { ymd, parseD, addDays, addMonths, makeSpec, repeatLabel, firstOcc, LONGEST_NIGHT } from './model.js?v=1.0.118';
-import { to24 } from './timepick.js?v=1.0.118';
+import { ymd, parseD, addDays, addMonths, makeSpec, repeatLabel, firstOcc, LONGEST_NIGHT } from './model.js?v=1.0.119';
+import { to24 } from './timepick.js?v=1.0.119';
 
 const WDS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
