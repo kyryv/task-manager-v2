@@ -1,15 +1,15 @@
 // Task editor (side sheet, mockup D). Saves as you go; × takes the changes back, "Close" keeps them. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.114';
-import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.114';
-import { parseQuick } from './parse.js?v=1.0.114';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.114';
-import { icon } from './icons.js?v=1.0.114';
-import { showToast } from './toast.js?v=1.0.114';
-import { halfTyped } from './timepick.js?v=1.0.114';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.114';
-import { toggleWithHamster } from './hamster.js?v=1.0.114';
-import { remember, giveBack } from './focus.js?v=1.0.114';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.114';
+import { state, set, subscribe } from './state.js?v=1.0.115';
+import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.115';
+import { parseQuick } from './parse.js?v=1.0.115';
+import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.115';
+import { icon } from './icons.js?v=1.0.115';
+import { showToast } from './toast.js?v=1.0.115';
+import { halfTyped } from './timepick.js?v=1.0.115';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.115';
+import { toggleWithHamster } from './hamster.js?v=1.0.115';
+import { remember, giveBack } from './focus.js?v=1.0.115';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.115';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

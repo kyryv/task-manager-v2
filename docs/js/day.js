@@ -1,15 +1,15 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { state, loadPrefs } from './state.js?v=1.0.114';
+import { state, loadPrefs } from './state.js?v=1.0.115';
 import {
   formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.114';
-import { icon } from './icons.js?v=1.0.114';
-import { folderDisplay } from './folders.js?v=1.0.114';
-import { habitsForDay } from './goals.js?v=1.0.114';
-import { isQuest } from './goals-model.js?v=1.0.114';
-import { hasReminder } from './reminders.js?v=1.0.114';
-import { openEditor } from './editor.js?v=1.0.114';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.115';
+import { icon } from './icons.js?v=1.0.115';
+import { folderDisplay } from './folders.js?v=1.0.115';
+import { habitsForDay } from './goals.js?v=1.0.115';
+import { isQuest } from './goals-model.js?v=1.0.115';
+import { hasReminder } from './reminders.js?v=1.0.115';
+import { openEditor } from './editor.js?v=1.0.115';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;

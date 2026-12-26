@@ -1,15 +1,15 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which keeps the old
 // versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
-import { state, savePrefs } from './state.js?v=1.0.114';
-import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.114';
-import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.114';
-import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.114';
-import { joinNotes } from './merge.js?v=1.0.114';
-import { showToast } from './toast.js?v=1.0.114';
-import { history, planUndo, planDiscard } from './undo.js?v=1.0.114';
-import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.114';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.114';
-import { normReminder } from './reminders-model.js?v=1.0.114';
+import { state, savePrefs } from './state.js?v=1.0.115';
+import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.115';
+import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.115';
+import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.115';
+import { joinNotes } from './merge.js?v=1.0.115';
+import { showToast } from './toast.js?v=1.0.115';
+import { history, planUndo, planDiscard } from './undo.js?v=1.0.115';
+import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.115';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.115';
+import { normReminder } from './reminders-model.js?v=1.0.115';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
 const findEvent = (id) => state.events.find((e) => e.id === id) || null;

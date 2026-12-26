@@ -1,21 +1,21 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.114';
-import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.114';
-import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.114';
-import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.114';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.114';
-import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.114';
-import { hasReminder } from './reminders.js?v=1.0.114';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.114';
-import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.114';
-import { showToast, noteToast } from './toast.js?v=1.0.114';
-import { startTour, account } from './help.js?v=1.0.114';
-import { ask, openWindow, closeWindow } from './ui.js?v=1.0.114';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.114';
-import { biteFolder, playShark } from './shark.js?v=1.0.114';
-import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.114';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.115';
+import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.115';
+import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.115';
+import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.115';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.115';
+import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.115';
+import { hasReminder } from './reminders.js?v=1.0.115';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.115';
+import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.115';
+import { showToast, noteToast } from './toast.js?v=1.0.115';
+import { startTour, account } from './help.js?v=1.0.115';
+import { ask, openWindow, closeWindow } from './ui.js?v=1.0.115';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.115';
+import { biteFolder, playShark } from './shark.js?v=1.0.115';
+import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.115';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
