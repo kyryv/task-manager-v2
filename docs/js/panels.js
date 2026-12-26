@@ -1,22 +1,22 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set, loadPrefs } from './state.js?v=1.0.113';
-import { keepingFocus } from './focus.js?v=1.0.113';
+import { state, set, loadPrefs } from './state.js?v=1.0.114';
+import { keepingFocus } from './focus.js?v=1.0.114';
 import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
-} from './model.js?v=1.0.113';
-import { icon } from './icons.js?v=1.0.113';
-import { renderDay } from './day.js?v=1.0.113';
-import { renderFolders } from './folders.js?v=1.0.113';
-import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.113';
-import { openEditor } from './editor.js?v=1.0.113';
-import { wasDragging, hold } from './dnd.js?v=1.0.113';
-import { showTab } from './layout.js?v=1.0.113';
-import { initSwipe } from './swipe.js?v=1.0.113';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.113';
-import { focusBar } from './cmdbar.js?v=1.0.113';
-import { moveToToday, skipToNow } from './actions.js?v=1.0.113';
-import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.113';
+} from './model.js?v=1.0.114';
+import { icon } from './icons.js?v=1.0.114';
+import { renderDay } from './day.js?v=1.0.114';
+import { renderFolders } from './folders.js?v=1.0.114';
+import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.114';
+import { openEditor } from './editor.js?v=1.0.114';
+import { wasDragging, hold } from './dnd.js?v=1.0.114';
+import { showTab } from './layout.js?v=1.0.114';
+import { initSwipe } from './swipe.js?v=1.0.114';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.114';
+import { focusBar } from './cmdbar.js?v=1.0.114';
+import { moveToToday, skipToNow } from './actions.js?v=1.0.114';
+import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.114';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
