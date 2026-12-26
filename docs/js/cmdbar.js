@@ -3,9 +3,9 @@ import { state, set } from './state.js?v=1.0.114';
 import { formatHeading, formatDay, isOverdue, newItemDay, typedDay, endOf, timeSpan, fitChips } from './model.js?v=1.0.114';
 import { icon } from './icons.js?v=1.0.114';
 import { showToast } from './toast.js?v=1.0.114';
-import { parseQuick, parseHabit, parseQuest } from './parse.js?v=1.0.114';
+import { parseQuick, parseHabit, parseQuest, saidKind, splitLines } from './parse.js?v=1.0.114';
 import { matchItem, findPlaces, byFit } from './search.js?v=1.0.114';
-import { addTask, addEvent } from './actions.js?v=1.0.114';
+import { addTask, addEvent, addMany } from './actions.js?v=1.0.114';
 import { presetFolder } from './folders.js?v=1.0.114';
 import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.114';
 import { windowOpen } from './ui.js?v=1.0.114';
@@ -24,7 +24,7 @@ function eventHtml(p) {
   bits.push(`<span>${formatDay(day, state.today)}</span>`);
   if (p.time && ev.type !== 'birthday') bits.push(`<span>${icon('time', 16)}${p.time.start}–${endOf(timeSpan(p.time.start, p.time.minutes))}${timeSpan(p.time.start, p.time.minutes).endNext > '00:00' ? ' next day' : ''}</span>`);
   if (ev.type === 'birthday') bits.push('<span>every year</span>', `<span title="Reminder 1 day before">${icon('reminder', 16, 'Reminder 1 day before')}</span>`); else if (p.repeat) bits.push(repeatBit(p));
-  return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
+  return `<span class="muted">${icon(TYPE_ICON[ev.type], 16)}</span><span class="t">New ${TYPE_LABEL[ev.type]} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}${ev.type === 'birthday' ? '' : pastHtml(p)}`;
 }
 // "15:00-14:00", or a task (not an event) over midnight: say what the item gets instead, on a line of its own.
 const badEndHtml = (p) => {
@@ -32,7 +32,9 @@ const badEndHtml = (p) => {
   return typed && p.event?.type !== 'birthday' ? `<span class="bad">Ends at ${p.event ? endOf(span) : addMinutesLabel(p.time)}, not at ${esc(typed)}</span>` : '';
 };
 // "Pay 31 feb", "Vacation 28 dec - 3 jan": what looks like a date, time or repeat but stayed in the title.
-const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice(0, 2).map((u) => `“${esc(u.text)}” is not ${u.wrong ? '' : 'used as '}a ${u.kind}`).join(' · ')}</span>` : '');
+const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice(0, 2).map((u) => (u.kind === 'end' ? `“${esc(u.text)}” does not end the repeat` : `“${esc(u.text)}” is not ${u.wrong ? '' : 'used as '}a ${u.kind}`)).join(' · ')}</span>` : '');
+// "Report 5 dec" on 26 December: this December is meant, but it can also be a mistake.
+const pastHtml = (p) => { const d = [p.date, p.due].find((x) => x && x < state.today); return d && !p.repeat ? `<span class="bad">${formatDay(d, state.today)} is in the past</span>` : ''; };
 const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`;
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 import { openEditor } from './editor.js?v=1.0.114';
@@ -66,13 +68,14 @@ function createHtml(p) {
   const f = folderOf(newFolder(p));
   const day = p.due || typedDay(p, noDate ? '' : newDay(), state.today); // a repeating task always gets a day
   const bits = f ? [folderBit(f)] : [];
+  if (p.due && p.date) bits.push(`<span>${formatDay(p.date, state.today)}</span>`);
   if (p.due) bits.push(`<span>${icon('deadline', 16)}due ${formatDay(p.due, state.today)}</span>`);
   else if (day) bits.push(`<span>${formatDay(day, state.today)}</span>`);
   else bits.push('<span>no date</span>');
   if (p.time) bits.push(`<span>${icon('time', 16)}${p.time.start}</span>`);
   if (p.repeat) bits.push(repeatBit(p));
   if (p.unknownFolder) bits.push(`<span title="There is no folder with this name">no folder #${esc(p.unknownFolder)}</span>`);
-  return `<span class="muted">${icon('plus', 16)}</span><span class="t">New ${p.due ? 'deadline' : 'task'} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}`;
+  return `<span class="muted">${icon('plus', 16)}</span><span class="t">New ${p.due ? 'deadline' : 'task'} “${esc(p.title)}”</span><span class="m">${bits.join('')}</span>${badEndHtml(p)}${pastHtml(p)}`;
 }
 
 const plainAmount = (h) => (h.target ? `${h.target} ${unitFor(h.target, h.unit)} a ${h.per}` : 'keep doing');
@@ -105,21 +108,38 @@ function findItems(text) {
   }
   return found.sort((a, b) => b.full - a.full || byFit(a, b)).slice(0, MAX_MATCHES);
 }
+// Several pasted lines: one item for each line, or all of them as one item.
+let pasted = null; // { value: the text in the field, lines }
+const clockNow = () => new Date().toTimeString().slice(0, 5);
+const parse = (text) => parseQuick(text, { today: state.today, folders: state.folders, day: noDate || newDay() === state.today ? '' : newDay(), now: clockNow() });
+function linesOption() {
+  const list = pasted.lines.map((line) => { const p = parse(line); return p.title ? p : { ...p, title: line }; });
+  const row = (p) => { const day = p.due || typedDay(p, noDate && !p.event ? '' : newDay(), state.today); return `<span><b>${esc(p.title)}</b> ${p.due ? 'due ' : ''}${day ? formatDay(day, state.today) : 'no date'}${p.time ? ' ' + p.time.start : ''}${p.repeat ? ', repeats' : ''}</span>`; };
+  return { kind: 'lines', list, html: `<span class="muted">${icon('plus', 16)}</span><span class="t">Add ${list.length} items</span><span class="lines">${list.slice(0, 5).map(row).join('')}${list.length > 5 ? `<span>and ${list.length - 5} more</span>` : ''}</span>` };
+}
 // What Enter does: it opens an item, folder or place if the text is its full name; else it adds. The first row is that one.
 function build(q) {
   const text = q.trim();
   options = [];
   if (!text) return;
-  const p = parseQuick(text, { today: state.today, folders: state.folders, day: noDate || newDay() === state.today ? '' : newDay() });
+  const p = parse(text);
   const asTask = p.asTask || p; // as a task, "online", "birthday" and a link stay in the title
   const create = [], more = [], go = [];
+  const many = pasted && pasted.value === input.value;
+  if (many) create.push(linesOption()); else pasted = null;
   if (p.title && p.event) create.push({ kind: 'create', ev: true, parsed: p, html: eventHtml(p) + unusedHtml(p) });
   if (asTask.title) create.push({ kind: 'create', parsed: asTask, html: createHtml(asTask) + (p.title && p.event ? '' : unusedHtml(p)) });
-  if (p.title && !p.event) more.push({ kind: 'newevent', parsed: p, html: `<span class="muted">${icon(TYPE_ICON[p.maybe?.type || 'offline'], 16)}</span><span class="t">New ${TYPE_LABEL[p.maybe?.type || 'offline']} “${esc(p.maybe?.title || p.title)}”…</span><span class="m"><span>${formatDay(typedDay(p, newDay(), state.today), state.today)}${p.time ? ' ' + p.time.start : ''}</span></span>` });
-  if (p.title) {
-    const at = { today: state.today, folders: state.folders }, quest = parseQuest(text, at), habit = parseHabit(text, at);
+  if (p.full && !many) create.push({ kind: 'create', parsed: p.full, html: createHtml(p.full) });
+  if (p.title && !p.event && !many) more.push({ kind: 'newevent', parsed: p, html: `<span class="muted">${icon(TYPE_ICON[p.maybe?.type || 'offline'], 16)}</span><span class="t">New ${TYPE_LABEL[p.maybe?.type || 'offline']} “${esc(p.maybe?.title || p.title)}”…</span><span class="m"><span>${formatDay(typedDay(p, newDay(), state.today), state.today)}${p.time ? ' ' + p.time.start : ''}</span></span>` });
+  if (p.title && !many) {
+    const at = { today: state.today, folders: state.folders }, said = saidKind(text);
+    const quest = parseQuest(said?.kind === 'quest' ? said.text : text, at), habit = parseHabit(said?.kind === 'habit' ? said.text : text, at);
     more.push({ kind: 'newquest', parsed: quest, html: `<span class="muted">${icon('quest', 16)}</span><span class="t">New quest “${esc(quest.title)}”…</span><span class="m"><span>${quest.due ? 'by ' + formatDay(quest.due, state.today) : 'achieve once'}</span></span>` });
     more.push({ kind: 'newhabit', parsed: habit, html: `<span class="muted">${icon('habit', 16)}</span><span class="t">New habit “${esc(habit.title)}”…</span><span class="m"><span>${esc(plainAmount(habit))}</span></span>` });
+    if (said) create.unshift(...more.splice(more.findIndex((o) => o.kind === 'new' + said.kind), 1)); // "habit Stretch"
+  } else if (p.tokens.length && !p.title) {
+    create.push({ kind: 'info', disabled: true, html: `<span class="muted">${icon('plus', 16)}</span><span class="t">Type a name too, for example “Call Eva ${esc(text.length < 30 ? text : 'tomorrow')}”</span>` });
+    const f = folderOf(p.cat); if (f) go.push({ kind: 'folder', folder: f, html: `<span style="color:${esc(f.color)}">${icon(f.icon, 16)}</span><span class="t">Show folder ${esc(f.name)}</span>` });
   }
   const items = findItems(text);
   for (const place of findPlaces(text)) go.push({ kind: 'place', place, full: place.exact, html: `<span class="muted">${icon(place.icon, 16)}</span><span class="t">Open ${esc(place.name)}</span>` });
@@ -144,7 +164,7 @@ function paint() {
     html += `<li class="opt" role="option" id="opt${i}" data-i="${i}" aria-selected="${i === active}" ${o.disabled ? 'aria-disabled="true"' : ''}>${o.html}</li>`;
   });
   list.innerHTML = html;
-  hint.textContent = `Enter ${options[active]?.kind === 'create' ? 'adds' : 'opens'} · ↑↓ pick a match · Esc close`;
+  hint.textContent = active < 0 ? 'Esc close' : `Enter ${['create', 'lines'].includes(options[active].kind) ? 'adds' : 'opens'} · ↑↓ pick a match · Esc close`;
   pop.hidden = false;
   box.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-activedescendant', active >= 0 ? 'opt' + active : '');
@@ -160,15 +180,17 @@ function move(d) {
 function choose(i) {
   const o = options[i];
   if (!o || o.disabled) return;
-  if (o.kind === 'create') {
-    const text = input.value;
-    const cat = newFolder(o.parsed), reminder = o.ev && o.parsed.event.type === 'birthday' ? BIRTHDAY_REMINDER : null;
-    const added = o.ev ? addEvent({ ...o.parsed, reminder }, { date: noDate ? state.today : newDay(), cat })
+  if (o.kind === 'create' || o.kind === 'lines') {
+    const text = input.value, was = pasted;
+    const reminderFor = (p) => (p.event?.type === 'birthday' ? BIRTHDAY_REMINDER : null);
+    const cat = o.parsed && newFolder(o.parsed);
+    const added = o.list ? addMany(o.list.map((p) => ({ p: { ...p, reminder: reminderFor(p) }, ctx: { date: noDate ? (p.event ? state.today : '') : newDay(), cat: newFolder(p) } })))
+      : o.ev ? addEvent({ ...o.parsed, reminder: reminderFor(o.parsed) }, { date: noDate ? state.today : newDay(), cat })
       : addTask(o.parsed, { date: noDate ? '' : newDay(), cat });
     input.value = ''; options = []; active = -1; paint();
     if (!windowOpen()) input.focus();
     // Cancel in the backup question: nothing was added, so the typed line comes back.
-    Promise.resolve(added).then((ok) => { if (!ok && !input.value) { input.value = text; openBar(); refresh(); } });
+    Promise.resolve(added).then((ok) => { if (!ok && !input.value) { input.value = text; pasted = was; openBar(); refresh(); } });
     return;
   }
   close();
@@ -205,7 +227,13 @@ const openBtn = document.getElementById('cmdOpen');
 function openBar() { bar.classList.add('open'); openBtn.setAttribute('aria-expanded', 'true'); input.focus(); }
 // Text in the bar, or on phones the open bar.
 export const barOpen = () => !!input.value || (phone.matches && bar.classList.contains('open'));
-export function leaveBar() { close(); foldBar(); }
+export function leaveBar() { clear(); foldBar(); }
+// Escape or Back deletes the text. A longer one can be brought back.
+function clear() {
+  const text = input.value, was = pasted;
+  close();
+  if (text.trim().split(/\s+/).length > 2) showToast('Text deleted', () => { input.value = text; pasted = was; openBar(); refresh(); });
+}
 function foldBar() { if (input.value || document.activeElement === input) return; bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); }
 
 export function renderBar(s) {
@@ -263,19 +291,28 @@ function textBack() {
 export function initBar() {
   textBack();
   input.addEventListener('input', refresh);
+  input.addEventListener('paste', (e) => {
+    const lines = splitLines(e.clipboardData?.getData('text/plain') || ''), other = input.value.slice(0, input.selectionStart) + input.value.slice(input.selectionEnd);
+    if (lines.length < 2 || lines.length > 100 || other.trim()) return; // as usual: one line
+    e.preventDefault();
+    input.value = lines.join(' '); pasted = { value: input.value, lines };
+    refresh();
+  });
   input.addEventListener('keydown', (e) => {
     const closed = !options.length && input.value.trim(); // text, but the list was closed: show it again first
     if (e.key === 'ArrowDown') { e.preventDefault(); if (closed) refresh(); else move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (closed) refresh(); else move(-1); }
     else if (e.key === 'Enter') { e.preventDefault(); if (closed) refresh(); else if (active >= 0) choose(active); }
     // Escape closes the list and keeps the text; the second one clears it. app.js leaves the panels alone then.
-    else if (e.key === 'Escape') { e.preventDefault(); if (options.length) closeList(); else close(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (options.length) closeList(); else clear(); }
   });
   list.addEventListener('mousedown', (e) => { const li = e.target.closest('.opt'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
   input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) { options = []; paint(); foldBar(); } }, 100));
   openBtn.addEventListener('click', openBar);
-  // a tap anywhere outside the bar folds it back to the icon (when nothing is typed)
-  document.addEventListener('pointerdown', (e) => { if (bar.classList.contains('open') && !input.value && !e.target.closest('#cmdbar')) { input.blur(); options = []; paint(); bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); } });
+  // a tap anywhere outside the bar folds it back to the icon (when nothing is typed). Not a tap on Undo: folding moves
+  // the message, and the tap would miss the button.
+  document.getElementById('toast').addEventListener('mousedown', (e) => { if (document.activeElement === input) e.preventDefault(); });
+  document.addEventListener('pointerdown', (e) => { if (bar.classList.contains('open') && !input.value && !e.target.closest('#cmdbar, #toast')) { input.blur(); options = []; paint(); bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); } });
   chips.addEventListener('click', (e) => {
     if (e.target.closest('[data-clear]')) set({ folderFilter: '' });
     else if (e.target.closest('[data-nodate]')) { noDate = !noDate; renderBar(state); if (input.value) { build(input.value); paint(); } input.focus(); }

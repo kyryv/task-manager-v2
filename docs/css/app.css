@@ -72,8 +72,11 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .cmdpop .opt[aria-selected="true"] { outline: 2px solid var(--accent-text); outline-offset: -2px; }
 .cmdpop .opt[aria-disabled="true"] { cursor: default; }
 .cmdpop .opt .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmdpop .opt:has(.bad) { flex-wrap: wrap; row-gap: 2px; }
+.cmdpop .opt:has(.bad, .lines) { flex-wrap: wrap; row-gap: 2px; }
 .cmdpop .opt .bad { flex: 0 0 100%; padding-left: 26px; color: var(--overdue); font-size: var(--fs-sm); }
+.cmdpop .opt .lines { flex: 0 0 100%; min-width: 0; padding-left: 26px; display: grid; gap: 2px; color: var(--muted); font-size: var(--fs-sm); }
+.cmdpop .opt .lines span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdpop .opt .lines b { color: var(--text); font-weight: 500; }
 .cmdpop .opt .m { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); }
 .cmdpop .opt .m span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cmdpop .opt .infolder i { display: inline-flex; }

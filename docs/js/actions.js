@@ -114,21 +114,26 @@ export function foldersReady() {
 }
 const TOO_LONG = `This text is too long: a title and its notes hold ${TITLE_MAX + NOTES_MAX} characters.`;
 const REST = ' · the rest is in the notes';
-export function addTask(p, ctx = {}) {
-  if (!p.title.trim()) return null;
+function makeTask(p, ctx, order) {
   const { title, rest } = splitTitle(p.title);
-  if (rest.length > NOTES_MAX) { showToast(TOO_LONG); return null; }
+  if (rest.length > NOTES_MAX) return null;
   const now = Date.now();
   const id = newId();
   let date = p.date || '', due = p.due || '';
   if (!date && !due) date = typedDay(p, ctx.date || '', state.today);
   const parent = ctx.parent ? find(ctx.parent) : null;
-  const t = norm({
+  return norm({
     id, title, desc: rest, cat: parent ? parent.cat : p.cat || ctx.cat || '', date, due,
-    repeat: p.repeat || '', parent: parent ? parent.id : '', order: parent ? endOrder(parent.id) : topOrder(), created: now, updated: now,
+    repeat: p.repeat || '', parent: parent ? parent.id : '', order: parent ? endOrder(parent.id) : order, created: now, updated: now,
   });
-  const where = t.due ? 'due ' + formatDay(t.due, state.today) : t.date ? formatDay(t.date, state.today) : 'no date';
-  return change(() => ({ tasks: [t], added: [id], times: p.time ? { [id]: inOneDay(p.time) } : {} }), `Added “${short(t.title)}” · ${where}${rest ? REST : ''}${hiddenNote(t.cat)}`);
+}
+const timeOf = (p, t) => (p.time ? { [t.id]: inOneDay(p.time) } : {});
+export function addTask(p, ctx = {}) {
+  if (!p.title.trim()) return null;
+  const t = makeTask(p, ctx, topOrder());
+  if (!t) { showToast(TOO_LONG); return null; }
+  const where = [t.date && formatDay(t.date, state.today), t.due && 'due ' + formatDay(t.due, state.today)].filter(Boolean).join(', ') || 'no date';
+  return change(() => ({ tasks: [t], added: [t.id], times: timeOf(p, t) }), `Added “${short(t.title)}” · ${where}${t.desc ? REST : ''}${hiddenNote(t.cat)}`);
 }
 
 // A goal was accomplished (or a habit met): hamster.js listens and sends the hamster (it imports this file, so no import back).
@@ -310,19 +315,32 @@ export const later = (a, b) => parseD(a) > parseD(b);
 
 /* ---------- events ---------- */
 const TYPE_WORD = { online: 'online event', offline: 'event', birthday: 'birthday' };
-export function addEvent(p, ctx = {}) {
-  if (!p.title.trim()) return null;
+function makeEvent(p, ctx) {
   const { title, rest } = splitTitle(p.title);
-  if (rest.length > NOTES_MAX) { showToast(TOO_LONG); return null; }
-  const e = normEvent({
+  return rest.length > NOTES_MAX ? null : normEvent({
     id: p.id || newId(), title, type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
     date: typedDay(p, ctx.date || state.today, state.today),
     ...(!p.time ? { start: '', end: '' } : p.time.end ? { start: p.time.start, end: p.time.end, endNext: p.time.endNext } : timeSpan(p.time.start, p.time.minutes)),
     cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: [p.desc, rest].filter(Boolean).join('\n'),
   });
-  const now = Date.now();
-  const reminders = p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []; // p.reminder: { before, at }
-  return change(() => ({ events: [e], addedEvents: [e.id], reminders }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${rest ? REST : ''}${hiddenNote(e.cat)}`);
+}
+const reminderOf = (p, e, now = Date.now()) => (p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []); // p.reminder: { before, at }
+export function addEvent(p, ctx = {}) {
+  if (!p.title.trim()) return null;
+  const e = makeEvent(p, ctx), { rest } = splitTitle(p.title);
+  if (!e) { showToast(TOO_LONG); return null; }
+  return change(() => ({ events: [e], addedEvents: [e.id], reminders: reminderOf(p, e) }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${rest ? REST : ''}${hiddenNote(e.cat)}`);
+}
+// Several items at once (pasted lines), in the typed order; one Undo takes all of them back. list: [{ p, ctx }]
+export function addMany(list) {
+  const top = topOrder() - list.length, tasks = [], events = [], reminders = [], times = {};
+  for (const [i, { p, ctx }] of list.entries()) {
+    const x = p.event ? makeEvent(p, ctx) : makeTask(p, ctx, top + i);
+    if (!x) { showToast(TOO_LONG); return null; }
+    if (p.event) { events.push(x); reminders.push(...reminderOf(p, x)); } else { tasks.push(x); Object.assign(times, timeOf(p, x)); }
+  }
+  const all = [...tasks, ...events], hidden = all.map((x) => hiddenNote(x.cat)).find(Boolean) || '';
+  return change(() => ({ tasks, added: tasks.map((t) => t.id), times, events, addedEvents: events.map((e) => e.id), reminders }), `Added ${all.length} items${hidden}`);
 }
 export const addMinutes = (hm, mins) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + mins); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 export async function updateEvent(id, patch, msg = null) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuick, parseHabit, parseQuest } from '../docs/js/parse.js';
+import { parseQuick, parseHabit, parseQuest, saidKind, splitLines } from '../docs/js/parse.js';
 import { norm, completeChanges, repeatLabel, firstOcc, typedDay } from '../docs/js/model.js';
 
 const today = '2026-12-14'; // Monday
@@ -148,7 +148,7 @@ test('what looks like a date, time or repeat but was not used is reported', () =
   assert.deepEqual(left('Call Bob 30.02'), ['date 30.02 true']);
   assert.deepEqual(left('Trip 28-30 dec'), ['date 28-30 dec false']);
   assert.deepEqual(left('Prepare monday meeting fri'), ['date fri false']);
-  assert.deepEqual(left('Meeting 10-11 tomorrow'), ['time 10-11 false']);
+  assert.deepEqual(left('Kids 8-10 tomorrow'), ['time 8-10 false']);
   assert.deepEqual(left('Call 25:00'), ['time 25:00 true']);
   assert.deepEqual(left('Lunch noon'), ['time noon false']);
   assert.deepEqual(left('Pay every 2nd tuesday'), ['repeat every 2nd tuesday false']);
@@ -221,4 +221,71 @@ test('a quest takes the date and the number from the text', () => {
     ['Chapter 3 exam', 'Chapter 3 exam', '', undefined, undefined], ['Lose 5 kg every month', 'Lose 5 kg every month', '', undefined, undefined], ['Run a marathon', 'Run a marathon', '', undefined, undefined],
   ]) assert.deepEqual(Q(text), want, text);
   assert.equal(parseQuest('Finish thesis #uni', { today, folders }).cat, 'uni');
+});
+/* ---------- group 30 ---------- Today is Monday 14 December 2026, 10:02. */
+const N = (text, day = today) => parseQuick(text, { today: day, folders, now: '10:02' });
+const all = (rows) => { for (const [text, title, date, due, repeat, time] of rows) { const p = N(text); assert.deepEqual([p.title, p.date, p.due, p.repeat, p.time && `${p.time.start}+${p.time.minutes}`], [title, date || null, due || null, repeat || null, time || null], text); } };
+test('days in words: "in two weeks", "end of month"', () => {
+  all([
+    ['Haircut in two weeks', 'Haircut', '2026-12-28'], ['Haircut in a month', 'Haircut', '2027-01-14'], ['Invoices at the end of the month', 'Invoices', '2026-12-31'], ['Report due eow', 'Report', '', '2026-12-18'],
+    ['Rent last day of the month', 'Rent', '2026-12-31'], ['Clean at the weekend', 'Clean', '2026-12-19'], ['End of year review', 'End of year review'],
+  ]);
+  assert.deepEqual(['2026-12-18', '2026-12-19', '2026-12-20'].map((d) => N('Report eow', d).date), ['2026-12-18', '2026-12-20', '2026-12-20']);
+  assert.equal(N('Invoices end of next month', '2027-01-31').date, '2027-02-28');
+  assert.deepEqual([N('Leap party 29 feb').date, N('Leap party 29 feb', '2028-02-29').date, N('Leap party 29 feb', '2028-03-01').date], ['2028-02-29', '2028-02-29', '2032-02-29']);
+});
+test('times in words, ranges with "to", and how long', () => {
+  all([
+    ['Lunch at noon', 'Lunch', '', '', '', '12:00+60'], ['Essay due tomorrow at noon', 'Essay', '', '2026-12-15', '', '12:00+60'], ['Breakfast half past 8', 'Breakfast', '', '', '', '08:30+60'],
+    ['Meet at quarter to 6', 'Meet', '', '', '', '17:45+60'], ['Movie at 1830', 'Movie', '', '', '', '18:30+60'], ['Movie fri 18.30', 'Movie', '2026-12-18', '', '', '18:30+60'], ['Movie 18h', 'Movie', '', '', '', '18:00+60'],
+    ['Study 9-10', 'Study', '', '', '', '09:00+60'], ['Study 9 to 10:30', 'Study', '', '', '', '09:00+90'], ['Workshop from 3 to 5', 'Workshop', '', '', '', '15:00+120'], ['Shift 5pm to 11pm', 'Shift', '', '', '', '17:00+360'],
+    ['Study tomorrow 14:00 for 2 hours', 'Study', '2026-12-15', '', '', '14:00+120'], ['Bake at 7 for an hour and a half', 'Bake', '', '', '', '07:00+90'],
+    ['Ring Ana in 30 minutes', 'Ring Ana', today, '', '', '10:30+60'], ['Email due in an hour', 'Email', '', today, '', '11:00+60'],
+    ['Lecture tue 10-12 room B204', 'Lecture room B204', '2026-12-15', '', '', '10:00+120'],
+  ]);
+  assert.deepEqual([parseQuick('Call in 30 min', { today: '2026-12-31', now: '23:40' })].map((p) => [p.date, p.time.start]), [['2027-01-01', '00:10']]);
+  for (const text of ['Pay 1830', 'Pay 1200', 'Read 1984', 'Read 9-10', 'Read chapters 9-10', 'Kids 8-10', 'Conference jan 10-11', 'Count from 1 to 10', 'Move the call from 9:00 to 10:30', 'Look at 9 to 10 flats', 'Run 5 km in 30 minutes', 'Study for 2 hours', 'Fast 16h', 'Watch High Noon'])
+    all([[text, text]]);
+  assert.equal(N('Party 5 jan 2030').date, '2030-01-05');
+});
+test('the part of the day belongs to the day', () => all([
+  ['Call bank Tuesday morning', 'Call bank', '2026-12-15', '', '', '09:00+60'], ['Call dad every sunday evening', 'Call dad', '', '', '1w:0', '19:00+60'], ['Party tomorrow night at 8', 'Party', '2026-12-15', '', '', '20:00+60'],
+  ['Run tomorrow morning at 5', 'Run', '2026-12-15', '', '', '05:00+60'], ['Friday morning meeting', 'morning meeting', '2026-12-18'],
+]));
+test('repeats without "every"', () => {
+  all([['Gym mon wed fri', 'Gym', '', '', '1w:1,3,5'], ['Gym tue and thu at 7', 'Gym', '', '', '1w:2,4', '07:00+60'], ['Standup weekdays', 'Standup', '', '', '1w:1,2,3,4,5'], ['Run on weekends', 'Run', '', '', '1w:6'], ['Check weekdays schedule', 'Check weekdays schedule']]);
+  assert.deepEqual(parseHabit('Gym mon wed fri', { today }).days, [1, 3, 5]);
+});
+test('text that is understood only in part stays complete', () => {
+  for (const [text, kind, part] of [['Report last monday', 'date', 'last monday'], ['Payroll last friday of the month', 'date', 'last friday of the month'], ['Payroll last friday of every month', 'repeat', 'last friday of every month'],
+    ['Trip fri sat sun', 'date', 'fri sat sun'], ['Milk today and tomorrow', 'date', 'today and tomorrow'], ['Report yesterday', 'date', 'yesterday'], ['Save 1000 by june', 'date', 'by june']]) {
+    const p = N(text); assert.deepEqual([p.title, p.date, p.repeat, p.unused.map((u) => [u.kind, u.text])], [text, null, null, [[kind, part]]], text);
+  }
+  const p = N('Vitamins daily until 5 jan'); // a repeating task has no last day: no deadline
+  assert.deepEqual([p.title, p.due, p.date, p.repeat, p.unused], ['Vitamins until 5 jan', null, null, '1d', [{ kind: 'end', text: 'until 5 jan', wrong: false }]]);
+  assert.equal(N('Essay until 5 jan').due, '2027-01-05');
+  assert.equal(N('Essay every week due fri').due, '2026-12-18');
+});
+test('the full text is offered when a word can be a part of the name', () => {
+  for (const [text, title] of [['Watch Friday Night Lights', 'Watch Night Lights'], ['Sunday roast recipe', 'roast recipe'], ['Watch The Tonight Show', 'Watch The Show'], ['Watch Black Friday', 'Watch Black'], ['Learn CSS in 30 minutes', 'Learn CSS']]) {
+    const p = N(text); assert.deepEqual([p.title, p.full.title, p.full.date], [title, text, null], text);
+  }
+  const p = N('Friday Night Lights with Eva 20:00'); assert.deepEqual([p.full.title, p.full.time.start], ['Friday Night Lights with Eva', '20:00']);
+  assert.equal(N('Watch Friday Night Lights tomorrow').full.date, '2026-12-15');
+  for (const text of ['Essay due fri #uni', 'Dentist tomorrow 10:00', 'Party on friday with Eva', 'tomorrow, call Bob', 'Meds daily at 8', 'Gym every monday with Eva', 'Lunch friday']) assert.equal(N(text).full, undefined, text);
+});
+test('a number before "per day" is the amount of a habit', () => {
+  const h = (text) => { const p = parseHabit(text, { today }); return [p.title, p.target, p.unit, p.per]; };
+  assert.deepEqual([h('Water 2 per day'), h('Push ups 20 per day'), h('Gym 3 / week')], [['Water', 2, 'times', 'day'], ['Push ups', 20, 'times', 'day'], ['Gym', 3, 'times', 'week']]);
+  assert.deepEqual(h('Vitamin B12 per day'), ['Vitamin B12', 1, 'times', 'day']);
+});
+test('"habit Stretch" and "quest: Read 12 books" say what the item is', () => {
+  assert.deepEqual([saidKind('habit Stretch'), saidKind('New quest: Read 12 books'), saidKind('new goal Save 1000')], [{ kind: 'habit', text: 'Stretch' }, { kind: 'quest', text: 'Read 12 books' }, { kind: 'quest', text: 'Save 1000' }]);
+  for (const text of ['Habit tracker setup', 'Quest for Glory', 'Goal review', 'habit', 'Stretch habit']) assert.equal(saidKind(text), null, text);
+});
+test('pasted lines', () => {
+  assert.deepEqual(splitLines('- Milk\r\n* Bread\n\n[ ] Eggs\n• Tea'), ['Milk', 'Bread', 'Eggs', 'Tea']);
+  assert.deepEqual(splitLines('1. Milk\n2) Bread'), ['Milk', 'Bread']);
+  assert.deepEqual(splitLines('2.5 km run\n-5 degrees\n1. chapter'), ['2.5 km run', '-5 degrees', '1. chapter']);
+  assert.deepEqual(splitLines('One line'), ['One line']);
 });
