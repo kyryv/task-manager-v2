@@ -366,6 +366,14 @@ export function shareWidth(items) {
   return list;
 }
 // The schedule starts at `usual` o'clock, or earlier on a day with an earlier item.
+// Slide over an empty time in the schedule: from the minute where the mouse was pressed to the minute where it is now, down or
+// up → [start, end] in minutes, in steps of 15 and at least 15 long, between the first and the last minute of the schedule.
+export function slideTimes(from, to, first, last, step = 15) {
+  const snap = (m) => Math.max(first, Math.min(last, Math.round(m / step) * step));
+  const a = snap(from), b = snap(to);
+  if (a !== b) return [Math.min(a, b), Math.max(a, b)];
+  return a + step > last || (to < from && a - step >= first) ? [a - step, a] : [a, a + step];
+}
 export const firstHourOf = (items, usual) => items.reduce((h, it) => Math.min(h, Math.floor(it.s / 60)), usual);
 // Today in Day: a late deadline is urgent, an old plan is not. Together, `late` and `plans` hold every overdue task,
 // except an old plan with a deadline today: that one is due today.

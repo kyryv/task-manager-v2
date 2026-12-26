@@ -8,14 +8,16 @@
 //   onto "No date"      → take the day away (a place that is on screen only while you drag a task with a day)
 //   onto "Tomorrow"     → plan it for tomorrow (phones, where the calendar is not beside the list)
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
+// Slide with the mouse over empty time in the schedule → a new event from there to there.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
 import { state } from './state.js?v=1.0.121';
 import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.121';
 import { toggleWithHamster } from './hamster.js?v=1.0.121';
+import { newEvent } from './eventeditor.js?v=1.0.121';
 import { newHabit } from './goaleditor.js?v=1.0.121';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.121';
 import { icon } from './icons.js?v=1.0.121';
-import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf, homesFor } from './model.js?v=1.0.121';
+import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf, homesFor, slideTimes } from './model.js?v=1.0.121';
 import { sortSpot } from './sortspot.js?v=1.0.121';
 import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.121';
 
@@ -474,6 +476,54 @@ async function rzEnd(ok) {
   else setTime(d.id, d.grid.dataset.day, fromMin(d.s), d.e - d.s);
 }
 
+// Slide over an empty time: a new event. It can also start on the hours at the left, beside a block that has the full width.
+// ns = { x, y, tl, day } from the press; from = the minute that was pressed; on = the mouse has moved, so it is not a click.
+let ns = null;
+function nsPress(e) {
+  const tl = e.target.closest('.tl');
+  if (!tl || e.target.closest('.blk, button') || e.clientX >= tl.getBoundingClientRect().left + tl.clientWidth) return; // the last one: its scroll bar
+  const grid = tl.querySelector('.tl-grid');
+  ns = { x: e.clientX, y: e.clientY, from: minuteAt(grid, e.clientY), day: grid.dataset.day, on: false };
+}
+function nsMove(e) {
+  if (!ns.on) {
+    if (Math.abs(e.clientY - ns.y) <= 6) return;
+    const grid = [...document.querySelectorAll('.tl-grid')].find((n) => n.offsetWidth && n.dataset.day === ns.day); // it can be drawn again after the press
+    if (!grid) { ns = null; return; }
+    Object.assign(ns, { on: true, grid, tl: grid.closest('.tl'), ind: grid.querySelector('.tl-drop') });
+    ns.ind.classList.add('new');
+    document.body.classList.add('is-resizing');
+    hold(true);
+    try { getSelection().removeAllRanges(); } catch {}
+    ns.timer = setInterval(nsScroll, 30);
+  }
+  ns.y = e.clientY;
+  const first = firstHour(ns.grid) * 60;
+  [ns.s, ns.e] = slideTimes(ns.from, minuteAt(ns.grid, ns.y), first, LAST_HOUR * 60);
+  ns.ind.hidden = false;
+  ns.ind.style.top = ((ns.s - first) / 60) * HOUR_PX + 'px';
+  ns.ind.style.height = ((ns.e - ns.s) / 60) * HOUR_PX - 2 + 'px';
+  ns.ind.classList.toggle('slim', ns.e - ns.s < 45);
+  ns.ind.textContent = `${fromMin(ns.s)}–${fromMin(ns.e)}`;
+}
+// The mouse is at the upper or lower edge of the schedule, or past it: the schedule moves on.
+function nsScroll() {
+  const r = ns.tl.getBoundingClientRect(), up = r.top + 16 - ns.y, down = ns.y - (r.bottom - 16), old = ns.tl.scrollTop;
+  if (up <= 0 && down <= 0) return;
+  ns.tl.scrollTop += Math.min(4, Math.ceil(Math.max(up, down) / 12)) * (up > 0 ? -1 : 1);
+  if (ns.tl.scrollTop !== old) nsMove({ clientY: ns.y });
+}
+function nsEnd(ok) {
+  const d = ns; ns = null;
+  if (!d || !d.on) return; // a click: panels.js opens the window
+  clearInterval(d.timer);
+  d.ind.hidden = true; d.ind.classList.remove('new', 'slim');
+  document.body.classList.remove('is-resizing');
+  justDragged = Date.now();
+  hold(false);
+  if (ok) newEvent({ date: d.day, start: fromMin(d.s), end: fromMin(d.e) });
+}
+
 // An event chip in a calendar day. On phones it is an icon of 16 px, so a finger may miss it by up to 10 px.
 function chipAt(day, e) {
   const slack = e.pointerType === 'mouse' ? 0 : 10;
@@ -485,6 +535,8 @@ export function initDnd() {
   document.addEventListener('pointerdown', (e) => {
     if (e.button === 0 && !drag && !rz && e.pointerType === 'mouse') { const h = e.target.closest('.rz'); if (h) { rzStart(e, h); return; } } // touch: no resizing (scrolling could catch an edge)
     if (e.button !== 0 || drag) return;
+    ns = null;
+    if (e.pointerType === 'mouse' && !rz) nsPress(e); // touch: a finger scrolls the schedule
     const day = e.target.closest('.day');
     const item = day ? chipAt(day, e) : e.target.closest('[data-drag-id], [data-drag-event], [data-drag-folder]');
     const control = e.target.closest('button, input, select, textarea, a');
@@ -498,6 +550,7 @@ export function initDnd() {
   document.addEventListener('pointermove', (e) => {
     if (rz && !e.buttons) { rzEnd(false); return; } // the button was released where the browser could not see it
     if (rz) { e.preventDefault(); rzMove(e); return; }
+    if (ns) { if (!e.buttons) nsEnd(false); else { if (ns.on) e.preventDefault(); nsMove(e); } return; }
     if (drag) { e.preventDefault(); move(e); return; }
     if (!pending) return;
     pending.ev = e;
@@ -505,9 +558,9 @@ export function initDnd() {
     if (pending.touch) { if (dist > 10) { clearTimeout(pending.timer); pending = null; hold(false); } return; } // a scroll, not a drag
     if (dist > 6) { start(e, pending.item, pending.y); pending = null; }
   }, { passive: false });
-  document.addEventListener('pointerup', () => { if (rz) { rzEnd(true); return; } if (pending) { clearTimeout(pending.timer); pending = null; } end(true); hold(false); });
-  document.addEventListener('pointercancel', () => { if (rz) { rzEnd(false); return; } if (pending) clearTimeout(pending.timer); pending = null; end(false); hold(false); });
-  document.addEventListener('keydown', (e) => { if (rz && e.key === 'Escape') { e.stopPropagation(); rzEnd(false); return; } if (drag && e.key === 'Escape') { e.stopPropagation(); end(false); hold(false); } }, true);
+  document.addEventListener('pointerup', () => { if (rz) { rzEnd(true); return; } if (ns) { nsEnd(true); return; } if (pending) { clearTimeout(pending.timer); pending = null; } end(true); hold(false); });
+  document.addEventListener('pointercancel', () => { if (rz) { rzEnd(false); return; } if (ns) { nsEnd(false); return; } if (pending) clearTimeout(pending.timer); pending = null; end(false); hold(false); });
+  document.addEventListener('keydown', (e) => { if (rz && e.key === 'Escape') { e.stopPropagation(); rzEnd(false); return; } if (ns && ns.on && e.key === 'Escape') { e.stopPropagation(); nsEnd(false); return; } if (drag && e.key === 'Escape') { e.stopPropagation(); end(false); hold(false); } }, true);
   document.addEventListener('keydown', (e) => { if (drag && e.key === 'Shift') { drag.shift = true; } });
   // Touch: stop the page from scrolling while a drag is running.
   document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
