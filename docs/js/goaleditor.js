@@ -3,6 +3,7 @@
 //   then the side sheet for the rest (steps, done-when, deadline, folder, Focus, reminder).
 //   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
 // Both save as you go, like the task and event editors.
+import { toggleWithHamster } from './hamster.js?v=1.0.112';
 import { state, subscribe } from './state.js?v=1.0.112';
 import {
   startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, addTask, toggleDone, remove, update, FOCUS_MAX, restore, restoreHabit, deletedElsewhere, askRestore, sayGone,
@@ -353,7 +354,7 @@ export function initGoalEditor() {
     else if (open.kind === 'quest') {
       if (b.dataset.measure) updateQuest(id, {}, { measure: b.dataset.measure }, say(b.dataset.measure === 'count' ? 'Measured by a number' : 'Measured in steps', task(id)));
       else if (b.hasAttribute('data-nodue')) updateQuest(id, { due: '' }, {}, say('Deadline removed', task(id)));
-      else if (b.dataset.steptoggle) toggleDone(b.dataset.steptoggle);
+      else if (b.dataset.steptoggle) toggleWithHamster(b.dataset.steptoggle);
       else if (b.hasAttribute('data-addstep')) { addStep(); sheet.querySelector('#qNewStep')?.focus(); }
       else if (b.hasAttribute('data-addaction')) {
         const t = task(id), name = sheet.querySelector('#qAction').value.trim();

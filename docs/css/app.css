@@ -330,7 +330,7 @@ a.btn { text-decoration: none; }
 .whead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .whead h3 { font-size: var(--fs-lg); font-weight: 600; }
 .wsum { font-size: var(--fs-sm); color: var(--muted); }
-.wrows { overflow-y: auto; overflow-x: hidden; align-content: start; }
+.wrows { overflow-y: auto; overflow-x: hidden; align-content: start; grid-auto-rows: max-content; } /* a long list must not press its rows down to their smallest height */
 .wrow { background: var(--panel); }
 .wrow .wc { flex: none; min-width: 64px; font-size: var(--fs-sm); color: var(--text); }
 .wrow .wi { min-width: 90px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
@@ -1126,7 +1126,14 @@ button.chip.dl7:hover { border-color: var(--accent); }
 @media (max-width: 899px) {
   .wrow:has([data-restore]) { flex-wrap: wrap; row-gap: 4px; height: auto; padding-top: 6px; padding-bottom: 6px; }
   .wrow:has([data-restore]) .title { flex: 1 1 calc(100% - 40px); }
-  .wrow:has([data-restore]) .wc { flex: 1; margin-left: 32px; }
+  .wrow:has([data-restore]) .wc { flex: 1; margin-left: 38px; font-size: var(--fs-xs); }
+  .wrow:has([data-restore]) { column-gap: 6px; }
+  .wrow:has([data-restore]) .title { margin-left: 2px; }
+  .wrow:has([data-restore]) .chip { padding: 3px 7px; }
+}
+@media (max-width: 340px) { /* the day gets its own line, or "Delete forever" falls under it alone */
+  .wrow:has([data-restore]) .wc { flex: 1 1 calc(100% - 40px); }
+  .wrow [data-restore] { margin-left: 36px; }
 }
 
 /* ---------- Narrow calendar days (phones) ----------

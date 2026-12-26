@@ -287,7 +287,20 @@ export const keepHamster = () => hamster.keep();
 const onTestPage = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const folderColor = (t) => (t.cat && (state.folders.find((f) => f.id === t.cat) || {}).color) || HAMSTER.inbox;
 
-// Complete or reopen a task from the Day or Folders view. Only open → done plays the hamster,
+// Phones: the editor fills the screen, so the hamster waits until it is closed, and then comes once, unless the task was
+// reopened meanwhile (`still`). PC: "Complete" closes the editor in the same moment, so its corners are free a moment later.
+let waiting = null;
+function cheerFor(t, still = () => true) {
+  const play = () => { if (still()) hamster.celebrate(folderColor(t), test.corner || undefined); };
+  const sheet = document.getElementById('editor');
+  if (!sheet || sheet.hidden) { play(); return; }
+  if (innerWidth >= 900) { setTimeout(play); return; }
+  if (waiting) waiting.disconnect();
+  waiting = new MutationObserver(() => { if (sheet.hidden) { waiting.disconnect(); waiting = null; play(); } });
+  waiting.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+}
+
+// Complete or reopen a task from the Day or Folders view, or from an editor. Only open → done plays the hamster,
 // after the task has changed (it never waits for the hamster). Undo and sync don't come through here.
 // Goals (quests, sub-goals, a number that reaches its target) and met habits send 'tm:goal-done' from wherever they are completed.
 export function toggleWithHamster(id) {
@@ -295,19 +308,12 @@ export function toggleWithHamster(id) {
   const gm = new Map(state.goals.map((g) => [g.id, g]));
   const cheer = t && t.status === 'active' && !isQuest(t, gm) && !isSubQuest(t, gm);
   const done = toggleDone(id);
-  if (cheer) Promise.resolve(done).then((res) => { if (res) hamster.celebrate(folderColor(t), test.corner || undefined); });
+  if (cheer) Promise.resolve(done).then((res) => { if (res) cheerFor(t, () => t.repeat || (state.tasks.find((x) => x.id === id) || {}).status === 'done'); });
   return done;
 }
 
 if (typeof document !== 'undefined') {
-  document.addEventListener('tm:goal-done', (e) => {
-    const play = () => hamster.celebrate(folderColor(e.detail), test.corner || undefined);
-    const sheet = document.getElementById('editor');
-    if (innerWidth >= 900 || !sheet || sheet.hidden) { play(); return; }
-    // phones: the editor fills the screen, so the hamster waits until it is closed
-    const mo = new MutationObserver(() => { if (sheet.hidden) { mo.disconnect(); play(); } });
-    mo.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
-  });
+  document.addEventListener('tm:goal-done', (e) => cheerFor(e.detail));
 }
 
 /* ---------- Test page only: corner buttons, speed, play (local server) ---------- */

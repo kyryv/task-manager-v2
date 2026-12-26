@@ -1,12 +1,13 @@
 // Task editor (side sheet, mockup D). Saves as you go; × takes the changes back, "Close" keeps them. Steps are full tasks linked by `parent` (v1 format).
 import { state, set, subscribe } from './state.js?v=1.0.112';
-import { startEdits, keepEdits, discardEdits, update, updateTime, toggleDone, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.112';
+import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.112';
 import { parseQuick } from './parse.js?v=1.0.112';
 import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.112';
 import { icon } from './icons.js?v=1.0.112';
 import { showToast } from './toast.js?v=1.0.112';
 import { halfTyped } from './timepick.js?v=1.0.112';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.112';
+import { toggleWithHamster } from './hamster.js?v=1.0.112';
 import { remember, giveBack } from './focus.js?v=1.0.112';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.112';
 
@@ -210,12 +211,12 @@ export function initEditor() {
     else if (b.hasAttribute('data-dropother')) update(openId, kind === 'due' ? { date: '' } : { due: '' }, kind === 'due' ? 'Date removed' : 'Deadline removed');
     else if (b.dataset.fixdue) setDay(openId, 'due', b.dataset.fixdue);
     else if (b.hasAttribute('data-addstep')) { addStep(); sheet.querySelector('#edNewStep')?.focus(); }
-    else if (b.dataset.stepdone) toggleDone(b.dataset.stepdone);
+    else if (b.dataset.stepdone) toggleWithHamster(b.dataset.stepdone);
     else if (b.dataset.goto && !e.target.closest('[data-stepdone]')) { flushText(); openEditor(b.dataset.goto); }
     else if (b.hasAttribute('data-delete')) { const id = openId; if (await remove(id) && openId === id) closeEditor(); }
     else if (b.hasAttribute('data-done')) { // a completed task closes the sheet, unless the user cancelled the question about its steps
       const id = openId, wasDone = t.status === 'done';
-      if ((await toggleDone(id)) && !wasDone && openId === id) closeEditor();
+      if ((await toggleWithHamster(id)) && !wasDone && openId === id) closeEditor();
     }
   });
   // Keep the sheet in step with changes from elsewhere (other device, v1, Undo) without disturbing typing.
