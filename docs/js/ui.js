@@ -34,10 +34,50 @@ export async function leaveWindow({ beside = false } = {}) {
   w.onLeave();
 }
 const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
+const reachable = (box) => [...box.querySelectorAll(FOCUSABLE)].filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+// An open editor lies over a part of the page. Tab leaves out what is behind it.
+function skipCovered(e) {
+  const sheet = document.getElementById('editor'); if (sheet.hidden) return;
+  const s = sheet.getBoundingClientRect(), all = reachable(document), step = e.shiftKey ? -1 : 1, at = all.indexOf(document.activeElement);
+  const covered = (el) => {
+    if (sheet.contains(el)) return false;
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < s.left || x > s.right) return false;
+    const top = document.elementFromPoint(x, y); // nothing: it is scrolled out of the window
+    return !top || sheet.contains(top) || !(el.contains(top) || top.contains(el));
+  };
+  if (at < 0) return;
+  let i = at + step;
+  if (!all[i] || !covered(all[i])) return; // the browser moves on to the next one
+  while (all[i] && covered(all[i])) i += step;
+  e.preventDefault();
+  const to = all[i] || all.filter((x) => !covered(x)).at(step > 0 ? 0 : -1);
+  to.focus();
+  if (to.select) to.select();
+}
+// A group where one of several is chosen ("Task | Deadline"): Tab stops once, the arrow keys choose.
+function chooseWithArrows(e) {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], group = step && e.target.closest?.('[role="radiogroup"]');
+  if (!group || e.ctrlKey || e.altKey || e.metaKey) return false;
+  e.preventDefault(); e.stopImmediatePropagation(); // these keys also change the day
+  const all = [...group.querySelectorAll('[role="radio"]')], name = group.getAttribute('aria-label');
+  const to = all[(all.indexOf(e.target.closest('[role="radio"]')) + step + all.length) % all.length];
+  to.focus(); to.click();
+  // The choice can draw the group again: the focus goes to the chosen one.
+  const back = () => {
+    const a = document.activeElement; if (a !== document.body && a.isConnected && a.getAttribute('role') !== 'radio') return;
+    const now = [...document.querySelectorAll('[role="radiogroup"]')].find((g) => g.getAttribute('aria-label') === name && g.getClientRects().length);
+    now?.querySelector('[aria-checked="true"]')?.focus();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(back));
+  return true;
+}
 export function initWindows() {
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !topWindow()) return;
-    const all = [...topWindow().el.querySelectorAll(FOCUSABLE)].filter((x) => !x.disabled && x.getClientRects().length);
+    if (chooseWithArrows(e) || e.key !== 'Tab' || e.defaultPrevented) return;
+    const tour = document.getElementById('tour'), box = topWindow()?.el || (tour.hidden ? null : tour);
+    if (!box) { skipCovered(e); return; }
+    const all = reachable(box);
     const at = all.indexOf(document.activeElement), end = e.shiftKey ? 0 : all.length - 1;
     if (at >= 0 && at !== end) return; // the browser moves on to the next one
     e.preventDefault();

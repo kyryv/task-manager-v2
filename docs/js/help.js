@@ -45,13 +45,14 @@ export function setAccount(email, signOut) { account.email = email; account.sign
 export const helpOpen = () => !pop.hidden;
 export function toggleHelp(force) {
   const open = force ?? pop.hidden;
+  if (!open && pop.contains(document.activeElement)) btn.focus(); // Escape, Back or ×: the focus goes back to where Help was opened
   if (open) renderHelp();
   pop.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
   if (open) pop.querySelector('[data-close]').focus();
 }
 pop.addEventListener('click', (e) => {
-  if (e.target.closest('[data-close]')) { toggleHelp(false); btn.focus(); }
+  if (e.target.closest('[data-close]')) toggleHelp(false);
   else if (e.target.closest('[data-tour]')) { toggleHelp(false); startTour(); }
   else if (e.target.closest('[data-signout]') && account.signOut) account.signOut();
   else if (e.target.closest('[data-export]')) exportBackup();
@@ -66,7 +67,7 @@ const STEPS = [
   ['#p-day', 'day', 'Your day', 'Shows the day you pick in the calendar. ‹ › move a day, Today jumps back. The counter on the right shows late deadlines, today’s, and those in the next 7 days.'],
   ['#p-calendar', 'calendar', 'Calendar', 'Click a day to open it in Day. Icons show tasks, deadlines and overdue items; past days are darker.'],
   ['#p-folders', 'folders', 'Folders', 'Open a folder to see its tasks and sub-folders. Drag tasks onto a folder, onto Done or onto Trash. Settings live here too.'],
-  ['#p-folders .dsys', 'folders', 'Quests and habits', 'Quests (achieve once) and Habits (keep doing) live here with Settings, Done and Trash. Drag a task onto Quests to make it a quest.'],
+  ['#p-folders :is(.dsys, .psys)', 'folders', 'Quests and habits', 'Quests (achieve once) and Habits (keep doing) live here with Settings, Done and Trash. Drag a task onto Quests to make it a quest.'],
   ['#bellBtn', 'day', 'Reminders', 'The bell lists unread, upcoming and read reminders. Set one in any editor; deadlines get one by default.'],
   ['#helpBtn', 'day', 'Help is always here', 'Every icon, colour and shortcut is explained under Help. Drag the borders between panels to resize them.'],
 ];
@@ -95,7 +96,7 @@ function place() {
   const [sel, tab, title, text] = (phone ? PHONE_STEPS : STEPS)[step];
   if (phone) showTab(tab);
   const target = light(sel);
-  tour.innerHTML = `<h3>${title}</h3><p>${text}</p><div class="tnav"><span class="grow">${step + 1} of ${STEPS.length}</span>
+  tour.innerHTML = `<h3 id="tourTitle">${title}</h3><p>${text}</p><div class="tnav"><span class="grow">${step + 1} of ${STEPS.length}</span>
     <button type="button" class="btn" data-skip>Skip</button>${step ? '<button type="button" class="btn" data-back>Back</button>' : ''}
     <button type="button" class="btn primary" data-next>${step === STEPS.length - 1 ? 'Done' : 'Next'}</button></div>`;
   tour.hidden = false;

@@ -74,7 +74,7 @@
   </div>
 
   <div class="pop helppop" id="helpPop" role="dialog" aria-labelledby="helpTitle" hidden></div>
-  <div class="tour" id="tour" role="dialog" aria-live="polite" hidden></div>
+  <div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-live="polite" hidden></div>
 
   <aside class="sheet" id="editor" role="dialog" aria-modal="false" aria-labelledby="edTitleLbl" hidden></aside>
 
@@ -89,7 +89,7 @@
   <div class="modal" id="folderDlg" role="dialog" aria-modal="true" aria-labelledby="fdTitle" hidden>
     <div class="modalcard">
       <h2 id="fdTitle">New folder</h2>
-      <label class="fld"><span>Name</span><input type="text" id="fdName" enterkeyhint="done" maxlength="40" autocomplete="off"></label>
+      <label class="fld"><span>Name</span><input type="text" id="fdName" enterkeyhint="done" maxlength="40" autocomplete="off" aria-describedby="fdNote"><span class="note need" id="fdNote" role="status"></span></label>
       <div class="fdrow">
         <label class="fld"><span>Inside</span><select id="fdParent"></select></label>
         <div class="fld"><span>Position</span><div class="posctl"><button type="button" class="btn icon" data-fup aria-label="Move earlier"></button><span id="fdPos" aria-live="polite">1 of 1</span><button type="button" class="btn icon" data-fdown aria-label="Move later"></button></div></div>

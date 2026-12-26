@@ -65,10 +65,10 @@ function itemRow(x, mode) {
     <span class="ric">${icon(itemIcon(x), 16)}</span>
     <span class="rtxt"><span class="title">${esc(x.item.title)}</span><span class="rwhy">${esc(why(x))}</span></span>
     <span class="rwhen ${missed ? 'overdue' : ''}">${missed ? 'missed · ' : x.st.snoozed ? 'snoozed · ' : ''}${when(ms)}</span>
-    <span class="racts"><button type="button" class="btn sm2" data-ropen>Open</button>
+    <span class="racts"><button type="button" class="btn sm2" data-ropen aria-label="Open “${esc(x.item.title)}”">Open</button>
     ${mode === 'unread' ? `<button type="button" class="btn sm2" data-rsnooze="600000" title="Remind me again in 10 minutes">10 min</button>
       <button type="button" class="btn sm2" data-rsnooze="tomorrow" title="Remind me again tomorrow at ${DAY_START}">Tomorrow</button>
-      <button type="button" class="btn icon sm" data-rread aria-label="Mark as read">${icon('check', 16)}</button>` : ''}</span></li>`;
+      <button type="button" class="btn icon sm" data-rread aria-label="Mark “${esc(x.item.title)}” as read">${icon('check', 16)}</button>` : ''}</span></li>`;
 }
 function renderBell() {
   const b = bellBtn(); if (!b) return;
@@ -79,7 +79,7 @@ function renderBell() {
   b.classList.toggle('has', !!n);
   const p = pop();
   if (!p || p.hidden) return;
-  const list = L[tab];
+  const list = L[tab], had = p.contains(document.activeElement) && document.activeElement, key = had && Object.keys(had.dataset)[0], val = key && had.dataset[key], at = had && had.closest('[data-rem]')?.dataset.rem;
   const empty = { unread: 'Nothing unread.', upcoming: 'Nothing in the next 7 days.', read: 'Nothing read in the last 7 days.' }[tab];
   p.innerHTML = `<div class="phead"><h2 id="bellTitle">${icon('reminder', 20)}Reminders</h2><span class="grow"></span>
       ${tab === 'unread' && n ? '<button type="button" class="btn" data-rallread>Mark all read</button>' : ''}
@@ -88,6 +88,8 @@ function renderBell() {
       `<button type="button" role="tab" class="chip" data-rtab="${k}" aria-selected="${tab === k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
     ${list.length ? `<ul class="rems">${list.map((x) => itemRow(x, tab)).join('')}</ul>` : `<p class="empty">${empty}</p>`}
     ${notifyHint()}`;
+  // The list was drawn again: the focus stays on the same button, or goes to the open tab.
+  if (had) ([...p.querySelectorAll('button')].find((x) => key && x.dataset[key] === val && x.closest('[data-rem]')?.dataset.rem === at) || p.querySelector('[data-rtab][aria-selected="true"]')).focus({ preventScroll: true });
 }
 function notifyHint() {
   if (!('Notification' in window) || Notification.permission !== 'default') return '';
@@ -96,6 +98,7 @@ function notifyHint() {
 export function toggleBell(force) {
   const p = pop();
   const show = force ?? p.hidden;
+  if (!show && p.contains(document.activeElement)) bellBtn().focus();
   p.hidden = !show;
   bellBtn().setAttribute('aria-expanded', String(show));
   // open under the bell when it is on screen (the Folders header); otherwise at the top right
@@ -131,7 +134,7 @@ function act(e) {
   else if (b.hasAttribute('data-rread')) { if (x) readReminders([x.r]); if (li) dismissAlert(li.dataset.rem); }
   else if (b.hasAttribute('data-rallread')) { readReminders(lists().unread.map((y) => y.r)); clearAlerts(); }
   else if (b.dataset.rtab) { tab = b.dataset.rtab; renderBell(); }
-  else if (b.hasAttribute('data-rclose')) { toggleBell(false); bellBtn().focus(); }
+  else if (b.hasAttribute('data-rclose')) toggleBell(false);
   else if (b.hasAttribute('data-rnotify')) Notification.requestPermission().then(renderBell);
   else if (b.hasAttribute('data-rmissed')) { clearAlerts(); tab = 'unread'; toggleBell(true); }
   else return false;
@@ -147,7 +150,8 @@ function clearAlerts() { box().innerHTML = ''; }
 function alertCard(x) {
   const div = document.createElement('div');
   div.innerHTML = `<div class="ralert rcard" role="alert" data-rem="${esc(x.r.id)}" title="Open">${icon('reminder', 16)}<span class="rtxt"><b>${esc(x.item.title)}</b><span class="rwhy">${esc(why(x))}</span></span>
-    <span class="racts"><button type="button" class="btn sm2 primary" data-rread>Read</button>
+    <span class="racts"><button type="button" class="btn sm2" data-rsnooze="600000" aria-label="Later: ${esc(x.item.title)}" title="Remind me again in 10 minutes">Later</button>
+    <button type="button" class="btn sm2 primary" data-rread aria-label="Read: ${esc(x.item.title)}">Read</button>
     <button type="button" class="btn icon sm rx" data-rhide aria-label="Hide (stays unread under the bell)" title="Hide · stays unread under the bell">${icon('close', 16)}</button></span></div>`;
   return div.firstElementChild;
 }

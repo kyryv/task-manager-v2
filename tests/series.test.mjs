@@ -127,3 +127,11 @@ test('random series: each date is in exactly one record', () => {
   }
   assert.ok(checked > 1500, String(checked));
 });
+test('all dates, moved by less than one period: the first date moves by the same step (EVE-12)', () => {
+  const yoga = ev({ date: '2027-01-04', repeat: '1w' }); // a Monday
+  assert.deepEqual(near(plan(yoga, '2027-01-18', 'all', { date: '2027-01-17' }).a, 4), ['01-03', '01-10', '01-17', '01-24']);
+  assert.deepEqual(near(plan(yoga, '2027-01-18', 'all', { date: '2027-01-24' }).a, 3), ['01-10', '01-17', '01-24']);
+  const rent = ev({ date: '2027-01-31', repeat: '1m' });
+  assert.deepEqual(near(plan(rent, '2027-03-31', 'all', { date: '2027-04-01' }).a, 4), ['02-01', '03-01', '04-01', '05-01']);
+  assert.deepEqual(near(plan(ev({ date: '2027-01-01', repeat: '1m' }), '2027-03-01', 'all', { date: '2027-02-28' }).a, 3), ['12-28', '01-28', '02-28']);
+});

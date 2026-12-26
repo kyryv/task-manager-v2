@@ -98,10 +98,11 @@ export function nextStep(t, tasks) {
   return open.sort((a, b) => (a.due || a.date || '9999') .localeCompare(b.due || b.date || '9999') || a.order - b.order)[0] || null;
 }
 // Pace: compare progress with the share of time that has passed between the start and the deadline.
-//   achieved · overdue (deadline passed) · behind (progress < time passed) · ontrack · nodate (no deadline)
+//   achieved · reached (the number is at its target, not completed yet) · overdue (deadline passed) · behind (progress < time passed) · ontrack · nodate (no deadline)
 export function questPace(t, g, tasks, today) {
   const p = questProgress(t, tasks);
   if (t.status === 'done') return { status: 'achieved', progress: 1, expected: 1 };
+  if (t.kind === 'count' && t.goal > 0 && t.count >= t.goal) return { status: 'reached', progress: 1, expected: null };
   const due = t.due || t.date;
   if (!due) return { status: 'nodate', progress: p.ratio, expected: null };
   const start = g.start || ymd(new Date(t.created));
@@ -110,7 +111,7 @@ export function questPace(t, g, tasks, today) {
   const expected = Math.max(0, Math.min(1, daysBetween(start, today) / span));
   return { status: p.ratio + 1e-9 >= expected ? 'ontrack' : 'behind', progress: p.ratio, expected };
 }
-export const PACE_LABEL = { achieved: 'achieved', overdue: 'overdue', behind: 'behind', ontrack: 'on track', nodate: 'no deadline' };
+export const PACE_LABEL = { achieved: 'achieved', reached: 'target reached', overdue: 'overdue', behind: 'behind', ontrack: 'on track', nodate: 'no deadline' };
 
 /* ---------- habits ---------- */
 // What counted on a day: { target, per, days }. A week goes by the rule of its Sunday.

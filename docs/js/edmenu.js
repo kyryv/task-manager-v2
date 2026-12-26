@@ -3,6 +3,7 @@
 import { state } from './state.js?v=1.0.115';
 import { repeatLabel, parseSpec } from './model.js?v=1.0.115';
 import { icon } from './icons.js?v=1.0.115';
+import { showToast } from './toast.js?v=1.0.115';
 import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.115';
 
 const sheet = document.getElementById('editor');
@@ -135,6 +136,14 @@ export function initEditorMenus() {
 // holds something the user typed. Only that is ever saved: an editor left open must not write old text over newer
 // text from another device.
 const lf = (s) => String(s).replace(/\r\n?/g, '\n');
+export const oneLine = (s) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+// A title field is left: pasted line breaks become spaces, and an empty title gets its old text back.
+export function titleLeft(el) {
+  if (!/Title$/.test(el.id) || !typed(el)) return;
+  const text = oneLine(el.value), v = text || el.defaultValue;
+  if (el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } // it fits its height again
+  if (!text) showToast('A title cannot be empty. The old title is back.');
+}
 export const typed = (el) => !!el && lf(el.value) !== lf(el.defaultValue);
 // The stored text changed (saved here, or on another device): show it, unless the user is typing something else.
 export function follow(el, v) {

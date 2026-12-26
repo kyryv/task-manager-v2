@@ -184,7 +184,7 @@ button.chip:not([aria-pressed="true"]):hover { background: var(--card); } /* a s
 .tour h3 { font-size: var(--fs-lg); margin-bottom: 6px; }
 .tour p { color: var(--text); line-height: 1.5; }
 .tour .tnav { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.tour .tnav .grow { flex: 1; color: var(--muted); font-size: var(--fs-sm); }
+.tour .tnav .grow { flex: 1; color: var(--text); font-size: var(--fs-sm); }
 .tour-hl { outline: 2px solid var(--accent-text) !important; outline-offset: 3px; }
 
 /* ---------- medium screens, for example a window beside another one: the same three panels as on a large screen ----------
@@ -369,7 +369,9 @@ a.btn { text-decoration: none; }
 .dcol .dicon { height: 70px; align-content: center; gap: 1px; padding: 3px 2px; }
 .dcol .dicon .nm { line-height: 16px; } .dcol .dicon .cnt { line-height: 14px; }
 .dicon .nm { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dsys { margin-top: var(--shift, 0); }
+.dsys { display: flex; flex-direction: column; } .dsys > * { flex: none; }
+/* level with the middle of the folders, but never below the panel: without enough room, the space above and below is the same */
+.dsys::before, .dsys::after { content: ''; flex: 0 1 var(--shift, 0); min-height: 0; } .dsys::before { margin-bottom: -6px; } .dsys::after { margin-top: -6px; }
 .dmid { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .dmid .win { flex: 1; min-height: 0; }
 .dmid .win .wrows, .dmid .win .sets { flex: 1; min-height: 0; overflow-y: auto; }
@@ -379,7 +381,7 @@ a.btn { text-decoration: none; }
   .desk { grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px; }
   .dcol { grid-auto-flow: column; grid-auto-columns: 72px; grid-template-rows: 62px; overflow-x: auto; overflow-y: hidden; }
   .dcol .dicon { width: 72px; }
-  .dsys { margin-top: 0; border-top: 1px solid var(--line); padding-top: 6px; }
+  .dsys { display: grid; border-top: 1px solid var(--line); padding-top: 6px; } .dsys::before, .dsys::after { display: none; }
   .dmid { min-height: 320px; }
 }
 }
@@ -457,7 +459,7 @@ a.btn { text-decoration: none; }
 .hchart .tgt { stroke: var(--text); stroke-width: 1; stroke-dasharray: 4 3; opacity: .7; }
 .hchart .todaycol { fill: rgba(0, 87, 183, .22); }
 .hchart .b.met { fill: var(--ok); } .hchart .b.partial { fill: var(--soon); } .hchart .b.wk { fill: var(--muted); }
-.hchart .b.off, .hchart .b.today, .hchart .b.coming { fill: var(--muted); }
+.hchart .b.off, .hchart .b.today, .hchart .b.coming, .hchart .b.before, .hchart .b.missed { fill: var(--muted); }
 .hchart .x { stroke: var(--overdue); stroke-width: 1.5; stroke-linecap: round; }
 .hchart .c { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .hchart .c.coming { stroke-dasharray: 1.5 2; }
@@ -597,8 +599,7 @@ body.is-dragging, body.is-dragging * { user-select: none !important; -webkit-use
 .hrow2 .check { width: 22px; height: 22px; display: grid; place-items: center; }
 .hrow2 .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hrow2 .dots { display: inline-flex; gap: 2px; }
-.hrow2 .dot { width: 14px; }
-.hrow2 .dot b { font-size: 9px; }
+.hrow2 .dot { width: 15px; }
 .hrow2 .amt { font-size: 12px; color: var(--muted); white-space: nowrap; text-align: right; }
 .hrow2 .amt.ok { color: var(--ok); font-weight: 600; }
 .hrow2 .acts { display: inline-flex; }
@@ -1297,4 +1298,23 @@ button.chip.dl7:hover { border-color: var(--accent); }
 @media (min-width: 1200px) and (max-height: 760px) {
   .app { padding: 10px; gap: 10px; }
   .panel { padding: 10px 14px 12px; gap: 8px; }
+}
+
+/* ---------- small things after the complete test ---------- */
+.day .mk .overdue { color: color-mix(in srgb, var(--overdue) 82%, #fff); } /* 11 px on a day: 4.5:1 */
+.modalcard .fld input[type="date"][aria-invalid="true"] { border-color: var(--overdue); }
+#fdNote:empty { display: none; }
+@media (max-width: 899px) { .daylist .hbar { display: none; } } /* the name of a habit needs the place; the number says the same */
+/* the smallest phones */
+@media (max-width: 359px) {
+  #editor .frow3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.7fr); gap: 8px; }
+  .sfoot { padding-left: 10px; padding-right: 10px; flex-wrap: wrap; justify-content: flex-end; } .sfoot .btn { padding-left: 9px; padding-right: 9px; }
+  #editor .fld input, #editor .wfields input, .modalcard .fld input, .modalcard .wfields input { padding-left: 6px; padding-right: 4px; }
+  .bellpop { padding: 10px; } .bellpop .phead { flex-wrap: nowrap; gap: 6px; } .bellpop .phead h2 { font-size: var(--fs-md); } .bellpop .phead .btn:not(.icon) { padding: 4px 8px; white-space: nowrap; }
+}
+/* Windows high contrast removes the backgrounds that show what is chosen */
+@media (forced-colors: active) {
+  .seg button[aria-checked="true"], .chip[aria-pressed="true"], .days7 [aria-pressed="true"], [data-d][aria-pressed="true"], .pchip[aria-pressed="true"], #tabs [aria-selected="true"], #tabs [aria-current], .dicon[aria-current="true"] .nm, .day.today .num {
+    forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .day.sel { outline: 3px solid Highlight; }
 }

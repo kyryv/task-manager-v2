@@ -50,6 +50,7 @@ test('quest pace: progress against the time that has passed', () => {
   assert.equal(questPace(mk(4, '2026-12-31'), g, [], T).status, 'behind');
   assert.equal(questPace(mk(9, '2026-12-14'), g, [], T).status, 'overdue');
   assert.equal(questPace(mk(9, ''), g, [], T).status, 'nodate');
+  for (const due of ['2026-12-31', '2026-12-14', '']) assert.equal(questPace(mk(10, due), g, [], T).status, 'reached', due); // at its target, not completed yet
   assert.equal(questPace(mk(10, '2026-12-31', 'done'), g, [], T).status, 'achieved');
 });
 

@@ -200,11 +200,11 @@ export function renderDay(s, tasks, events = []) {
 
 /* ---------- the deadline counter, in Day and in the header (phones, 1.0.76) ---------- */
 // "2 late · 2 today · 2 next 7 days"; only the parts that are not 0
-const nearText = (n) => (!n.late.length && !n.today.length ? `${plural(n.next.length, 'deadline', 'deadlines')} in the next 7 days`
+const nearText = (n) => (!n.late.length && !n.today.length && !n.next.length ? 'No deadlines soon' : !n.late.length && !n.today.length ? `${plural(n.next.length, 'deadline', 'deadlines')} in the next 7 days`
   : [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`].filter(Boolean).join(' · ') + (n.next.length ? `<span class="nx"> · ${n.next.length} next 7 days</span>` : ''));
 // Phones: narrow ones leave out the third part (app.css .dlbtn .np); the list has them all.
 const nearShort = (n) => [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`]
-  .filter(Boolean).map((x, i) => `<span class="np">${i ? '&nbsp;· ' : ''}${x}</span>`).join('') || (state.loaded ? 'Nothing due soon' : /^(Offline|Not)/.test(state.sync) ? 'Not loaded' : 'Loading…');
+  .filter(Boolean).map((x, i) => `<span class="np">${i ? '&nbsp;· ' : ''}${x}</span>`).join('') || (state.loaded ? 'No deadlines soon' : /^(Offline|Not)/.test(state.sync) ? 'Not loaded' : 'Loading…');
 const nearName = (n) => `Deadlines: ${n.late.length} late, ${n.today.length} today, ${n.next.length} in the next 7 days`;
 let dlList = [], dlToday = '';
 function renderDlBtn(near, today) {

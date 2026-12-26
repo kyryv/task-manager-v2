@@ -33,7 +33,7 @@ export function giveBack(was) {
   if (!was.panel || !was.ring) return false; // the mouse does not need a place, and a ring would only surprise
   const all = [...was.panel.querySelectorAll(ROW)], keys = all.map(keyOf);
   let to = null;
-  if (was.at < 0) to = was.key && [...was.panel.querySelectorAll('button, input, a[href], [tabindex]')].find((x) => keyOf(x) === was.key);
+  if (was.at < 0) to = was.key && [...was.panel.querySelectorAll('button, input, a[href], [tabindex]')].find((x) => keyOf(x) === was.key && x.getClientRects().length);
   else {
     // A completed task moves to the done tasks. The next one is what the user wants then.
     const left = keys.filter((k, i) => k !== was.rows[was.at] || isDone(all[i]) === was.done);

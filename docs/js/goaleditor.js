@@ -14,7 +14,7 @@ import { parseQuick } from './parse.js?v=1.0.115';
 import { icon } from './icons.js?v=1.0.115';
 import { remember, giveBack } from './focus.js?v=1.0.115';
 import { showToast } from './toast.js?v=1.0.115';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress } from './edmenu.js?v=1.0.115';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.115';
 import { defaultBefore } from './reminders.js?v=1.0.115';
 import { taskReminder } from './reminders-model.js?v=1.0.115';
 import { habitChart, habitStats } from './goals.js?v=1.0.115';
@@ -101,8 +101,8 @@ function renderQuest() {
       <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" maxlength="300">${esc(t.title)}</textarea></label>
       <div class="fld"${!count && !won ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : ''}><span>2 · How will you know it is done?</span>
         <div class="seg" role="radiogroup" aria-label="Measure">
-          <button type="button" role="radio" data-measure="steps" aria-checked="${!count}" aria-selected="${!count}">${icon('task', 16)}Steps</button>
-          <button type="button" role="radio" data-measure="count" aria-checked="${count}" aria-selected="${count}">${icon('plus', 16)}A number</button></div>
+          <button type="button" role="radio" data-measure="steps" aria-checked="${!count}" aria-selected="${!count}" tabindex="${!count ? 0 : -1}">${icon('task', 16)}Steps</button>
+          <button type="button" role="radio" data-measure="count" aria-checked="${count}" aria-selected="${count}" tabindex="${count ? 0 : -1}">${icon('plus', 16)}A number</button></div>
         ${count ? `<div class="frow3"><label class="fld"><span>Now</span><input type="number" id="qCount" min="0" value="${t.count}"></label>
             <label class="fld"><span>Target</span><input type="number" id="qGoal" min="1" value="${t.goal || 10}"></label>
             <label class="fld"><span>Unit</span><input type="text" id="qUnit" value="${esc(g.unit)}" placeholder="clients, km, books…" maxlength="30"></label></div>`
@@ -136,8 +136,8 @@ function renderHabit() {
       <div class="hchartbox">${habitChart(h)}${habitStats(h)}</div>
       <div class="frow3"><label class="fld"><span>Amount</span><input type="number" id="hTarget" min="0" step="any" value="${h.target}"></label>
         <label class="fld"><span>Unit</span><input type="text" id="hUnit" list="unitList" value="${esc(h.unit)}" maxlength="30">${unitList}</label>
-        <div class="fld"><span>Per</span><div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${h.per === 'day'}" aria-selected="${h.per === 'day'}">day</button>
-          <button type="button" role="radio" data-per="week" aria-checked="${h.per === 'week'}" aria-selected="${h.per === 'week'}">week</button></div></div></div>
+        <div class="fld"><span>Per</span><div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${h.per === 'day'}" aria-selected="${h.per === 'day'}" tabindex="${h.per === 'day' ? 0 : -1}">day</button>
+          <button type="button" role="radio" data-per="week" aria-checked="${h.per === 'week'}" aria-selected="${h.per === 'week'}" tabindex="${h.per === 'week' ? 0 : -1}">week</button></div></div></div>
       ${h.per === 'day' ? `<div class="fld"><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-hday="${n}" aria-pressed="${h.days.includes(n)}">${l}</button>`).join('')}</div></div>` : ''}
       <label class="fld"><span>For a quest</span><select id="hQuest"><option value="">—</option>${quests.map((t) => `<option value="${esc(t.id)}"${t.id === h.quest ? ' selected' : ''}>${esc(t.title)}</option>`).join('')}</select></label>
       <div class="fld"><span>The last 7 days (${esc(h.unit)})</span><div class="pastlog">${past.map((d) => `<label><span class="${weekday(d) >= 6 ? 'we' : ''}">${formatDay(d, state.today)}</span><input type="number" min="0" step="any" data-past="${d}" value="${amountOn(state.logs, h.id, d) || ''}" placeholder="0"></label>`).join('')}</div></div>
@@ -154,13 +154,13 @@ function flushText() {
     const t = task(open.id); if (!t) return;
     const g = questGoalOf(t);
     const tp = {}, gp = {};
-    if (v('qTitle') != null && v('qTitle').trim() && v('qTitle').trim() !== t.title) tp.title = v('qTitle').trim().slice(0, 300);
+    if (v('qTitle') != null && oneLine(v('qTitle')) && oneLine(v('qTitle')) !== t.title) tp.title = oneLine(v('qTitle')).slice(0, 300);
     for (const [id, key] of [['qDoneWhen', 'doneWhen'], ['qWhy', 'why'], ['qObstacle', 'obstacle'], ['qPlan', 'plan'], ['qUnit', 'unit']]) if (v(id) != null && v(id) !== g[key]) gp[key] = v(id);
     if (Object.keys(tp).length || Object.keys(gp).length) return updateQuest(open.id, tp, gp);
   } else {
     const h = goal(open.id); if (!h) return;
     const p = {};
-    if (v('hTitle') != null && v('hTitle').trim() && v('hTitle').trim() !== h.title) p.title = v('hTitle').trim().slice(0, 300);
+    if (v('hTitle') != null && oneLine(v('hTitle')) && oneLine(v('hTitle')) !== h.title) p.title = oneLine(v('hTitle')).slice(0, 300);
     if (v('hUnit') != null && v('hUnit').trim() && v('hUnit').trim() !== h.unit) p.unit = v('hUnit').trim().slice(0, 30);
     if (Object.keys(p).length) return updateHabit(open.id, p);
   }
@@ -222,8 +222,8 @@ export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = stat
   const d = dialog(`${dlgHead('quest', 'New quest', 'nq')}
     <label class="fld"><span>1 · What do you want to achieve?</span><input type="text" id="nqTitle" value="${esc(title)}" placeholder="e.g. Get 20 clients" maxlength="300" autocomplete="off"></label>
     <div class="fld"><span>2 · How will you know it is done?</span><div class="seg" role="radiogroup" aria-label="Measure">
-      <button type="button" role="radio" data-m="steps" aria-checked="${!count}" aria-selected="${!count}">${icon('task', 16)}Steps</button>
-      <button type="button" role="radio" data-m="count" aria-checked="${count}" aria-selected="${count}">${icon('plus', 16)}A number</button></div>
+      <button type="button" role="radio" data-m="steps" aria-checked="${!count}" aria-selected="${!count}" tabindex="${!count ? 0 : -1}">${icon('task', 16)}Steps</button>
+      <button type="button" role="radio" data-m="count" aria-checked="${count}" aria-selected="${count}" tabindex="${count ? 0 : -1}">${icon('plus', 16)}A number</button></div>
       <div class="frow" id="nqCount"${count ? '' : ' hidden'}><input type="number" id="nqGoal" min="1" value="${goal || 10}" aria-label="Target" class="num"><input type="text" id="nqUnit" value="${esc(unit)}" placeholder="unit, e.g. clients" maxlength="30" aria-label="Unit"></div>
       <p class="muted small" id="nqHint">${count ? COUNT_HINT : STEPS_HINT}</p></div>
     <label class="fld"><span>3 · By when?</span><input type="date" id="nqDue" value="${due || addDays(state.today, 30)}"><span class="muted small optline"></span></label>
@@ -255,7 +255,7 @@ export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = stat
     if (b.hasAttribute('data-x')) { closeWindow(d); return; }
     if (b.dataset.m) {
       measure = b.dataset.m;
-      d.querySelectorAll('[data-m]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
+      d.querySelectorAll('[data-m]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; });
       d.querySelector('#nqCount').hidden = measure !== 'count';
       d.querySelector('#nqHint').textContent = measure === 'count' ? COUNT_HINT : STEPS_HINT;
     } else if (b.hasAttribute('data-ok')) go();
@@ -267,7 +267,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
     <label class="fld"><span>What will you keep doing?</span><input type="text" id="nhTitle" value="${esc(title)}" placeholder="e.g. Read" maxlength="300" autocomplete="off"></label>
     <div class="fld"><span>How much?</span><div class="frow"><input type="number" id="nhTarget" min="0" step="any" value="${target}" class="num" aria-label="Amount">
       <input type="text" id="nhUnit" list="unitList2" value="${esc(unit)}" maxlength="30" aria-label="Unit"><datalist id="unitList2">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
-      <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${per === 'day'}" aria-selected="${per === 'day'}">a day</button><button type="button" role="radio" data-per="week" aria-checked="${per === 'week'}" aria-selected="${per === 'week'}">a week</button></div></div></div>
+      <div class="seg" role="radiogroup" aria-label="Per"><button type="button" role="radio" data-per="day" aria-checked="${per === 'day'}" aria-selected="${per === 'day'}" tabindex="${per === 'day' ? 0 : -1}">a day</button><button type="button" role="radio" data-per="week" aria-checked="${per === 'week'}" aria-selected="${per === 'week'}" tabindex="${per === 'week' ? 0 : -1}">a week</button></div></div></div>
     <div class="fld" id="nhDaysF"${per === 'week' ? ' hidden' : ''}><span>On these days</span><div class="hdays">${DAYS.map(([n, l]) => `<button type="button" class="chip" data-d="${n}" aria-pressed="${!days || days.includes(n)}">${l}</button>`).join('')}</div></div>
     <span class="muted small optline"></span>
     <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Create habit</button></div>`, (el) => el.querySelector('#nhTitle').value);
@@ -297,7 +297,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
     if (b.hasAttribute('data-x')) { closeWindow(d); return; }
     if (b.dataset.per) {
       per = b.dataset.per;
-      d.querySelectorAll('[data-per]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); });
+      d.querySelectorAll('[data-per]').forEach((x) => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; });
       d.querySelector('#nhDaysF').hidden = per === 'week';
       if (per === 'week' && d.querySelector('#nhTarget').value === '20') { d.querySelector('#nhTarget').value = 3; d.querySelector('#nhUnit').value = 'times'; }
     } else if (b.dataset.d) {
@@ -311,7 +311,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
 
 export function initGoalEditor() {
   sheet.addEventListener('sheet-open', (ev) => { if (ev.detail !== 'goal') { clearTimeout(timer); open = null; } });
-  sheet.addEventListener('focusout', (e) => { if (open && ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(e.target.id)) flushText(); else if (open && e.target.id === 'qNewStep') addStep(); });
+  sheet.addEventListener('focusout', (e) => { if (open && ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(e.target.id)) { titleLeft(e.target); flushText(); } else if (open && e.target.id === 'qNewStep') addStep(); });
   sheet.addEventListener('input', (ev) => {
     if (!open) return;
     if (['qTitle', 'qDoneWhen', 'qWhy', 'qObstacle', 'qPlan', 'qUnit', 'hTitle', 'hUnit'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }

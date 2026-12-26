@@ -1,7 +1,7 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.115';
+import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.115';
 import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.115';
 import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.115';
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.115';
@@ -134,7 +134,7 @@ function statusIc(t) {
   return ['task', 'muted'];
 }
 const gm = () => new Map(state.goals.map((g) => [g.id, g]));
-const PACE_CLS = { ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 'ok', nodate: '' };
+const PACE_CLS = { reached: 'ok', ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 'ok', nodate: '' };
 // One table row: icon · NAME · WHEN · INFO (Figma window). depth > 0 = a step, indented with a guide line.
 function taskRow(t, depth = 0, { when } = {}) {
   const day = t.due || t.date;
@@ -240,29 +240,29 @@ function trashWindow() {
       ${items.length ? '<button type="button" class="chip danger" data-emptytrash>Empty trash</button>' : ''}</div>
     <ul class="rows wrows">${items.map((x) => `<li class="row wrow"><span class="check muted">${icon(x.ic, 16)}</span><span class="title">${x.day ? `<span class="muted">${x.day} · </span>` : ''}${esc(x.title)}</span>
       <span class="wc">${x.at ? 'deleted ' + formatDay(ymd(new Date(x.at)), state.today) : ''}</span>
-      <button type="button" class="chip" data-restore="${esc(x.id)}" data-kind="${x.kind}">Restore</button>
-      <button type="button" class="chip danger" data-forever="${esc(x.id)}" data-kind="${x.kind}">Delete forever</button></li>`).join('')}</ul></div>`;
+      <button type="button" class="chip" data-restore="${esc(x.id)}" data-kind="${x.kind}" aria-label="Restore “${esc(x.title)}”">Restore</button>
+      <button type="button" class="chip danger" data-forever="${esc(x.id)}" data-kind="${x.kind}" aria-label="Delete forever: ${esc(x.title)}">Delete forever</button></li>`).join('')}</ul></div>`;
 }
 const oldColours = () => state.folders.filter((f) => !PALETTE.includes(String(f.color).toUpperCase()));
 function settingsWindow() {
   const p = loadPrefs();
-  const seg = (name, val, opts) => `<div class="seg" role="radiogroup" aria-label="${name}">${opts.map(([v, l]) =>
-    `<button type="button" role="radio" data-pref="${name}" data-val="${v}" aria-checked="${val === v}" aria-selected="${val === v}">${l}</button>`).join('')}</div>`;
+  const seg = (name, label, val, opts) => `<div class="seg" role="radiogroup" aria-label="${label}">${opts.map(([v, l]) =>
+    `<button type="button" role="radio" data-pref="${name}" data-val="${v}" aria-checked="${val === v}" aria-selected="${val === v}" tabindex="${val === v ? 0 : -1}">${l}</button>`).join('')}</div>`;
   const old = oldColours();
   return `<div class="win">${head('Settings', 'gear', '')}
     <div class="sets">
       <section><h4>Look</h4>
-        <div class="set"><span>Show folder as</span>${seg('folderDisplay', p.folderDisplay || 'icon', [['icon', 'Icon'], ['colour', 'Colour']])}</div>
+        <div class="set"><span>Show folder as</span>${seg('folderDisplay', 'Show folder as', p.folderDisplay || 'icon', [['icon', 'Icon'], ['colour', 'Colour']])}</div>
         <div class="set"><span>Folder colours</span>${old.length
           ? `<span class="muted">${plural(old.length, 'folder')} still ${old.length === 1 ? 'uses' : 'use'} the old colours</span><button type="button" class="btn" data-palette>Switch to the new colours</button>`
           : '<span class="muted">All folders use the new colours</span>'}</div>
-        <div class="set"><span>Czech holidays</span>${seg('holidays', p.holidays || 'on', [['on', 'Show'], ['off', 'Hide']])}</div>
+        <div class="set"><span>Czech holidays</span>${seg('holidays', 'Czech holidays', p.holidays || 'on', [['on', 'Show'], ['off', 'Hide']])}</div>
         <p class="note">“Show folder as” and holidays follow your account to every device. Holidays are the Czech public holidays, shown in Calendar and Day.</p></section>
       <section class="kbset"><h4>Keyboard</h4>
-        <div class="set"><span>Single-letter keys</span>${seg('letterKeys', p.letterKeys || 'on', [['on', 'On'], ['off', 'Off']])}</div>
+        <div class="set"><span>Single-letter keys</span>${seg('letterKeys', 'Single-letter keys', p.letterKeys || 'on', [['on', 'On'], ['off', 'Off']])}</div>
         <p class="note">/ and N add or search, 1–3 go to a panel, T goes to today, ? opens Help. Turn them off if you press them by mistake or use voice input. Ctrl+K and the arrow keys always work.</p></section>
       <section><h4>Reminders</h4>
-        <div class="set"><span>Deadlines</span>${seg('deadlineReminder', p.deadlineReminder || '1440', [['off', 'No reminder'], ['0', 'Same day 09:00'], ['1440', '1 day before']])}</div>
+        <div class="set"><span>Deadlines</span>${seg('deadlineReminder', 'Deadlines', p.deadlineReminder || '1440', [['off', 'No reminder'], ['0', 'Same day 09:00'], ['1440', '1 day before']])}</div>
         <div class="set"><span>Notifications</span>${!('Notification' in window) ? '<span class="muted">not supported in this browser</span>'
           : Notification.permission === 'granted' ? '<span class="muted">allowed on this device</span>'
           : Notification.permission === 'denied' ? '<span class="muted">blocked — allow them in the browser’s site settings</span>'
@@ -527,6 +527,7 @@ function openFolderDialog({ id = '', parent = '' } = {}) {
   d.querySelector('#fdName').value = f ? f.name : '';
   d.querySelector('[data-fdelete]').hidden = !f;
   paintChoices();
+  sayTwin();
   openWindow(d, { typed: () => { const v = d.querySelector('#fdName').value; return v.trim() === (f ? f.name : '') ? '' : v; } });
   // A phone opens its keyboard for a text field, and that hides the icons, the colours and Save. Only a new folder needs it at once.
   const h = d.querySelector('h2');
@@ -548,6 +549,12 @@ function paintChoices() {
   const cols = [...COLORS];
   if (!PALETTE.includes(String(editing.origColor).toUpperCase())) cols.push([editing.origColor, 'current (old) colour']);
   d.querySelector('#fdColors').innerHTML = cols.map(([c, n]) => `<button type="button" class="cpick" data-color-pick="${esc(c)}" aria-pressed="${editing.color === c}" aria-label="${n}" title="${n}" style="background:${esc(c)}"></button>`).join('');
+}
+// Two folders may have the same name, but usually that is a mistake.
+function sayTwin() {
+  const v = dlg().querySelector('#fdName').value.trim().toLowerCase(), twin = v && state.folders.find((f) => f.id !== editing.id && f.name.trim().toLowerCase() === v);
+  const up = twin && folderById(twin.parent);
+  dlg().querySelector('#fdNote').textContent = twin ? `You already have a folder “${twin.name}”${up ? ` in “${up.name}”` : ''}.` : '';
 }
 async function saveFolder() {
   const d = dlg();
@@ -575,9 +582,10 @@ async function importFile(file) {
   const rep = data && importData(data, PALETTE);
   if (!rep) { await ask({ title: 'Not a backup file', text: 'Use a .json file made with Export in version 1 or version 2.', buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null }); return; }
   const lines = [`${plural(rep.inFile, 'task')} in the file: ${rep.added} added, ${rep.skipped} already in your list, ${rep.rejected.length} rejected.`];
-  if (rep.events) lines.push(`${plural(rep.events, 'event')} added.`);
-  if (rep.folders) lines.push(`${plural(rep.folders, 'new folder')} created.`);
-  if (rep.goals) lines.push(`${plural(rep.goals, 'habit or quest detail', 'habits and quest details')} added.`);
+  const part = (n, had, one, many) => { if (n || had) lines.push(`${plural(n + had, one, many)} in the file: ${n} added, ${had} already there.`); };
+  part(rep.events, rep.hadEvents, 'event', 'events');
+  part(rep.folders, rep.hadFolders, 'folder', 'folders');
+  part(rep.goals, rep.hadGoals, 'habit or quest detail', 'habits and quest details');
   if (rep.rejected.length) lines.push('Rejected: ' + rep.rejected.slice(0, 6).join('; ') + (rep.rejected.length > 6 ? ` …and ${rep.rejected.length - 6} more` : ''));
   await ask({ title: `Import report · ${file.name}`, text: lines.join('\n'), buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null });
 }
@@ -588,6 +596,15 @@ export function initFolders() {
   document.querySelector('#notSaved .btn').addEventListener('click', async () => { await exportBackup(true); showToast('Copy saved as a file. It contains what this window shows.'); });
   window.addEventListener('resize', () => { if (more && !moreBtn()?.getClientRects().length) closeMore(); }); // the phone was turned: no "⋯" here
   applyTheme();
+  // On a PC, the open place is still open after a reload. (A phone starts with Day.)
+  const phone = matchMedia('(max-width: 899px)');
+  if (!phone.matches && !state.openFolder) set({ openFolder: loadPrefs().openFolder || '' });
+  subscribe((s) => {
+    if (!(s.demo || s.user) || !s.loaded || !s.foldersKnown) return; // the folders have not arrived yet
+    const o = s.openFolder;
+    if (o && !folderById(o) && o !== 'inbox' && !PLACES.some(([k]) => k === o)) { set({ openFolder: '' }); return; } // deleted meanwhile
+    if (!phone.matches && (loadPrefs().openFolder || '') !== o) savePrefs({ openFolder: o });
+  });
   setFolderDrop((id, target) => { if (target.kind === 'nest') nestFolder(id, target.into); else if (target.kind === 'trash') deleteFolder(id); });
   const panel = document.getElementById('p-folders');
   // name ⇄ Edit follows where the pointer really is (fast passes used to leave "Edit" behind) (1.0.76)
@@ -656,6 +673,7 @@ export function initFolders() {
     else if (b.hasAttribute('data-fcancel')) closeWindow(d);
     else if (b.hasAttribute('data-fdelete')) deleteFolder(editing.id);
   });
+  d.querySelector('#fdName').addEventListener('input', sayTwin);
   d.querySelector('[data-fup]').innerHTML = icon('left', 16);
   d.querySelector('[data-fdown]').innerHTML = icon('right', 16);
   d.querySelector('#fdParent').addEventListener('change', (e) => { editing.parent = e.target.value; editing.pos = Infinity; paintChoices(); });

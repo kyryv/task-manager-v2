@@ -22,7 +22,7 @@ import { loadPrefs } from './state.js?v=1.0.115';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const PACE_IC = { achieved: ['trophy', 'ok'], ontrack: ['check', 'ok'], behind: ['time', 'soon'], overdue: ['overdue', 'overdue'], nodate: ['quest', 'muted'] };
+const PACE_IC = { achieved: ['trophy', 'ok'], reached: ['check', 'ok'], ontrack: ['check', 'ok'], behind: ['time', 'soon'], overdue: ['overdue', 'overdue'], nodate: ['quest', 'muted'] };
 const HAB_IC = { auto: ['check', 'ok'], steady: ['check', 'ok'], slipping: ['time', 'soon'], new: ['habit', 'muted'] };
 
 const folderOf = (id) => state.folders.find((f) => f.id === id);
@@ -55,6 +55,9 @@ const s0 = () => state;
 export const habitsOf = (s = state, which = 'active') => s.goals.filter((g) => g.type === 'habit' && g.state === which && inFolder(g.cat) && questOpen(g.quest));
 
 /* ---------- Quests and Habits as windows of the Folders panel (1.0.7) ---------- */
+const DAY_WORDS = { met: 'done', partial: 'partly done', missed: 'missed', today: 'open today', coming: 'coming', before: 'before the start', off: 'not planned' };
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const weekWords = (h) => 'This week: ' + weekDays(state.today).map((d, i) => { const st = dayStatus(h, state.logs, d, state.today); return `${DAY_NAMES[i]} ${DAY_WORDS[st] || st}`; }).join(', '); // for screen readers
 const DAY_DOTS = (h) => weekDays(state.today).map((d, i) => { const st = dayStatus(h, state.logs, d, state.today); return `<span class="dot ${st}${d === state.today ? ' isnow' : ''}" title="${formatDay(d, state.today)}: ${st}"><b>${DAY_LETTERS[i]}</b>${dotIcon(st)}</span>`; }).join('');
 function dotIcon(st) {
   if (st === 'met') return icon('done', 12);
@@ -123,7 +126,7 @@ function habitRow(h) {
   const ok = have >= h.target;
   return `<li class="hrow2${paused ? ' muted' : ''}" data-edithabit="${esc(h.id)}" tabindex="0" data-kbclick>
     <span class="check ${paused ? 'muted' : lcls}" title="${paused ? 'paused' : lab.text}">${icon(paused ? 'habit' : lic, 16)}</span>
-    <span class="title">${fmark(h.cat)}${esc(h.title)}</span><span class="dots">${DAY_DOTS(h)}</span>
+    <span class="title">${fmark(h.cat)}${esc(h.title)}</span><span class="dots" role="img" aria-label="${weekWords(h)}">${DAY_DOTS(h)}</span>
     <span class="amt ${ok ? 'ok' : ''}">${amount}</span>
     <span class="acts">${paused ? `<button type="button" class="mini" data-resume="${esc(h.id)}">Resume</button>`
       : `<button type="button" class="mini" data-log="${esc(h.id)}" data-delta="${step}" aria-label="Add ${step} ${esc(unitFor(step, h.unit))} to ${esc(h.title)}">${icon('plus', 12)}${step}</button>${h.per === 'day' && !ok && plannedOn(h, state.today) ? `<button type="button" class="mini ok" data-log="${esc(h.id)}" data-set="${h.target}" aria-label="Done today: ${esc(h.title)}">${icon('check', 12)}</button>` : ''}`}</span></li>`;

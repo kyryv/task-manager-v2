@@ -197,7 +197,7 @@ async function askTrophy(id, doneStep) {
 function wonFacts(t) {
   const g = questGoal(t, goalMap()), p = questProgress(t, state.tasks), out = [];
   if (t.kind === 'count') out.push(`${t.count} / ${t.goal || 1}${g.unit ? ' ' + g.unit : ''}`);
-  else if (p.all) out.push(`${p.done} ${p.done === 1 ? 'step' : 'steps'}`);
+  else if (p.all) out.push(p.done < p.all ? `${p.done} of ${p.all} steps` : `${p.done} ${p.done === 1 ? 'step' : 'steps'}`);
   const days = g.start ? Math.round((Date.parse(state.today) - Date.parse(g.start)) / 864e5) + 1 : 0;
   if (days > 0) out.push(`${days} ${days === 1 ? 'day' : 'days'}`);
   return out;
@@ -205,6 +205,7 @@ function wonFacts(t) {
 function askSteps(t, n) {
   const dlg = document.getElementById('stepsDlg');
   dlg.querySelector('[data-msg]').textContent = `“${short(t.title)}” has ${n} open ${n === 1 ? 'step' : 'steps'}.`;
+  dlg.querySelector('[data-only]').textContent = isQuest(t, goalMap()) ? 'Only this quest' : 'Only this task';
   return new Promise((resolve) => {
     openWindow(dlg, { onLeave: () => resolve(null) });
     dlg.querySelector('[data-all]').focus();
@@ -566,7 +567,9 @@ export function importData(data, palette) {
   const haveRem = new Set(state.reminders.map((r) => r.id));
   const reminders = (Array.isArray(data.reminders) ? data.reminders : []).filter((r) => r && r.id != null && !String(r.id).includes('/') && fresh.has(String(r.target)) && !haveRem.has(String(r.id))).map((r) => normReminder(r));
   const newFolders = folders.length - state.folders.length;
-  const report = { inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
+  const cats = (Array.isArray(data.categories) ? data.categories : []).filter((c) => c && state.folders.some((f) => f.id === String(c.id))).length;
+  const report = { hadFolders: cats, hadEvents: (Array.isArray(data.events) ? data.events : []).filter((e) => e && haveEv.has(String(e.id))).length, hadGoals: (Array.isArray(data.goals) ? data.goals : []).filter((g) => g && haveGoal.has(String(g.id))).length,
+    inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
   if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(logs).length) return report;
   change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, monthDays, reminders }),
     `Imported ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${events.length ? ` · ${events.length} ${events.length === 1 ? 'event' : 'events'}` : ''}${newFolders ? ` · ${newFolders} ${newFolders === 1 ? 'folder' : 'folders'}` : ''}`);
@@ -600,13 +603,16 @@ export async function addQuest({ title, cat = '', due = '', measure = 'steps', g
 // Changes in the quest editor. taskPatch → the v1 task, goalPatch → the v2 goal document.
 export async function updateQuest(id, taskPatch = {}, goalPatch = {}, msg = null) {
   if (!find(id)) return null;
+  // "Now" or "Target" was typed, and the number is at its target now: the message offers to complete the quest.
+  const is = { ...find(id), ...taskPatch }, full = ('goal' in taskPatch || 'count' in taskPatch) && is.kind === 'count' && is.status === 'active' && is.goal > 0 && is.count >= is.goal;
+  if (full) msg = `Target reached: ${is.count} / ${is.goal}! Complete “${short(is.title)}”?`;
   return change(() => {
     const t = find(id); if (!t) return null;
     const g = findGoal(id) || normGoal({ id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', start: ymd0(t.created) });
     const tp = { ...taskPatch };
     if (goalPatch.measure) { tp.kind = goalPatch.measure === 'count' ? 'count' : ''; if (goalPatch.measure === 'count' && !t.goal && !tp.goal) tp.goal = 10; }
     return { tasks: Object.keys(tp).length ? [{ ...t, ...tp, updated: Date.now() }] : [], goals: [{ ...g, ...goalPatch, updated: Date.now() }], goalsWere: [g] };
-  }, msg, null, (msg ? inARow('quest', id, { ...taskPatch, ...goalPatch }) : typedText('quest', id, find(id).title, { ...taskPatch, ...goalPatch })));
+  }, msg, full ? { label: 'Complete the quest', fn: () => toggleDone(id) } : null, (msg ? inARow('quest', id, { ...taskPatch, ...goalPatch }) : typedText('quest', id, find(id).title, { ...taskPatch, ...goalPatch })));
 }
 const ymd0 = (ms) => { const d = new Date(ms || Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function setFocus(id, on) {

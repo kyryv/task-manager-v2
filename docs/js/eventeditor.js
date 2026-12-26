@@ -8,7 +8,7 @@ import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.115';
 import { icon } from './icons.js?v=1.0.115';
 import { showToast } from './toast.js?v=1.0.115';
 import { remember, giveBack } from './focus.js?v=1.0.115';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.115';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.115';
 import { openWindow, closeWindow } from './ui.js?v=1.0.115';
 import { closeEditor, editorOpen } from './editor.js?v=1.0.115';
 
@@ -87,7 +87,7 @@ function render() {
       ${bday ? '' : `<div class="crumbs">${folderChip(e.cat, NONE)}</div>`}
       <textarea id="evTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
-        `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
+        `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}" tabindex="${e.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
       <div class="fld">${whenRow('ev', { ...e, date: dayOf(e) }, bday)}
         ${isSeries(e) ? `<span class="muted small" id="evSeries">${esc(seriesText(e, state.today))}${hasOtherDates(e, dayOf(e)) ? ' The title, notes, folder and reminder are the same for all its dates.' : ''}</span>
           ${hasOtherDates(e, dayOf(e)) ? '<span class="frow"><button type="button" class="chip" data-separate>Edit only some dates…</button></span>' : ''}` : ''}</div>
@@ -135,7 +135,7 @@ function flushText(typing = false) {
   const e = find(openId); if (!e) return;
   const patch = {};
   const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
-  if (v('evTitle') != null && v('evTitle').trim() && v('evTitle').trim() !== e.title) patch.title = v('evTitle').trim().slice(0, 300);
+  if (v('evTitle') != null && oneLine(v('evTitle')) && oneLine(v('evTitle')) !== e.title) patch.title = oneLine(v('evTitle')).slice(0, 300);
   if (v('evDesc') != null && v('evDesc') !== e.desc) patch.desc = v('evDesc');
   if (v('evPlace') != null && v('evPlace') !== e.place) patch.place = v('evPlace');
   if (v('evLink') != null && v('evLink').trim() !== e.link) {
@@ -148,7 +148,7 @@ function flushText(typing = false) {
 
 export function initEventEditor() {
   sheet.addEventListener('sheet-open', (ev) => { if (ev.detail === 'task') { clearTimeout(timer); openId = ''; } });
-  sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) flushText(); });
+  sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) { titleLeft(e.target); flushText(); } });
   sheet.addEventListener('input', (ev) => {
     if (!openId) return;
     if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(() => flushText(true), 500); }
@@ -230,7 +230,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       ${bday ? '' : '<div class="crumbs"></div>'}
       <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
-        `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}">${icon(ic, 16)}${l}</button>`).join('')}</div>
+        `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}" tabindex="${st.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
       <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
       ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : `<label class="fld"><span>Place</span><input type="text" id="nePlace" placeholder="Where? (optional)" autocomplete="off" value="${esc(st.place)}"></label>`}`}
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
@@ -286,13 +286,14 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     const name = d.querySelector('#neName');
     if (!name.value.trim()) { name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
     const v = (id) => d.querySelector('#' + id)?.value || '';
+    if (!v('neDate')) { const f = d.querySelector('#neDate'); f.setAttribute('aria-invalid', 'true'); f.focus(); d.querySelector('#neWhenMsg').textContent = 'Choose a day'; return; }
     const timed = st.type !== 'birthday';
     if (timed && (badStart || badEnd)) { d.querySelector(badStart ? '#neStart' : '#neEnd').focus(); return; }
     const link = webLink(v('neLink')), linkField = d.querySelector('#neLink');
     if (link === null) { linkField.setAttribute('aria-invalid', 'true'); d.querySelector('#neLinkNote').textContent = 'This is not a web link. Example: meet.google.com/abc'; linkField.focus(); return; }
     closeMenu();
     saving = true;
-    const added = await addEvent({ title: name.value, event: { type: st.type, link }, date: v('neDate') || date, time: timed && start ? { start, end, endNext } : null,
+    const added = await addEvent({ title: name.value, event: { type: st.type, link }, date: v('neDate'), time: timed && start ? { start, end, endNext } : null,
       place: v('nePlace').trim(), repeat: timed ? st.repeat : '', cat: timed ? st.cat : '', reminder: st.reminder }, {});
     saving = false;
     if (added) closeWindow(d); // not added: Cancel in the backup question, so the text stays
@@ -309,6 +310,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     else if (b && b.hasAttribute('data-ok')) go();
   };
   d.onchange = (e) => {
+    if (e.target.id === 'neDate' && e.target.value) { e.target.removeAttribute('aria-invalid'); d.querySelector('#neWhenMsg').textContent = ''; showTimes(); }
     if (e.target.id === 'neStart') setTime('start', e.target.value);
     else if (e.target.id === 'neEnd') setTime('end', e.target.value);
   };

@@ -27,7 +27,7 @@ export function shownDay(e, day, today) {
 
 // The rule after its date `from` has moved to `to` → { date, repeat, skip, until }, or null when the rule cannot say it.
 // All dates move by the same step, also those that are left out. `whole`: `to` is where the first date goes (this and
-// later dates). Without it the series keeps its first week or month, so that no earlier date goes away.
+// later dates). Without it, a step of a full period or more keeps the first week or month, so that no earlier date goes away.
 export function movedRule(e, from, to, whole = false) {
   const p = parseSpec(e.repeat), full = daysBetween(from, to);
   const was = { date: e.date, repeat: e.repeat, skip: (e.skip || []).filter((d) => d !== to), until: e.until || '' };
@@ -41,7 +41,7 @@ export function movedRule(e, from, to, whole = false) {
     if (!days.includes(a) || !days.includes(weekday(e.date))) return null; // its first date is not a day of the rule
     const weeks = daysBetween(monday(from), monday(to)) / 7, inWeek = !weeks || (!whole && weeks % p.n === 0);
     if (days.length > 1 && (!inWeek || (a !== b && days.includes(b)))) return null; // one day of several: only within its week
-    const by = inWeek ? full - weeks * 7 : full;
+    const by = inWeek && !(days.length === 1 && Math.abs(full) < p.n * 7) ? full - weeks * 7 : full;
     move = (d) => (weekday(d) === a ? addDays(d, by) : d);
     if (days.length === 1) date = move(e.date);
     else {
@@ -52,7 +52,7 @@ export function movedRule(e, from, to, whole = false) {
     if (p.days) repeat = makeSpec(p.n, 'w', days.map((x) => (x === a ? b : x)));
   } else {
     const step = stepOf(p), at = months(e.date, to);
-    const k = !whole && at % step === 0 ? at / step : months(e.date, from) / step;
+    const k = !whole && at % step === 0 && Math.abs(full) >= 28 * step ? at / step : months(e.date, from) / step;
     date = addMonths(to, -k * step);
     move = (d) => addMonths(date, Math.round(months(e.date, d) / step) * step);
   }

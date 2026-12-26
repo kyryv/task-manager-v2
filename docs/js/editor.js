@@ -9,7 +9,7 @@ import { halfTyped } from './timepick.js?v=1.0.115';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.115';
 import { toggleWithHamster } from './hamster.js?v=1.0.115';
 import { remember, giveBack } from './focus.js?v=1.0.115';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress } from './edmenu.js?v=1.0.115';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.115';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -104,8 +104,8 @@ function render() {
         ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}</div>
       <textarea id="edTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(t.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind">
-        <button type="button" role="radio" data-kind="date" aria-checked="${kind === 'date'}" aria-selected="${kind === 'date'}">${icon('task', 16)}Task</button>
-        <button type="button" role="radio" data-kind="due" aria-checked="${kind === 'due'}" aria-selected="${kind === 'due'}">${icon('deadline', 16)}Deadline</button>
+        <button type="button" role="radio" data-kind="date" aria-checked="${kind === 'date'}" aria-selected="${kind === 'date'}" tabindex="${kind === 'date' ? 0 : -1}">${icon('task', 16)}Task</button>
+        <button type="button" role="radio" data-kind="due" aria-checked="${kind === 'due'}" aria-selected="${kind === 'due'}" tabindex="${kind === 'due' ? 0 : -1}">${icon('deadline', 16)}Deadline</button>
       </div>
       <div class="fld"><div class="whenrow">
         <div class="wcol whenday"><label for="edDay">${kind === 'due' ? 'Due' : 'Do on'}</label><span class="wfields"><input type="date" id="edDay" value="${day}"${asksDue(t) ? ' class="need" aria-describedby="edNeed"' : ''}>${day ? `<button type="button" class="clr" data-noday aria-label="No date" title="No date">${icon('close', 12)}</button>` : ''}</span></div>
@@ -147,7 +147,7 @@ function flushText() {
   const t = find(openId); if (!t) return;
   const title = sheet.querySelector('#edTitle'), desc = sheet.querySelector('#edDesc');
   const patch = {};
-  if (typed(title) && title.value.trim() && title.value.trim() !== t.title) patch.title = title.value.trim().slice(0, 300);
+  if (typed(title) && oneLine(title.value) && oneLine(title.value) !== t.title) patch.title = oneLine(title.value).slice(0, 300);
   if (typed(desc) && desc.value !== t.desc) patch.desc = desc.value.slice(0, 5000);
   return Object.keys(patch).length ? update(openId, patch) : undefined;
 }
@@ -165,7 +165,7 @@ export function initEditor() {
   // A press on × keeps the focus in its field (all editors): leaving the field would save it, or ask about a series.
   sheet.addEventListener('mousedown', (e) => { if (e.target.closest('[data-discard]')) e.preventDefault(); });
   // The keyboard of a phone can have "Next" instead of Enter: a step is also added when its field is left.
-  sheet.addEventListener('focusout', (e) => { if (openId && ['edTitle', 'edDesc'].includes(e.target.id)) flushText(); else if (openId && e.target.id === 'edNewStep') addStep(); });
+  sheet.addEventListener('focusout', (e) => { if (openId && ['edTitle', 'edDesc'].includes(e.target.id)) { titleLeft(e.target); flushText(); } else if (openId && e.target.id === 'edNewStep') addStep(); });
   sheet.addEventListener('input', (e) => {
     if (e.target.id === 'edTitle' || e.target.id === 'edDesc') { clearTimeout(timer); timer = setTimeout(flushText, 500); }
   });
