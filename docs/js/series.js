@@ -2,7 +2,7 @@
 // A series is one record with a repeat rule, `skip` (days that are left out) and `until` (its last day). "Only this
 // date" leaves the day out and makes a single event of it. "This and later dates" ends the series before that day and
 // makes a second one. No date gets lost: every date is in one of the two records.
-import { addDays, addMonths, daysBetween, isSeries, lastOnRule, makeSpec, nextDayOf, nextOnRule, normEvent, occursOn, onRule, parseD, parseSpec } from './model.js?v=1.0.115';
+import { addDays, addMonths, daysBetween, isSeries, lastOnRule, makeSpec, nextDayOf, nextOnRule, normEvent, occursOn, onRule, parseD, parseSpec } from './model.js?v=1.0.116';
 
 const weekday = (d) => parseD(d).getDay();
 const monday = (d) => addDays(d, -((weekday(d) + 6) % 7));

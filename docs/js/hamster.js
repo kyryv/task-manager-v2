@@ -5,9 +5,9 @@
 // It takes the corner where it covers the least text, so names stay readable.
 // It comes up from behind the panel's bottom edge; the panel's edge and round corner cut it.
 // Never catches clicks, hidden from screen readers, nothing with "reduce motion", no sound.
-import { state } from './state.js?v=1.0.115';
-import { toggleDone } from './actions.js?v=1.0.115';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.115';
+import { state } from './state.js?v=1.0.116';
+import { toggleDone } from './actions.js?v=1.0.116';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.116';
 
 // All values are in one location. Times are in ms, distances are in px.
 export const HAMSTER = {
