@@ -50,15 +50,18 @@ export function parseTime(s, start = '') {
   return ap || zero ? `${pad(h)}:${pad(m)}` : toHM(halfOfDay(h * 60 + m, start));
 }
 
-// While typing: "1730" → 17:30, "930" → 9:30, "245" → 2:45. A fifth digit is not taken. Letters stay, so that
-// "6pm" is not read as "6".
+// While typing: "930" → 9:30, "230" → 2:30, and with a fourth digit "2300" → 23:00. "173" is no time with one digit for the
+// hour, so it is 17:3 at once. A fifth digit is not taken. Letters stay, so that "6pm" is not read as "6".
 export function formatTyping(s) {
   let n = 0;
   s = s.replace(/\d/g, (d) => (++n > 4 ? '' : d));
+  if (/^\d:\d{3}$/.test(s)) s = s.replace(':', ''); // the fourth digit moves the colon
   if (!/^\d{3,4}$/.test(s)) return s;
-  const one = s.length === 3 && +s.slice(0, 2) > 23;
+  const one = s.length === 3 && s[0] !== '0' && (+s[1] < 6 || +s.slice(0, 2) > 23);
   return one ? s[0] + ':' + s.slice(1) : s.slice(0, 2) + ':' + s.slice(2);
 }
+// Can this be saved after a pause? "2:30" cannot: with one more digit it can still become 23:05.
+export const isFull = (s) => /^(\d{1,2}:\d{2}|\d[\d:.]*\s*[ap]\.?m\.?)$/i.test(s) && !/^(1:|2:[0-3])\d*$/.test(s) && !!parseTime(s);
 // One step from "HH:MM" (or from `now` when empty). Stays within the day.
 export function stepTime(v, dir, now = new Date()) {
   if (!v) { const q = Math.ceil((now.getHours() * 60 + now.getMinutes()) / STEP) * STEP; return toHM(Math.min(q, DAY - STEP)); }
@@ -118,7 +121,7 @@ export function halfTyped() {
     enhance(input);
     input.value = text;
     try { input.setSelectionRange(at, at); } catch {}
-    if (/^(\d{1,2}:\d{2}|\d[\d:.]*\s*[ap]\.?m\.?)$/i.test(text) && parseTime(text)) commitSoon(input, SAVE_AFTER * 2);
+    if (isFull(text)) commitSoon(input, SAVE_AFTER * 2);
   };
 }
 function enhance(input) {
@@ -147,7 +150,7 @@ export function initTimePicker() {
     e.stopImmediatePropagation();
     clearTimeout(timer);
     if (!String(e.inputType).startsWith('delete') && i.selectionStart === i.value.length) i.value = formatTyping(i.value);
-    if (/^(\d{1,2}:\d{2}|\d[\d:.]*\s*[ap]\.?m\.?)$/i.test(i.value) && parseTime(i.value)) commitSoon(i, SAVE_AFTER * 2);
+    if (isFull(i.value)) commitSoon(i, SAVE_AFTER * 2);
   }, true);
   window.addEventListener('change', (e) => {
     if (!field(e.target) || e[MARK]) return;

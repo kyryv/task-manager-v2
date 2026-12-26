@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTime, formatTyping, stepTime, to24 } from '../docs/js/timepick.js';
+import { parseTime, formatTyping, isFull, stepTime, to24 } from '../docs/js/timepick.js';
 import { parseQuick } from '../docs/js/parse.js';
 
 test('typed times', () => {
@@ -12,6 +12,14 @@ test('am and pm, and "18h"', () => {
   for (const [text, time] of Object.entries(T)) assert.equal(parseTime(text), time, text);
   for (const text of ['15am', '0pm', 'pm', 'noon', '6x', '6pmm', '25h', '6:75pm']) assert.equal(parseTime(text), null, text);
   assert.deepEqual([to24(12, 'a'), to24(12, 'p'), to24(1, 'p'), to24(13, 'a')], [0, 12, 13, null]);
+});
+test('three digits are one for the hour and two for the minutes, until a fourth one comes', () => {
+  const type = (digits) => [...digits].reduce((v, d) => formatTyping(v + d), '');
+  const T = { 130: '1:30', 215: '2:15', 230: '2:30', 100: '1:00', 115: '1:15', 930: '9:30', 245: '2:45', 173: '17:3', 160: '16:0', '053': '05:3', 2300: '23:00', 2305: '23:05', 1030: '10:30', 1200: '12:00', 1730: '17:30', '0530': '05:30', 23005: '23:00', '230pm': '2:30pm', '1030pm': '10:30pm' };
+  for (const [digits, shown] of Object.entries(T)) assert.equal(type(digits), shown, digits);
+  for (let m = 0; m < 1440; m++) { const hm = String(Math.floor(m / 60)).padStart(2, '0') + String(m % 60).padStart(2, '0'); assert.equal(parseTime(type(hm)), hm.slice(0, 2) + ':' + hm.slice(2), hm); } // every time with four digits
+  assert.deepEqual(['130', '215', '230', '330'].map((d) => parseTime(type(d))), ['13:30', '14:15', '14:30', '15:30']);
+  assert.deepEqual(['2:30', '1:00', '2:45', '9:30', '23:05', '2:30pm', '23:0', '5'].map(isFull), [false, false, true, true, true, true, false, false]);
 });
 test('1 to 6 are in the afternoon; a zero in front or "am" is the morning', () => {
   const T = { 1: '13:00', 5: '17:00', 6: '18:00', '5:30': '17:30', 530: '17:30', 7: '07:00', 12: '12:00', '05': '05:00', '0530': '05:30', '05:30': '05:30', '5am': '05:00', '5h': '17:00', '0:30': '00:30', 0: '00:00' };
