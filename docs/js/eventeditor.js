@@ -24,7 +24,7 @@ let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0, tit
 // An empty time means all day.
 const whenRow = (pre, { date, start, end, endNext }, bday) => `<div class="whenrow">
         <div class="wcol whenday"><label for="${pre}Date">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="${pre}Date" value="${date}"></span></div>
-        ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" value="${endOf({ end, endNext })}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
+        ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" data-from="${pre}Start" value="${endOf({ end, endNext })}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
       </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span><span class="muted small" data-nextday${!bday && endNext ? '' : ' hidden'}>Ends on the next day</span>`;
 // A new start keeps the length, a new end changes it, an empty field makes it all day.
 // An end that is not after the start is on the next day (up to 12 hours).

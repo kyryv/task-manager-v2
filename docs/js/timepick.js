@@ -2,6 +2,8 @@
 // Every <input type="time"> in the app is turned into a small text field (same name, same "HH:MM" value), so the
 // editors keep working unchanged.
 //   Type:   9 · 930 · 1730 · 9:30 · 6pm · 6:30 pm · 18h (the colon comes by itself). Empty = no time.
+//           1–6 are in the afternoon, as "at 5" in the add bar (5 = 17:00, 530 = 17:30). A zero in front or "am" is the
+//           morning (05, 5am). An end (data-from = the id of its start) is the next such time after the start.
 //           Other text is not a time: the field keeps its old time, and a message says so (event `notatime`).
 //   Arrows: ↑ later, ↓ earlier. Scroll over the field: up = later. Phone: tap the field, then swipe up or down on it.
 //   Steps start from the time shown (17:05 → 17:20); an empty field starts at the next quarter of an hour.
@@ -21,12 +23,22 @@ export function to24(h, ap) {
   if (ap === 'a') return h > 12 ? null : h % 12;
   return h === 0 ? null : h < 12 ? h + 12 : h;
 }
-// "9" → 09:00 · "930" / "0930" → 09:30 · "9:30" / "9.30" / "9 30" / "9h30" → 09:30 · "18h" → 18:00 ·
+// Which half of the day, without a zero in front and without am or pm. The same rule as parse.js (startMin, readTime).
+const AFTERNOON = 7; // 1–6
+function halfOfDay(m, start) {
+  if (!start) return m < AFTERNOON * 60 ? m + DAY / 2 : m;
+  const s = +start.slice(0, 2) * 60 + +start.slice(3);
+  if (m >= DAY / 2 && m < 13 * 60 && s > m) return m - DAY / 2; // 20:00–12 is midnight
+  return m < s && m < DAY / 2 && m + DAY / 2 > s ? m + DAY / 2 : m; // 9:00–5 → 17:00, 5:00–6 → 06:00, 22:00–2 → 02:00 (the next day)
+}
+// `start` = the time that this end belongs to.
+// "9" → 09:00 · "5" → 17:00 · "930" / "0930" → 09:30 · "9:30" / "9.30" / "9 30" / "9h30" → 09:30 · "18h" → 18:00 ·
 // "6pm" / "6 p.m." → 18:00 · "630pm" → 18:30. '' = empty, null = not a time.
-export function parseTime(s) {
+export function parseTime(s, start = '') {
   s = String(s || '').trim();
   if (!s) return '';
   let h, m;
+  const zero = s[0] === '0';
   const ap = s.match(/\s*([ap])\.?m\.?$/i);
   if (ap) s = s.slice(0, ap.index);
   let x = s.match(/^(\d{1,2})(?:\s*[:.,h ]\s*(\d{1,2})|\s*h)?$/i);
@@ -35,7 +47,7 @@ export function parseTime(s) {
   else return null;
   if (ap) h = to24(h, ap[1].toLowerCase());
   if (h === null || h > 23 || m > 59) return null;
-  return `${pad(h)}:${pad(m)}`;
+  return ap || zero ? `${pad(h)}:${pad(m)}` : toHM(halfOfDay(h * 60 + m, start));
 }
 
 // While typing: "1730" → 17:30, "930" → 9:30, "245" → 2:45. A fifth digit is not taken. Letters stay, so that
@@ -67,11 +79,19 @@ function send(input) {
 }
 // Put a time into a field from code: it counts as saved, so no `change` is sent.
 export function putTime(input, v) { input.value = v; if (input.dataset.tp) input.dataset.prev = v; }
+// The time in a field. One that was already there, or that came from a step, stays as it is: only typed text can mean
+// the afternoon.
+function read(input) {
+  const v = input.value;
+  if ((v === input.dataset.prev || v === input.dataset.stepped) && /^\d\d:\d\d$/.test(v)) return v;
+  return parseTime(v, parseTime(document.getElementById(input.dataset.from)?.value) || '');
+}
 // Tidy up what is in the field ("930" → 09:30) and save it. Not a time: `notatime` is sent and the last good value
 // comes back. A window that wants to keep the text until it is right (New event) calls preventDefault.
 function commit(input) {
   clearTimeout(timer);
-  const p = parseTime(input.value);
+  const p = read(input);
+  delete input.dataset.stepped;
   if (p !== null) { input.value = p; send(input); return; }
   const text = input.value;
   if (input.dispatchEvent(new CustomEvent('notatime', { bubbles: true, cancelable: true, detail: text }))) input.value = parseTime(input.dataset.prev) || '';
@@ -80,8 +100,9 @@ function commit(input) {
 export const notATime = (text) => `“${text.trim()}” is not a time. Try 18:00 or 6pm.`;
 const commitSoon = (input, ms) => { clearTimeout(timer); timer = setTimeout(() => commit(input), ms); };
 function step(input, dir) {
-  const p = parseTime(input.value);
+  const p = read(input);
   input.value = stepTime(p === null ? parseTime(input.dataset.prev) || '' : p, dir);
+  input.dataset.stepped = input.value;
   if (document.activeElement === input) input.select();
   if (drag) clearTimeout(timer); else commitSoon(input, SAVE_AFTER); // a swipe saves when the finger lifts
 }
@@ -110,7 +131,7 @@ function enhance(input) {
   input.placeholder = '--:--';
   input.maxLength = 12; // "12:30 p.m."
   input.spellcheck = false;
-  input.setAttribute('aria-description', 'Type a time such as 18:00 or 6pm, or use the up and down arrows for 15 minutes');
+  input.setAttribute('aria-description', 'Type a time such as 18:00 or 6pm. 5 means 17:00, and 05 means 05:00. Or use the up and down arrows for 15 minutes');
   input.dataset.prev = input.value;
   if (document.activeElement === input) input.select(); // an editor redrew itself and put the focus back
 }

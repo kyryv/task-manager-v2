@@ -109,7 +109,7 @@ function render() {
       </div>
       <div class="fld"><div class="whenrow">
         <div class="wcol whenday"><label for="edDay">${kind === 'due' ? 'Due' : 'Do on'}</label><span class="wfields"><input type="date" id="edDay" value="${day}"${asksDue(t) ? ' class="need" aria-describedby="edNeed"' : ''}>${day ? `<button type="button" class="clr" data-noday aria-label="No date" title="No date">${icon('close', 12)}</button>` : ''}</span></div>
-        <div class="wcol"><label for="edStart">Time</label><span class="wfields"><input type="time" id="edStart" value="${time ? time.start : ''}" aria-label="${kind === 'due' ? 'Due at' : 'Start time'}">${kind === 'due' ? '' : `<span class="muted" aria-hidden="true">–</span><input type="time" id="edEnd" value="${time ? addMinutes(time.start, time.minutes) : ''}" aria-label="End time">`}</span></div>
+        <div class="wcol"><label for="edStart">Time</label><span class="wfields"><input type="time" id="edStart" value="${time ? time.start : ''}" aria-label="${kind === 'due' ? 'Due at' : 'Start time'}">${kind === 'due' ? '' : `<span class="muted" aria-hidden="true">–</span><input type="time" id="edEnd" data-from="edStart" value="${time ? addMinutes(time.start, time.minutes) : ''}" aria-label="End time">`}</span></div>
       </div></div>
       ${asksDue(t) ? '<p class="note need" id="edNeed" role="status">Pick a due date to make this a deadline.</p>' : ''}
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
