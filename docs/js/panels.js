@@ -1,21 +1,21 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set, loadPrefs } from './state.js?v=1.0.121';
-import { keepingFocus } from './focus.js?v=1.0.121';
+import { state, set, loadPrefs } from './state.js?v=1.0.122';
+import { keepingFocus } from './focus.js?v=1.0.122';
 import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
-} from './model.js?v=1.0.121';
-import { icon } from './icons.js?v=1.0.121';
-import { renderDay } from './day.js?v=1.0.121';
-import { renderFolders } from './folders.js?v=1.0.121';
-import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.121';
-import { openEditor } from './editor.js?v=1.0.121';
-import { wasDragging, hold } from './dnd.js?v=1.0.121';
-import { showTab } from './layout.js?v=1.0.121';
-import { initSwipe } from './swipe.js?v=1.0.121';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.121';
-import { moveToToday, skipToNow } from './actions.js?v=1.0.121';
-import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.121';
+} from './model.js?v=1.0.122';
+import { icon } from './icons.js?v=1.0.122';
+import { renderDay } from './day.js?v=1.0.122';
+import { renderFolders } from './folders.js?v=1.0.122';
+import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.122';
+import { openEditor } from './editor.js?v=1.0.122';
+import { wasDragging, hold } from './dnd.js?v=1.0.122';
+import { showTab } from './layout.js?v=1.0.122';
+import { initSwipe } from './swipe.js?v=1.0.122';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.122';
+import { moveToToday, skipToNow } from './actions.js?v=1.0.122';
+import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.122';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

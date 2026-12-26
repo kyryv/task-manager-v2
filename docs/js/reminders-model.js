@@ -7,8 +7,8 @@
 //   time    'HH:MM' — habits: every planned day at this time, unless the day's amount is already reached
 //   off     true = no reminder (also switches off the default deadline reminder for this item)
 // Read state follows the account: everything that fired up to `readUntil` (ms) is read; `snoozeUntil` fires again.
-import { addDays, occursOn } from './model.js?v=1.0.121';
-import { plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.121';
+import { addDays, occursOn } from './model.js?v=1.0.122';
+import { plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.122';
 
 export const DAY_START = '09:00';
 export const BEFORE_OPTIONS = [[0, 'At the time'], [15, '15 minutes before'], [60, '1 hour before'], [180, '3 hours before'], [1440, '1 day before'], [2880, '2 days before'], [10080, '1 week before']];
