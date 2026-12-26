@@ -14,7 +14,6 @@ import { wasDragging, hold } from './dnd.js?v=1.0.119';
 import { showTab } from './layout.js?v=1.0.119';
 import { initSwipe } from './swipe.js?v=1.0.119';
 import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.119';
-import { focusBar } from './cmdbar.js?v=1.0.119';
 import { moveToToday, skipToNow } from './actions.js?v=1.0.119';
 import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.119';
 const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
@@ -152,7 +151,6 @@ export function initPanels() {
     if (!b || b.disabled) return;
     const act = b.dataset.act;
     if (act === 'new-event') newEvent({ date: state.selected });
-    else if (act === 'add-task') focusBar();
     else if (act === 'day-today' || act === 'cal-today') selectDay(state.today);
     else if (act === 'day-prev') selectDay(addDays(state.selected, -1));
     else if (act === 'day-next') selectDay(addDays(state.selected, 1));

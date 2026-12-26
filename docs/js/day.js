@@ -66,7 +66,7 @@ function laterSection(items) {
     <span class="lic">${icon(field === 'due' ? 'deadline' : 'repeat', 16, field === 'due' ? 'Deadline' : '')}</span>
     <span class="title">${esc(t.title)}</span><span class="meta">${state.times[t.id] ? `<span class="m">${icon('time', 16)}${state.times[t.id].start}</span>` : ''}<span class="m">${esc(repeatLabel(t.repeat))}</span>${folderMark(t)}</span></li>`).join('')}</ul></section>`;
 }
-// A day without tasks: say what else is planned, and offer a first step.
+// A day without tasks: say what else is planned, and offer the tasks without a day. New tasks come from the bar, which is always there.
 function noTasks(tasks, events, done = 0, later = 0) {
   const sel = state.selected, today = state.today, evs = eventsOn(events, sel);
   const now = new Date(), hm = fromMin(now.getHours() * 60 + now.getMinutes());
@@ -77,7 +77,7 @@ function noTasks(tasks, events, done = 0, later = 0) {
   const goals = new Map(state.goals.map((g) => [g.id, g]));
   if (!state.loaded) return '';
   const free = withoutDay(tasks, state.tasks).filter((t) => !isQuest(t, goals)).sort(byTime({}));
-  return `<div class="empty dayfree"><p>${text}</p><button type="button" class="btn" data-act="add-task">${icon('plus', 16)}Add a task</button>${free.length
+  return `<div class="empty dayfree"><p>${text}</p>${free.length
     ? `<button type="button" class="btn" data-undated aria-expanded="${state.showUndated}">${state.showUndated ? 'Hide tasks without a day' : plural(free.length, 'task', 'tasks') + ' without a day'}</button>` : ''}</div>${
     free.length && state.showUndated ? `<ul class="rows">${free.map((t) => row(t)).join('')}</ul>` : ''}`;
 }
