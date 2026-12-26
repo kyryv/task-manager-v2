@@ -1,9 +1,9 @@
 // Help (?) — the only legend in the app — and the first-run tour. Rules are explained here once,
 // instead of helper sentences inside the panels.
-import { icon } from './icons.js?v=1.0.120';
-import { loadPrefs, savePrefs, subscribe } from './state.js?v=1.0.120';
-import { showTab } from './layout.js?v=1.0.120';
-import { exportBackup } from './sync.js?v=1.0.120';
+import { icon } from './icons.js?v=1.0.121';
+import { loadPrefs, savePrefs, subscribe } from './state.js?v=1.0.121';
+import { showTab } from './layout.js?v=1.0.121';
+import { exportBackup } from './sync.js?v=1.0.121';
 
 const VERSION = new URL(import.meta.url).searchParams.get('v') || ''; // every import carries it, so it is always right
 const pop = document.getElementById('helpPop');
