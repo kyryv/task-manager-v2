@@ -94,7 +94,7 @@ function render() {
       ${toolBtn('reminder')}${bday ? '' : toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       ${bday ? '' : `<div class="crumbs">${folderChip(e.cat, NONE)}</div>`}
-      <textarea id="evTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
+      <textarea id="evTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}" tabindex="${e.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
       <div class="fld">${whenRow('ev', { ...e, date: dayOf(e) }, bday)}
@@ -106,7 +106,7 @@ function render() {
       <label class="fld"><span>Notes</span><textarea id="evDesc" rows="4" maxlength="5000">${esc(e.desc)}</textarea></label>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
-      <button type="button" class="btn primary" data-close>Close</button></div>`;
+      <button type="button" class="btn primary" id="edClose" data-close>Close</button></div>`;
   showMap(sheet, 'ev');
   lastSig = sigOf(e);
   paint(e);

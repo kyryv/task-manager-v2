@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { follower } from '../docs/js/focus.js';
+import { follower, leavesOnEnter } from '../docs/js/focus.js';
 import { moveDay, homesFor } from '../docs/js/model.js';
 
 test('Focus after a redraw: the same item, else the next one, else the one before', () => {
@@ -28,4 +28,14 @@ test('"Part of" offers open items, never the item itself, its own steps or a que
   assert.deepEqual(ids('a'), ['d', 'g']);
   assert.deepEqual(ids('c'), ['a', 'b', 'd', 'g']);
   assert.deepEqual(ids('g'), ['a', 'b', 'c', 'd', 'f']); // its own home stays, although it is done
+});
+
+test('Enter leaves a title and one-line fields; notes, boxes, lists and buttons keep their own Enter', () => {
+  const f = (tagName, type, title) => leavesOnEnter({ tagName, type, title });
+  assert.equal(f('TEXTAREA', 'textarea', true), true);
+  assert.equal(f('TEXTAREA', 'textarea', false), false); // notes: a new line
+  for (const type of ['text', 'date', 'time', 'number']) assert.equal(f('INPUT', type), true, type);
+  for (const type of ['checkbox', 'radio', 'button']) assert.equal(f('INPUT', type), false, type);
+  assert.equal(f('SELECT', 'select-one'), false);
+  assert.equal(f('BUTTON', 'button'), false);
 });

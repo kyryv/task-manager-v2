@@ -54,6 +54,9 @@ export function keepingFocus(draw) {
   const now = document.activeElement;
   if (now === document.body || !now || !now.isConnected) giveBack(was);
 }
+// Enter in an editor: does it leave this field? Notes keep it for a new line, and boxes, lists and buttons have their own use for it.
+const OWN_ENTER = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color', 'range'];
+export const leavesOnEnter = ({ tagName, type = '', title = false }) => (tagName === 'TEXTAREA' ? title : tagName === 'INPUT' && !OWN_ENTER.includes(type));
 // Up and down between the rows of a panel.
 export function nextRow(el, step) {
   const row = el.closest?.(ROW), panel = panelOf(row); if (!panel) return false;

@@ -98,7 +98,7 @@ function renderQuest() {
       ${won ? '' : toolBtn('reminder')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       <div class="crumbs">${folderChip(t.cat, { ...NONE, fixed: t.parent && task(t.parent) ? 'The parts of a quest are in the folder of the quest' : '' })}</div>
-      <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" maxlength="300">${esc(t.title)}</textarea></label>
+      <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300">${esc(t.title)}</textarea></label>
       <div class="fld"${!count && !won ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : ''}><span>2 · How will you know it is done?</span>
         <div class="seg" role="radiogroup" aria-label="Measure">
           <button type="button" role="radio" data-measure="steps" aria-checked="${!count}" aria-selected="${!count}" tabindex="${!count ? 0 : -1}">${icon('task', 16)}Steps</button>
@@ -121,7 +121,7 @@ function renderQuest() {
     <div class="sfoot"><button type="button" class="btn danger" data-qdelete>${icon('trash', 16)}Delete</button>
       ${won ? '' : `<button type="button" class="btn" data-qpause>${g.state === 'paused' ? 'Resume' : 'Pause'}</button>`}<span class="grow"></span>
       <button type="button" class="btn${won ? '' : ' primary'}" data-qdone>${won ? 'Reopen' : `${icon('trophy', 16)}Achieved`}</button>
-      <button type="button" class="btn" data-close>Close</button></div>`;
+      <button type="button" class="btn" id="edClose" data-close>Close</button></div>`;
 }
 function renderHabit() {
   const h = goal(open.id);
@@ -132,7 +132,7 @@ function renderHabit() {
       ${toolBtn('reminder')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       <div class="crumbs">${folderChip(h.cat, NONE)}</div>
-      <label class="fld"><span>Habit</span><textarea id="hTitle" class="edtitle" rows="2" maxlength="300">${esc(h.title)}</textarea></label>
+      <label class="fld"><span>Habit</span><textarea id="hTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300">${esc(h.title)}</textarea></label>
       <div class="hchartbox">${habitChart(h)}${habitStats(h)}</div>
       <div class="frow3"><label class="fld"><span>Amount</span><input type="number" id="hTarget" min="0" step="any" value="${h.target}"></label>
         <label class="fld"><span>Unit</span><input type="text" id="hUnit" list="unitList" value="${esc(h.unit)}" maxlength="30">${unitList}</label>
@@ -144,7 +144,7 @@ function renderHabit() {
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-hdelete>${icon('trash', 16)}Delete</button>
       <button type="button" class="btn" data-hpause>${h.state === 'paused' ? 'Resume' : 'Pause'}</button><span class="grow"></span>
-      <button type="button" class="btn primary" data-close>Close</button></div>`;
+      <button type="button" class="btn primary" id="edClose" data-close>Close</button></div>`;
 }
 function flushText() {
   clearTimeout(timer);
@@ -347,7 +347,7 @@ export function initGoalEditor() {
     }
   });
   sheet.addEventListener('keydown', (ev) => {
-    if (!open || ev.key !== 'Enter') return;
+    if (!open || ev.key !== 'Enter' || !ev.target.value?.trim()) return; // without text, Enter leaves the field (edmenu.js)
     if (ev.target.id === 'qNewStep') { ev.preventDefault(); addStep(); }
     if (ev.target.id === 'qAction') { ev.preventDefault(); sheet.querySelector('[data-addaction]').click(); }
   });

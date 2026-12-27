@@ -102,7 +102,7 @@ function render() {
     <div class="sbody">
       <div class="crumbs">${folderChip(t.cat, { fixed: parent ? 'Steps live in their main task’s folder' : '' })}
         ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}</div>
-      <textarea id="edTitle" class="edtitle" rows="2" maxlength="300" aria-label="Title">${esc(t.title)}</textarea>
+      <textarea id="edTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300" aria-label="Title">${esc(t.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind">
         <button type="button" role="radio" data-kind="date" aria-checked="${kind === 'date'}" aria-selected="${kind === 'date'}" tabindex="${kind === 'date' ? 0 : -1}">${icon('task', 16)}Task</button>
         <button type="button" role="radio" data-kind="due" aria-checked="${kind === 'due'}" aria-selected="${kind === 'due'}" tabindex="${kind === 'due' ? 0 : -1}">${icon('deadline', 16)}Deadline</button>
@@ -121,7 +121,7 @@ function render() {
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
       ${t.status === 'deleted' ? '' : `<button type="button" class="btn" data-done>${t.status === 'done' ? 'Reopen' : `${icon('check', 16)}Complete`}</button>`}
-      <button type="button" class="btn primary" data-close>Close</button></div>`;
+      <button type="button" class="btn primary" id="edClose" data-close>Close</button></div>`;
   lastSig = sigOf(t);
   paint(t);
   renderSteps();
@@ -170,8 +170,7 @@ export function initEditor() {
     if (e.target.id === 'edTitle' || e.target.id === 'edDesc') { clearTimeout(timer); timer = setTimeout(flushText, 500); }
   });
   sheet.addEventListener('keydown', (e) => {
-    if (e.target.id === 'edTitle' && e.key === 'Enter') { e.preventDefault(); flushText(); }
-    if (e.target.id === 'edNewStep' && e.key === 'Enter') { e.preventDefault(); addStep(); }
+    if (e.target.id === 'edNewStep' && e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); addStep(); } // without text, Enter leaves the field (edmenu.js)
   });
   sheet.addEventListener('change', async (e) => {
     if (!openId) return; // the event or goal editor has the sheet

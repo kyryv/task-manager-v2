@@ -4,6 +4,7 @@ import { state } from './state.js?v=1.0.122';
 import { repeatLabel, parseSpec } from './model.js?v=1.0.122';
 import { icon } from './icons.js?v=1.0.122';
 import { showToast } from './toast.js?v=1.0.122';
+import { leavesOnEnter } from './focus.js?v=1.0.122';
 import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.122';
 
 const sheet = document.getElementById('editor');
@@ -129,6 +130,30 @@ export function initEditorMenus() {
     const m = menu;
     if (m && !m.el.contains(e.target) && !m.anchor.contains(e.target)) setTimeout(() => { if (menu === m) closeMenu(); });
   }, true);
+  initEnter();
+}
+
+/* ---------- Enter ---------- */
+// The first Enter leaves the field, which saves it, and goes to "Close". So the second Enter closes the editor.
+let left = '', held = false; // left: the field that Enter left. held: Enter is still down since it was used in the editor
+function initEnter() {
+  const notes = (el) => el.tagName === 'TEXTAREA' && !el.classList.contains('edtitle');
+  // One long press is one Enter: it must not also close the editor, or open the item behind it again.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const here = sheet.contains(e.target) && !notes(e.target);
+      if (e.repeat && (held || here)) { e.preventDefault(); e.stopImmediatePropagation(); } else if (!e.repeat) held = here;
+    } else if (e.key === 'Tab' && left && document.activeElement?.id === 'edClose') sheet.querySelector('#' + left)?.focus({ preventScroll: true }); // Tab goes on from the field
+  }, true);
+  document.addEventListener('focusin', (e) => { if (e.target.id !== 'edClose') left = ''; });
+  document.addEventListener('keydown', (e) => { // after the editors: Enter in "Add a step" adds the step
+    const el = e.target;
+    if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !sheet.contains(document.activeElement) || !sheet.contains(el) && el.isConnected) return;
+    if (el.closest('.edmenu') || !leavesOnEnter({ tagName: el.tagName, type: el.type, title: el.classList.contains('edtitle') })) return;
+    e.preventDefault();
+    sheet.querySelector('#edClose')?.focus({ preventScroll: true });
+    left = el.id;
+  });
 }
 
 /* ---------- typing ---------- */
