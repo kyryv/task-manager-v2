@@ -7,7 +7,7 @@ import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, impor
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.124';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.124';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.124';
-import { needsOn, needCls, needMark } from './needview.js?v=1.0.124';
+import { needsOn, needCls, needMark, askIcon } from './needview.js?v=1.0.124';
 import { hasReminder } from './reminders.js?v=1.0.124';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.124';
 import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.124';
@@ -132,7 +132,7 @@ function statusIc(t) {
   if (t.status === 'done') return ['done', 'ok'];
   if (isOverdue(t, state.today)) return ['overdue', 'overdue'];
   if (t.due) return ['deadline', 'soon'];
-  return ['task', 'muted'];
+  return [askIcon(t) || 'task', 'muted'];
 }
 const gm = () => new Map(state.goals.map((g) => [g.id, g]));
 const PACE_CLS = { reached: 'ok', ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 'ok', nodate: '' };

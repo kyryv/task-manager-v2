@@ -10,7 +10,7 @@ import { habitsForDay } from './goals.js?v=1.0.124';
 import { isQuest } from './goals-model.js?v=1.0.124';
 import { hasReminder } from './reminders.js?v=1.0.124';
 import { missedNeed } from './needs.js?v=1.0.124';
-import { needsOn, needCls, needMark, needWords } from './needview.js?v=1.0.124';
+import { needsOn, needCls, needMark, needWords, askIcon } from './needview.js?v=1.0.124';
 import { openEditor } from './editor.js?v=1.0.124';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,7 +26,7 @@ function statusIcon(t) {
   if (t.status === 'done') return ['done', 'ok', 'Reopen'];
   if (isOverdue(t, state.today)) return ['overdue', 'overdue', 'Complete'];
   if (t.due) return ['deadline', 'soon', 'Complete']; // deadline flags are always yellow (user request)
-  return ['task', 'muted', 'Complete'];
+  return [askIcon(t) || 'task', 'muted', 'Complete'];
 }
 export function folderMark(t) {
   const f = folderOf(t.cat);

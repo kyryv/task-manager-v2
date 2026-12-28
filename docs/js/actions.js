@@ -4,7 +4,7 @@ import { state, savePrefs } from './state.js?v=1.0.124';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.124';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.124';
 import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.124';
-import { attach, comesBack, completeNeed, follow, gone, missedNeed, needFor, repeatFor, split, waitsFor, wentWith, withNeed, NEEDS_MAX } from './needs.js?v=1.0.124';
+import { ask as askFor, askKind, askOf, asksFor, ASK_KINDS, canAsk, attach, comesBack, completeNeed, follow, gone, missedNeed, needFor, repeatFor, split, waitsFor, wentWith, withNeed, NEEDS_MAX } from './needs.js?v=1.0.124';
 import { parseNeed } from './parse.js?v=1.0.124';
 import { joinNotes } from './merge.js?v=1.0.124';
 import { showToast } from './toast.js?v=1.0.124';
@@ -146,6 +146,11 @@ export async function toggleDone(id, { withSteps } = {}) {
   const t = find(id); if (!t) return;
   if (t.status === 'done') {
     return change(() => ({ tasks: [{ ...t, status: 'active', closedAt: 0, updated: Date.now() }] }), `Reopened “${short(t.title)}”`);
+  }
+  const asked = eventOf(t) && asksFor(eventOf(t), t);
+  if (asked) { // the time or the place is the answer: the editor of the event asks for it
+    document.getElementById('editor').dispatchEvent(new CustomEvent('open-event', { detail: { id: t.parent, day: '', ask: asked } }));
+    return null;
   }
   const open = stepsOf(id, state.tasks).filter((s) => s.status === 'active');
   if (open.length && withSteps === undefined) {
@@ -339,7 +344,9 @@ export function addEvent(p, ctx = {}) {
   if (!p.title.trim()) return null;
   const e = makeEvent(p, ctx), { rest } = splitTitle(p.title);
   if (!e) { showToast(TOO_LONG); return null; }
+  const asks = ASK_KINDS.filter((k) => p.ask && p.ask[k] && canAsk(e, k)).map((k, i) => askFor(e, k, state.tasks, { order: i })); // time or place not known yet
   const needs = needsFor(e, p.needs || []);
+  needs.tasks = [...asks, ...needs.tasks.map((t, i) => ({ ...t, order: asks.length + i }))];
   return change(() => ({ events: [needs.event], addedEvents: [e.id], tasks: needs.tasks, added: needs.tasks.map((t) => t.id), times: needs.times, reminders: reminderOf(p, e) }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${rest ? REST : ''}${hiddenNote(e.cat)}`);
 }
 // Several items at once (pasted lines), in the typed order; one Undo takes all of them back. list: [{ p, ctx }]
@@ -430,7 +437,7 @@ export async function moveEvent(id, to, start, from) {
 }
 export async function removeEvent(id, day) {
   const e = findEvent(id); if (!e) return null;
-  const n = stepsOf(id, state.tasks).filter((t) => t.status === 'active').length, word = n === 1 ? 'requirement' : 'requirements';
+  const n = stepsOf(id, state.tasks).filter((t) => t.status === 'active' && !askKind(t)).length, word = n === 1 ? 'requirement' : 'requirements';
   let keep = false;
   if (n && !hasOtherDates(e, shownDay(e, day, state.today))) { // the same question as for a task with open steps
     const choice = await ask({ title: `Delete “${short(e.title)}”?`, text: `It has ${n} open ${word}.\nKeep: ${n === 1 ? 'it stays as a normal task' : 'they stay as normal tasks'}.\nDelete all: everything goes to Trash.`,
@@ -461,6 +468,16 @@ export function addNeed(id, text, day = '') {
   const { tasks: [t], times, event } = needsFor(e, [text], day); if (!t) return null;
   const when = t.due ? `due ${formatDay(t.due, state.today)}` : t.date ? formatDay(t.date, state.today) : '';
   return change(() => ({ tasks: [t], added: [t.id], times, events: event === e ? [] : [{ ...event, updated: Date.now() }] }), `Added “${short(t.title)}” to “${short(e.title)}”${when ? ' · ' + when : ''}`);
+}
+// "Time not known yet" / "Place not known yet" on or off
+export function setAsk(id, kind, on) {
+  const e = findEvent(id), was = e && askOf(e, kind, state.tasks); if (!e || !canAsk(e, kind) || !!was === on) return null;
+  if (on && stepsOf(id, state.tasks).length >= NEEDS_MAX) { showToast(`An event holds ${NEEDS_MAX} requirements`); return null; }
+  const said = on ? `The ${kind} of “${short(e.title)}” is not known yet` : kind === 'time' ? `“${short(e.title)}” is all day` : `“${short(e.title)}” has no place`;
+  return change(() => {
+    const now = Date.now(), t = on ? askFor(e, kind, state.tasks, { order: endOrder(id), now }) : { ...was, status: 'deleted', closedAt: now, updated: now };
+    return { tasks: [t], added: on && !find(t.id) ? [t.id] : [] };
+  }, said);
 }
 // A tick in the editor of a repeating event, for its date `day`, is taken back.
 export function reopenNeed(taskId, day) {

@@ -3,7 +3,7 @@ import { state, set, subscribe } from './state.js?v=1.0.124';
 import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, repeatNeed, needRepeat, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.124';
 import { parseQuick } from './parse.js?v=1.0.124';
 import { formatDay, formatHeading, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.124';
-import { leadOf, leadText, waitsFor, comesBack } from './needs.js?v=1.0.124';
+import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.124';
 import { stepRows } from './needview.js?v=1.0.124';
 import { icon } from './icons.js?v=1.0.124';
 import { showToast } from './toast.js?v=1.0.124';
@@ -92,7 +92,7 @@ function sigOf(t) {
   const kids = stepsOf(t.id, state.tasks).map((k) => k.id + k.status + k.title + k.date + k.due).join('|');
   const order = t.parent ? siblings(t).findIndex((x) => x.id === t.id) + '/' + siblings(t).length : '';
   const ev = eventOf(t);
-  return [ev ? [ev.title, ev.date, ev.repeat, waitsFor(ev, t, state.today), leadOf(ev, t, state.today)].join() : '', t.date, t.due, t.repeat, t.cat, t.status, t.parent, order, JSON.stringify(state.times[t.id] || null), kids, state.folders.length].join('·');
+  return [ev ? [asksFor(ev, t), ev.title, ev.date, ev.repeat, waitsFor(ev, t, state.today), leadOf(ev, t, state.today)].join() : '', t.date, t.due, t.repeat, t.cat, t.status, t.parent, order, JSON.stringify(state.times[t.id] || null), kids, state.folders.length].join('·');
 }
 function render() {
   const t = find(openId);
@@ -105,7 +105,7 @@ function render() {
   const time = state.times[t.id];
   const parent = t.parent ? find(t.parent) : null, ev = eventOf(t);
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">Task</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${t.status === 'active' ? toolBtn('reminder') : ''}${ev && !ev.repeat ? '' : toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
+      ${t.status === 'active' ? toolBtn('reminder') : ''}${ev && (!ev.repeat || asksFor(ev, t)) ? '' : toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
       <div class="crumbs">${folderChip(t.cat, { fixed: parent ? 'Steps live in their main task’s folder' : ev ? 'Requirements live in the folder of their event' : '', ...(ev ? { none: 'No folder', noneIcon: 'folder' } : {}) })}
         ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}${ev ? `<span class="muted">needed for</span><button type="button" class="chip" data-gotoevent="${esc(ev.id)}">${icon(ev.type, 16)}${esc(ev.title)}</button>` : ''}</div>
@@ -127,7 +127,7 @@ function render() {
       <label class="fld"><span>Notes</span><textarea id="edDesc" rows="4" maxlength="5000">${esc(t.desc)}</textarea></label>
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
-      ${t.status === 'deleted' ? '' : `<button type="button" class="btn" data-done>${t.status === 'done' ? 'Reopen' : `${icon('check', 16)}Complete`}</button>`}
+      ${t.status === 'deleted' ? '' : `<button type="button" class="btn" data-done>${t.status === 'done' ? 'Reopen' : ev && asksFor(ev, t) ? `${icon(asksFor(ev, t) === 'time' ? 'time' : 'offline', 16)}Set the ${asksFor(ev, t)}` : `${icon('check', 16)}Complete`}</button>`}
       <button type="button" class="btn primary" id="edClose" data-close>Close</button></div>`;
   lastSig = sigOf(t);
   paint(t);
@@ -144,7 +144,8 @@ function eventHtml(t, ev) {
   if (t.status !== 'active' || !day) return '';
   if (own > day) return `<div class="warn" role="note">${icon('help', 16)}<span>This is after the event (“${esc(ev.title)}”, ${when}).</span>
     <button type="button" class="chip" data-fixdue="${day}">Set to ${when}</button></div>`;
-  return `<p class="note">${lead === null ? `The event is on ${when}.` : `${leadText(lead).replace(/^./, (c) => c.toUpperCase())}: the event is on ${when}. ${comesBack(ev, t) ? 'It comes back for each date.' : 'This date moves with the event.'}`}</p>`;
+  const ask = asksFor(ev, t), done = ask ? ` This is done when the event has a ${ask}.` : '';
+  return `<p class="note">${lead === null ? `The event is on ${when}.` : `${leadText(lead).replace(/^./, (c) => c.toUpperCase())}: the event is on ${when}. ${comesBack(ev, t) ? 'It comes back for each date.' : 'This date moves with the event.'}`}${done}</p>`;
 }
 function renderSteps() {
   const box = sheet.querySelector('#edSteps');

@@ -1,10 +1,10 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.124';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed } from './actions.js?v=1.0.124';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.124';
 import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.124';
-import { doneFor, waitsFor, NEEDS_MAX } from './needs.js?v=1.0.124';
-import { needsOn, needBanner, needRows } from './needview.js?v=1.0.124';
+import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.124';
+import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.124';
 import { parseNeed } from './parse.js?v=1.0.124';
 import { toggleWithHamster } from './hamster.js?v=1.0.124';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.124';
@@ -26,17 +26,20 @@ let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0, tit
 
 /* ---------- date and time: the same row and the same rules in the editor (ids ev…) and in "New event" (ids ne…) ---------- */
 // An empty time means all day.
-const whenRow = (pre, { date, start, end, endNext }, bday) => `<div class="whenrow">
+// "Not known yet": a requirement that is done when the time or the place is there (needs.js).
+const askChip = (kind, on, hidden) => `<button type="button" class="chip ask" data-ask="${kind}" aria-pressed="${on}"${hidden ? ' hidden' : ''}>${icon(on ? 'check' : kind === 'time' ? 'time' : 'offline', 12)}${kind === 'time' ? 'Time' : 'Place'} not known yet</button>`;
+const whenRow = (pre, { date, start, end, endNext }, bday, ask = false) => `<div class="whenrow">
         <div class="wcol whenday"><label for="${pre}Date">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="${pre}Date" value="${date}"></span></div>
         ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" data-from="${pre}Start" value="${endOf({ end, endNext })}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
-      </div><span class="muted small" data-alldaynote${bday || start ? ' hidden' : ''}>All day</span><span class="muted small" data-nextday${!bday && endNext ? '' : ' hidden'}>Ends on the next day</span>`;
+      </div>${bday ? '' : `<span class="askrow"><span class="muted small" data-alldaynote${start || ask ? ' hidden' : ''}>All day</span>${askChip('time', ask, !!start)}</span>`}<span class="muted small" data-nextday${!bday && endNext ? '' : ' hidden'}>Ends on the next day</span>`;
 // The place, and beside it a link to Google Maps that follows the text while you type. Nothing goes to Google before a click.
-const placeRow = (pre, place, hint) => `<label class="fld"><span>Place</span><span class="frow addstep"><input type="text" id="${pre}Place" value="${esc(place)}" placeholder="${hint}" autocomplete="off" aria-label="Place">
-        <a class="btn icon" id="${pre}Map" target="_blank" rel="noopener noreferrer" title="Open in Google Maps" hidden>${icon('map', 16)}</a></span></label>`;
+const placeRow = (pre, place, hint, ask = false) => `<div class="fld"><label class="fld"><span>Place</span><span class="frow addstep"><input type="text" id="${pre}Place" value="${esc(place)}" placeholder="${hint}" autocomplete="off" aria-label="Place">
+        <a class="btn icon" id="${pre}Map" target="_blank" rel="noopener noreferrer" title="Open in Google Maps" hidden>${icon('map', 16)}</a></span></label><span class="askrow">${askChip('place', ask, !!place.trim())}</span></div>`;
 function showMap(host, pre) {
   const a = host.querySelector(`#${pre}Map`); if (!a) return;
   const place = host.querySelector(`#${pre}Place`).value, to = mapLink(place);
   a.hidden = !to;
+  host.querySelector('[data-ask="place"]').hidden = !!place.trim();
   if (to) { a.href = to; a.setAttribute('aria-label', `Open “${place.trim()}” in Google Maps`); } else a.removeAttribute('href');
 }
 // A new start keeps the length, a new end changes it, an empty field makes it all day.
@@ -87,9 +90,12 @@ function addTypedNeed() {
   const text = el.value.trim(); el.value = '';
   return addNeed(openId, text, needDay(e));
 }
+// "Schedule …" and "Find a place …": the field with the answer
+const focusAsk = (kind) => { const f = sheet.querySelector(kind === 'time' ? '#evStart' : '#evPlace'); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } };
 function tickNeed(id) {
   const e = find(openId), t = state.tasks.find((x) => x.id === id), day = needDay(e); if (!t) return;
-  if (t.status === 'active' && doneFor(e, t, day, state.today)) reopenNeed(id, waitsFor({ ...e }, t, state.today) > day && day >= state.today ? day : nextDayOf(e, state.today)); // the tick of this date is taken back
+  if (asksFor(e, t)) focusAsk(asksFor(e, t));
+  else if (t.status === 'active' && doneFor(e, t, day, state.today)) reopenNeed(id, waitsFor({ ...e }, t, state.today) > day && day >= state.today ? day : nextDayOf(e, state.today)); // the tick of this date is taken back
   else toggleWithHamster(id);
 }
 
@@ -123,7 +129,7 @@ function dayOf(e) {
   if (cameFrom && cameFrom.id === e.id && !occursOn(e, openDay)) openDay = cameFrom.day;
   return shownDay(e, openDay, state.today);
 }
-const sigOf = (e) => [e.id, dayOf(e), e.type, e.date, e.start, e.end, e.endNext, e.repeat, e.skip, e.until, e.cat, state.folders.length].join('·');
+const sigOf = (e) => [e.id, dayOf(e), e.type, e.date, e.start, e.end, e.endNext, e.repeat, e.skip, e.until, e.cat, state.folders.length, asksOn(e)].join('·');
 function render() {
   const e = find(openId);
   if (!e) { closeEventEditor(); return; }
@@ -137,12 +143,12 @@ function render() {
       <div id="evReady" role="status"></div>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}" tabindex="${e.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <div class="fld">${whenRow('ev', { ...e, date: dayOf(e) }, bday)}
+      <div class="fld">${whenRow('ev', { ...e, date: dayOf(e) }, bday, asksOn(e).includes('time'))}
         ${isSeries(e) ? `<span class="muted small" id="evSeries">${esc(seriesText(e, state.today))}${hasOtherDates(e, dayOf(e)) ? ' The title, notes, folder and reminder are the same for all its dates.' : ''}</span>
           ${hasOtherDates(e, dayOf(e)) ? '<span class="frow"><button type="button" class="chip" data-separate>Edit only some dates…</button></span>' : ''}` : ''}</div>
       ${e.type === 'online' ? `<label class="fld"><span>Link</span><span class="frow"><input type="text" id="evLink" value="${esc(e.link)}" placeholder="https://…" autocomplete="off">
         ${e.link ? `<a class="btn primary" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Join</a>` : ''}</span></label>` : ''}
-      ${e.type === 'offline' ? placeRow('ev', e.place, 'Where?') : ''}
+      ${e.type === 'offline' ? placeRow('ev', e.place, 'Where?', asksOn(e).includes('place')) : ''}
       <div class="fld"><span id="evNeedsLbl">Requirements</span><div id="evNeeds"></div><div id="evAddNeed">${addNeedRow('ev')}</div></div>
       <label class="fld"><span>Notes</span><textarea id="evDesc" rows="4" maxlength="5000">${esc(e.desc)}</textarea></label>
     </div>
@@ -200,7 +206,7 @@ function flushText(typing = false) {
 
 export function initEventEditor() {
   sheet.addEventListener('sheet-open', (ev) => { if (ev.detail === 'task') { clearTimeout(timer); openId = ''; } });
-  sheet.addEventListener('open-event', (ev) => openEventEditor(ev.detail.id, ev.detail.day)); // from a requirement
+  sheet.addEventListener('open-event', (ev) => { const { id, day, ask } = ev.detail; if (openId !== id) openEventEditor(id, day); if (ask) focusAsk(ask); }); // from a requirement
   sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) { titleLeft(e.target); flushText(); } else if (openId && e.target.id === 'evNewNeed') addTypedNeed(); });
   sheet.addEventListener('keydown', (e) => { if (openId && e.target.id === 'evNewNeed' && e.key === 'Enter' && !e.isComposing && e.target.value.trim()) { e.preventDefault(); addTypedNeed(); } }); // without text, Enter leaves the field (edmenu.js)
   sheet.addEventListener('input', (ev) => {
@@ -227,6 +233,7 @@ export function initEventEditor() {
     else if (b.hasAttribute('data-discard')) discardEdits(() => Promise.all([flushText(), addTypedNeed()]), closeEventEditor);
     else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
     else if (b.hasAttribute('data-allday')) change({ start: '', end: '', endNext: '' }, 'evDate');
+    else if (b.dataset.ask) { const k = b.dataset.ask; await setAsk(openId, k, b.getAttribute('aria-pressed') !== 'true'); sheet.querySelector(`[data-ask="${k}"]`)?.focus(); }
     else if (b.hasAttribute('data-addneed')) { addTypedNeed(); sheet.querySelector('#evNewNeed')?.focus(); }
     else if (b.dataset.stepdone) tickNeed(b.dataset.stepdone);
     else if (b.dataset.goto) { flushText(); addTypedNeed(); openEditor(b.dataset.goto); }
@@ -272,7 +279,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     d.addEventListener('notatime', (e) => d.wrongTime(e));
   }
   const dayBefore = BIRTHDAY_REMINDER;
-  const st = { type, reminder: type === 'birthday' ? dayBefore : null, place: '', link: '', repeat, cat, needs: [], need: '' };
+  const st = { type, reminder: type === 'birthday' ? dayBefore : null, place: '', link: '', repeat, cat, needs: [], need: '', ask: { time: false, place: false } };
   if (start && !end) ({ end, endNext } = timeSpan(start, 60));
   // Text that is not a time, or an end that is not possible, stays in its field, with the reason, until it is right.
   let badStart = '', badEnd = '', msg = '';
@@ -291,8 +298,8 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}" tabindex="${st.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
-      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : placeRow('ne', st.place, 'Where? (optional)')}`}
+      <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday, st.ask.time)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
+      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : placeRow('ne', st.place, 'Where? (optional)', st.ask.place)}`}
       <div class="fld"><span id="neNeedsLbl">Requirements</span><ul class="rows" id="neNeeds"></ul>${addNeedRow('ne')}</div>
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;
@@ -337,7 +344,8 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     }
     const allDay = !(start || badStart || badEnd);
     d.querySelector('[data-allday]').hidden = allDay;
-    d.querySelector('[data-alldaynote]').hidden = !allDay;
+    d.querySelector('[data-alldaynote]').hidden = !allDay || st.ask.time;
+    d.querySelector('[data-ask="time"]').hidden = !allDay;
     d.querySelector('[data-nextday]').hidden = !endNext || !!(badStart || badEnd);
     d.querySelector('#neWhenMsg').textContent = msg;
   };
@@ -370,7 +378,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     addTyped();
     saving = true;
     const added = await addEvent({ title: name.value, event: { type: st.type, link }, date: v('neDate'), time: timed && start ? { start, end, endNext } : null,
-      place: v('nePlace').trim(), needs: st.needs, repeat: timed ? st.repeat : '', cat: timed ? st.cat : '', reminder: st.reminder }, {});
+      place: v('nePlace').trim(), needs: st.needs, ask: st.ask, repeat: timed ? st.repeat : '', cat: timed ? st.cat : '', reminder: st.reminder }, {});
     saving = false;
     if (added) closeWindow(d); // not added: Cancel in the backup question, so the text stays
   };
@@ -381,6 +389,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     const b = e.target.closest('button');
     if (b && b.dataset.menu) { openOptions(b.dataset.menu, b); return; }
     if (b && b.hasAttribute('data-x')) { closeWindow(d); return; }
+    if (b && b.dataset.ask) { const k = b.dataset.ask; st.ask[k] = !st.ask[k]; b.outerHTML = askChip(k, st.ask[k], false); showTimes(); d.querySelector(`[data-ask="${k}"]`).focus(); return; }
     if (b && b.hasAttribute('data-addneed')) { addTyped(); d.querySelector('#neNewNeed').focus(); return; }
     if (b && b.dataset.delneed) { st.needs.splice(+b.dataset.delneed, 1); showNeeds(); d.querySelector('#neNewNeed').focus(); return; }
     if (b && b.hasAttribute('data-allday')) { setTime('start', ''); d.querySelector('#neDate').focus(); return; }

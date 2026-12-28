@@ -1351,3 +1351,11 @@ button.chip.dl7:hover { border-color: var(--accent); }
   .day:has(.evc.notready):has(.mk > span + span) .evs { display: flex; }
   .day:has(.evc.notready) .mk > span + span { display: none; }
 }
+
+/* ---------- "Time not known yet" / "Place not known yet" beside the empty field of an event ---------- */
+.askrow { display: flex; align-items: center; gap: 10px; }
+.askrow:not(:has(> :not([hidden]))) { display: none; }
+.chip.ask { min-height: 28px; color: var(--muted); }
+.chip.ask[aria-pressed="true"] { border: 1.5px dashed var(--soon); background: none; color: var(--soon); }
+.chip.ask[hidden] { display: none; }
+@media (pointer: coarse) { .chip.ask { min-height: 36px; padding-inline: 12px; } }

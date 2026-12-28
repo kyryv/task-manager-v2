@@ -38,6 +38,8 @@ export function demoData() {
     { id: 'n2', title: 'Print the ticket', cat: 'uni', parent: 'e8', due: d(1), order: 2 },
     { id: 'n3', title: 'Buy tickets', cat: 'personal', parent: 'e6', status: 'done', closedAt: now - 3 * 864e5, order: 1 },
     { id: 'n4', title: 'Ask Olena to come', cat: 'personal', parent: 'e6', due: d(3), order: 2 },
+    { id: 'asktimee9', title: 'Schedule “Dinner with Olena”', cat: 'personal', parent: 'e9', due: d(2), order: 1 },
+    { id: 'askplacee9', title: 'Find a place for “Dinner with Olena”', cat: 'personal', parent: 'e9', order: 2 },
     { id: 'n5', title: 'Bring the X-ray', cat: 'personal', parent: 'e2', order: 1 },
   ].map((t) => norm({ created: now, ...t }));
   const folders = normCats([
@@ -56,6 +58,7 @@ export function demoData() {
     { id: 'e5', title: 'Mom’s birthday', type: 'birthday', date: d(4) },
     { id: 'e6', title: 'Concert', type: 'offline', date: d(5), start: '20:00', end: '22:30', cat: 'personal', needn4: 2 },
     { id: 'e8', title: 'Marketing conference', type: 'offline', date: d(2), start: '09:00', end: '17:00', cat: 'uni', place: 'Prague', needn1: 3, needn2: 1 },
+    { id: 'e9', title: 'Dinner with Olena', type: 'offline', date: d(3), cat: 'personal' },
     { id: 'e7', title: 'NYE party', type: 'offline', date: d(17), start: '21:00', end: '23:59', cat: 'personal' },
   ].map((e) => normEvent({ created: now, ...e }));
   const goals = [

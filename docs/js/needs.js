@@ -5,7 +5,7 @@
 //   need<task id> = '2026-12-28'   the event repeats: the date of the event that the task is for now
 // Versions from 1.0.96 on, which do not know these fields, keep them. A field that is lost only makes the date a fixed one.
 // In a repeating event, a task that repeats comes back for the next date after it is done. One that does not is needed once.
-import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, parseSpec, stepsOf } from './model.js?v=1.0.124';
+import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsOf } from './model.js?v=1.0.124';
 
 export const NEEDS_MAX = 15; // older versions keep at most 20 fields that they do not know
 const isDay = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
@@ -40,6 +40,39 @@ export function leadText(n) {
   if (n === null) return '';
   if (!n) return 'on the day';
   return n % 7 ? `${n} ${n === 1 ? 'day' : 'days'} before` : `${n / 7} ${n === 7 ? 'week' : 'weeks'} before`;
+}
+
+/* ---------- the time or the place is not known yet ---------- */
+// "Schedule “Dinner”" and "Find a place for “Dinner”": requirements that are done when the event gets its time or place.
+// They are known by the start of their id, so no new field is needed. Older versions show them as normal requirements.
+const ASKS = { time: { field: 'start', title: (s) => `Schedule “${s}”`, fits: (e) => e.type !== 'birthday' }, place: { field: 'place', title: (s) => `Find a place for “${s}”`, fits: (e) => e.type === 'offline' } };
+export const ASK_KINDS = Object.keys(ASKS);
+export const askKind = (t) => ((t.parent && /^ask(time|place)./.exec(t.id)) || [])[1] || '';
+const askTitle = (kind, e) => ASKS[kind].title(e.title.length > 200 ? e.title.slice(0, 198) + '…' : e.title);
+export const canAsk = (e, kind) => ASKS[kind].fits(e) && !e[ASKS[kind].field];
+// The open task that waits for the time or the place of the event. An answered one is a normal task (another device can be older).
+export const askOf = (e, kind, tasks) => (canAsk(e, kind) ? tasks.find((t) => t.parent === e.id && isActive(t) && askKind(t) === kind) : null) || null;
+export const asksFor = (e, t) => { const k = askKind(t); return k && t.parent === e.id && isActive(t) && canAsk(e, k) ? k : ''; };
+// → the task, as new or open again
+export function ask(e, kind, tasks, { order = 0, now = Date.now() }) {
+  const was = tasks.find((t) => t.parent === e.id && askKind(t) === kind), id = `ask${kind}${e.id}`;
+  return { ...(was || norm({ id: tasks.some((t) => t.id === id) ? `ask${kind}${newId()}` : id, created: now, order })), title: askTitle(kind, e), parent: e.id, cat: e.cat, repeat: '', status: 'active', closedAt: 0, updated: now };
+}
+// The event `was` is now `e`: its time or place was given (done), taken away (open again), or cannot be asked any more. The title follows the event.
+// tasks: all; out: what changes already. → out with these too
+function settle(was, e, tasks, out, now) {
+  if (e.status === 'deleted') return out;
+  const by = new Map(out.map((t) => [t.id, t]));
+  new Map([...tasks, ...out].map((t) => [t.id, t])).forEach((t) => {
+    const kind = askKind(t); if (!kind || t.parent !== e.id || t.status === 'deleted') return;
+    const has = !!e[ASKS[kind].field], open = isActive(t); let n = t;
+    if (was.title !== e.title && t.title === askTitle(kind, was)) n = { ...n, title: askTitle(kind, e) };
+    if (open && has) n = { ...n, status: 'done', closedAt: now };
+    else if (open && !ASKS[kind].fits(e)) n = { ...n, status: 'deleted', closedAt: now };
+    else if (!open && !has && was[ASKS[kind].field] && ASKS[kind].fits(e)) n = { ...n, status: 'active', closedAt: 0 };
+    if (n !== t) by.set(t.id, { ...n, updated: now });
+  });
+  return [...by.values()];
 }
 
 /* ---------- is the event ready? ---------- */
@@ -97,6 +130,7 @@ export function missedNeed(e, t, today) {
 // The event `was` is now `e`, and its date `day` went to `to`. What happens to a requirement? `at` = the date it is for.
 // → { task, value }; task null = it is not needed any more
 function fit(was, e, t, { day, to, today, at = '' }) {
+  if (askKind(t)) return { task: t }; // once for the event, with a date of its own
   const lead = leadOf(was, t, today), back = comesBack(was, t), d = at || (back ? dayFor(was, t, today) : day);
   if (!e.repeat) {
     if (back && d > day) return { task: { ...t, repeat: '', status: 'done', closedAt: 0 } }; // it was done for that day
@@ -124,7 +158,7 @@ export function follow(was, e, tasks, { day = was.date, to = e.date, today, now 
     event = withNeed(event, t.id, r.value);
     if (!same(r.task, t)) out.set(t.id, { ...r.task, updated: now });
   });
-  return { event, tasks: [...out.values()], added: [] };
+  return { event, tasks: settle(was, e, tasks, [...out.values()], now), added: [] };
 }
 // Some dates of a series became an event of their own (series.js): `first` keeps the others, `fresh` has the date `day`, now `to`.
 // Each of them gets its requirements. → { events, tasks, added }
@@ -147,13 +181,13 @@ export function split(was, [first, fresh], tasks, { day, to, today, now = Date.n
   const own = new Set([...goes, ...copies].map((t) => needKey(t.id)));
   Object.keys(mine).forEach((k) => { if (isKey(k) && !own.has(k)) { mine = { ...mine }; delete mine[k]; } });
   const moved = new Set(goes.map((t) => t.id));
-  return { events: [r.event, mine], tasks: [...r.tasks.filter((t) => !moved.has(t.id)), ...goes, ...copies], added: copies.map((t) => t.id) };
+  return { events: [r.event, mine], tasks: settle(was, mine, tasks.filter((t) => !moved.has(t.id)), [...r.tasks.filter((t) => !moved.has(t.id)), ...goes, ...copies], now), added: copies.map((t) => t.id) };
 }
 // The event goes to Trash. Its open requirements go with it, or stay as normal tasks (`keep`). The same moment for all: Restore finds them again.
 export function gone(e, tasks, { keep = false }) {
   const out = [], at = e.updated;
   const walk = (id) => stepsOf(id, tasks).filter(isActive).forEach((k) => { out.push({ ...k, status: 'deleted', closedAt: at, updated: at }); walk(k.id); });
-  if (keep) stepsOf(e.id, tasks).filter(isActive).forEach((t) => out.push({ ...t, parent: '', repeat: '', updated: at })); else walk(e.id);
+  if (keep) stepsOf(e.id, tasks).filter(isActive).forEach((t) => out.push(askKind(t) ? { ...t, status: 'deleted', closedAt: at, updated: at } : { ...t, parent: '', repeat: '', updated: at })); else walk(e.id);
   return out;
 }
 export const wentWith = (e, tasks) => {

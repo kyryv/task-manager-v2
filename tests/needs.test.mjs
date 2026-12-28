@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { norm, normEvent, isRoot, isActive, addDays, daysBetween, nextDayOf, occursOn, stepsOf } from '../docs/js/model.js';
-import { attach, comesBack, completeNeed, dayFor, doneFor, follow, gone, leadOf, leadText, missedNeed, needFor, needKey, needState, repeatFor, split, waitsFor, wentWith, withNeed } from '../docs/js/needs.js';
+import { ask, askKind, askOf, asksFor, attach, comesBack, completeNeed, dayFor, doneFor, follow, gone, leadOf, leadText, missedNeed, needFor, needKey, needState, repeatFor, split, waitsFor, wentWith, withNeed } from '../docs/js/needs.js';
 import { parseNeed } from '../docs/js/parse.js';
 import { planChange } from '../docs/js/series.js';
 import { loud, remember } from '../docs/js/merge.js';
@@ -104,6 +104,39 @@ test('the small fields make no noise between devices, and there is room for them
   assert.equal(needKey('a-b'), ''); // an odd id has no field, but the requirement works
   let e = event(); for (let i = 0; i < 15; i++) e = withNeed(e, 'mabc' + i, 7);
   assert.equal(Object.keys(normEvent(e)).filter((k) => /^need/.test(k)).length, 15);
+});
+// The time or the place is not known yet.
+const asked = (e, kinds = ['time', 'place'], tasks = []) => kinds.map((k) => ask(e, k, tasks, { now: NOW }));
+const change = (e, patch, tasks) => { const n = normEvent({ ...e, ...patch }), r = follow(e, n, tasks, { today: TODAY, now: NOW }); return [r.event, put(tasks, r.tasks)]; };
+test('"time not known yet" is done when the event gets its time, and open again when the time is taken away', () => {
+  const e = event({ title: 'Dinner' }), tasks = asked(e);
+  assert.deepEqual(tasks.map((t) => t.title), ['Schedule “Dinner”', 'Find a place for “Dinner”']);
+  assert.equal(Object.keys(tasks[0]).length, Object.keys(norm({})).length); // no new task field
+  assert.equal(needState(e, e.date, tasks, TODAY).open, 2);
+  const [e1, t1] = change(e, { start: '19:00', end: '21:00' }, tasks);
+  assert.deepEqual(t1.map((t) => t.status), ['done', 'active']);
+  const [e2, t2] = change(e1, { place: 'Prague' }, t1);
+  assert.equal(needState(e2, e2.date, t2, TODAY).state, 'ready');
+  assert.deepEqual(change(e2, { start: '', end: '' }, t2)[1].map((t) => t.status), ['active', 'done']);
+  assert.equal(change(e, { desc: 'x' }, tasks)[1][0].status, 'active');
+});
+test('asking again opens the same task; its title follows the event; a kind that has no place or time drops it', () => {
+  const e = event({ title: 'Dinner' }), tasks = asked(e), [e1, t1] = change(e, { title: 'Lunch' }, tasks);
+  assert.equal(t1[0].title, 'Schedule “Lunch”');
+  assert.equal(ask(e1, 'time', t1.map((t) => ({ ...t, status: 'deleted' })), { now: NOW }).id, tasks[0].id);
+  assert.deepEqual(change(e1, { type: 'online' }, t1)[1].map((t) => t.status), ['active', 'deleted']);
+  assert.deepEqual(change(e1, { type: 'birthday' }, t1)[1].map((t) => t.status), ['deleted', 'deleted']);
+  assert.equal(asksFor({ ...e, start: '10:00' }, tasks[0]), ''); // an older version gave the time: now it can be ticked
+  assert.equal(askKind({ ...tasks[0], parent: '' }), '');
+  assert.deepEqual(gone({ ...e, status: 'deleted', updated: NOW }, tasks, { keep: true }).map((t) => t.status), ['deleted', 'deleted']);
+});
+test('a repeating event: it is asked once, and the time of one date does not answer it for the others', () => {
+  const one = event({ date: '2026-12-31' }), tasks = asked(one, ['time']), [e, t] = change(one, { repeat: '1w' }, tasks);
+  assert.equal(t[0].repeat, '');
+  const run = (scope) => { const p = planChange(e, '2027-01-07', scope, { start: '10:00', end: '11:00' }, 'f', NOW), way = { day: '2027-01-07', to: p.day, today: TODAY, now: NOW };
+    return put(t, (p.added.length ? split(e, p.events, t, way) : follow(e, p.events[0], t, way)).tasks); };
+  assert.deepEqual([run('one')[0].status, run('all')[0].status], ['active', 'done']);
+  assert.ok(askOf(e, 'time', t));
 });
 // Random series: after any change of some or all dates, each event has its own requirements, none is lost, none is there twice.
 test('random changes of a series keep the requirements with the right dates', () => {
