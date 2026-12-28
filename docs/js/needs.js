@@ -5,7 +5,7 @@
 //   need<task id> = '2026-12-28'   the event repeats: the date of the event that the task is for now
 // Versions from 1.0.96 on, which do not know these fields, keep them. A field that is lost only makes the date a fixed one.
 // In a repeating event, a task that repeats comes back for the next date after it is done. One that does not is needed once.
-import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsOf } from './model.js?v=1.0.125';
+import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsOf } from './model.js?v=1.0.126';
 
 export const NEEDS_MAX = 15; // older versions keep at most 20 fields that they do not know
 const isDay = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
