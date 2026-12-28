@@ -1,17 +1,17 @@
 // Task editor (side sheet, mockup D). Saves as you go; × takes the changes back, "Close" keeps them. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.124';
-import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, repeatNeed, needRepeat, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.124';
-import { parseQuick } from './parse.js?v=1.0.124';
-import { formatDay, formatHeading, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.124';
-import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.124';
-import { stepRows } from './needview.js?v=1.0.124';
-import { icon } from './icons.js?v=1.0.124';
-import { showToast } from './toast.js?v=1.0.124';
-import { halfTyped } from './timepick.js?v=1.0.124';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.124';
-import { toggleWithHamster } from './hamster.js?v=1.0.124';
-import { remember, giveBack } from './focus.js?v=1.0.124';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.124';
+import { state, set, subscribe } from './state.js?v=1.0.125';
+import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, repeatNeed, needRepeat, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.125';
+import { parseQuick } from './parse.js?v=1.0.125';
+import { formatDay, formatHeading, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.125';
+import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.125';
+import { stepRows } from './needview.js?v=1.0.125';
+import { icon } from './icons.js?v=1.0.125';
+import { showToast } from './toast.js?v=1.0.125';
+import { halfTyped } from './timepick.js?v=1.0.125';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.125';
+import { toggleWithHamster } from './hamster.js?v=1.0.125';
+import { remember, giveBack } from './focus.js?v=1.0.125';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.125';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
