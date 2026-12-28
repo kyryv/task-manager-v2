@@ -28,11 +28,13 @@ function statusIcon(t) {
   if (t.due) return ['deadline', 'soon', 'Complete']; // deadline flags are always yellow (user request)
   return [askIcon(t) || 'task', 'muted', 'Complete'];
 }
+// data-part: a click on this part of a row or block opens the editor with that part ready to change (panels.js).
 export function folderMark(t) {
   const f = folderOf(t.cat);
   if (!f) return '';
-  if (folderDisplay() === 'colour') return `<span class="fbar" style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
-  return `<span class="fic" style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
+  const at = t.parent && (taskById(t.parent) || state.events.some((e) => e.id === t.parent && e.status !== 'deleted')) ? '' : ' data-part="folder"'; // a step lives in the folder of its main item
+  if (folderDisplay() === 'colour') return `<span class="fbar"${at} style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
+  return `<span class="fic"${at} style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
 }
 // calm = not red, also with an old plan date: a deadline of today is still in time. skip = a late repeating task gets "Skip to …".
 function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {}) {
@@ -42,7 +44,7 @@ function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {
   const to = skip && t.repeat ? (ev ? missedNeed(ev, t, state.today) : skipMissed(t, state.today, state.monthDays[t.id])) : null;
   const p = progressOf(t, state.tasks);
   const meta = [
-    time && `<span class="m">${icon('time', 16)}${time.start}</span>`,
+    time && `<span class="m" data-part="time">${icon('time', 16)}${time.start}</span>`,
     hasReminder('task', t) && `<span class="m" title="Reminder set">${icon('reminder', 16)}</span>`,
     t.repeat && `<span class="m">${icon('repeat', 16)}${esc(repeatLabel(t.repeat))}</span>`,
     p.all && `<span class="m">${p.done}/${p.all}</span>`,
@@ -141,12 +143,12 @@ function schedule(tasks, events) {
     if (ev) {
       const n = needsOn(ev, sel), line = h >= 52; // room for a third line
       return `<div class="blk ev${needCls(n)}${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick role="group" aria-label="${esc(ev.title)}, event, ${ev.start}–${endOf(ev)}${n ? ', ' + (n.open ? 'not ready: ' : '') + needWords(n) : ''}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i>${ev.endNext ? '' : '<i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
-        <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm">${fromMin(s)}–${ev.endNext || fromMin(e)}${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span>${line && n && n.open ? needMark(n) : ''}</span>${line && n && n.open ? '' : needMark(n, { short: true })}${folderMark(ev)}</div>`;
+        <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm"><span data-part="time">${fromMin(s)}–${ev.endNext || fromMin(e)}</span>${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span>${line && n && n.open ? needMark(n) : ''}</span>${line && n && n.open ? '' : needMark(n, { short: true })}${folderMark(ev)}</div>`;
     }
     const [ic, cls] = statusIcon(t), moment = isMoment(t);
     return `<div class="blk${moment ? ` moment${cls === 'overdue' ? ' late' : ''}` : ''}${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick role="group" aria-label="${esc(t.title)}, in the schedule" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">${moment ? '' : '<i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
       <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon(ic, 16)}</button>
-      <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm">${moment ? 'due ' : ''}${fromMin(s)}${moment ? '' : '–' + fromMin(e)}</span></span>${folderMark(t)}</div>`;
+      <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm"><span data-part="time">${moment ? 'due ' : ''}${fromMin(s)}${moment ? '' : '–' + fromMin(e)}</span></span></span>${folderMark(t)}</div>`;
   }).join('');
   let now = '';
   if (sel === state.today) {

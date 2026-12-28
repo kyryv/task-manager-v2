@@ -99,7 +99,8 @@ function tickNeed(id) {
   else toggleWithHamster(id);
 }
 
-export function openEventEditor(id, day = '') {
+// at: the same as in openEditor
+export function openEventEditor(id, day = '', at = '') {
   if (!find(id)) return;
   if (editorOpen()) closeEditor();
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'event' })); // the goal editor lets go of the sheet
@@ -108,7 +109,8 @@ export function openEventEditor(id, day = '') {
   startEdits(id);
   render();
   sheet.hidden = false;
-  sheet.querySelector('#evTitle').focus();
+  const chip = at === 'folder' && sheet.querySelector('#edFolderChip');
+  if (chip) menuFor('folder', chip); else (at === 'time' && sheet.querySelector('#evStart') || sheet.querySelector('#evTitle')).focus();
 }
 export function closeEventEditor() {
   if (!openId) return;

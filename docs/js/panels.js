@@ -147,10 +147,11 @@ export function initPanels() {
     const sk = e.target.closest('[data-skipto]');
     if (sk) { skipToNow(sk.dataset.skipto); return; }
     if (e.target.closest('[data-undated]')) { set({ showUndated: !state.showUndated }); return; }
+    const at = e.target.closest('[data-part]')?.dataset.part; // the folder or the time of the row was clicked
     const oe = e.target.closest('[data-open-event]');
-    if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent, oe.dataset.on); return; }
+    if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent, oe.dataset.on, at); return; }
     const op = e.target.closest('[data-open]');
-    if (op && !e.target.closest('button')) { openEditor(op.dataset.open); return; }
+    if (op && !e.target.closest('button')) { openEditor(op.dataset.open, at); return; }
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const act = b.dataset.act;

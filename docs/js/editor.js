@@ -19,7 +19,8 @@ const find = (id) => state.tasks.find((t) => t.id === id);
 const eventOf = (t) => (t.parent && !find(t.parent) ? state.events.find((e) => e.id === t.parent && e.status !== 'deleted') : null); // the task is a requirement of this event
 let openId = '', lastFocus = null, timer = 0, alive = null; // alive: the open task as it was before somebody deleted it
 
-export function openEditor(id) {
+// at: 'folder' = with the list of folders open, 'time' = with the start time selected
+export function openEditor(id, at = '') {
   if (!find(id)) return;
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'task' })); // the event editor lets go of the sheet
   lastFocus = remember();
@@ -30,7 +31,8 @@ export function openEditor(id) {
   set({ editing: id });
   render();
   sheet.hidden = false;
-  sheet.querySelector('#edTitle').focus();
+  const chip = at === 'folder' && sheet.querySelector('#edFolderChip');
+  if (chip) menuFor('folder', chip); else sheet.querySelector(at === 'time' ? '#edStart' : '#edTitle').focus();
 }
 export function closeEditor() {
   if (!openId) return;
