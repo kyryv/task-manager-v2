@@ -3,7 +3,7 @@
 import { state, savePrefs } from './state.js?v=1.0.123';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.123';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.123';
-import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.123';
+import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay, newNeeds, needsOf, tickedNeed, renamedNeed, needText, isNeed, NEEDS_MAX } from './model.js?v=1.0.123';
 import { joinNotes } from './merge.js?v=1.0.123';
 import { showToast } from './toast.js?v=1.0.123';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.123';
@@ -323,7 +323,7 @@ function makeEvent(p, ctx) {
     id: p.id || newId(), title, type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
     date: typedDay(p, ctx.date || state.today, state.today),
     ...(!p.time ? { start: '', end: '' } : p.time.end ? { start: p.time.start, end: p.time.end, endNext: p.time.endNext } : timeSpan(p.time.start, p.time.minutes)),
-    cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: [p.desc, rest].filter(Boolean).join('\n'),
+    cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: [p.desc, rest].filter(Boolean).join('\n'), ...newNeeds(p.needs || []),
   });
 }
 const reminderOf = (p, e, now = Date.now()) => (p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []); // p.reminder: { before, at }
@@ -415,6 +415,26 @@ export async function removeEvent(id, day) {
   const e = findEvent(id); if (!e) return null;
   return changeDates(id, day, { status: 'deleted' }, { title: `Delete “${short(e.title)}”?`, said: says(e, 'Deleted ', '') });
 }
+// What an event needs, for its date `day` (model.js: needsOf). The list is the same for all dates; the ticks are not.
+export function addNeed(id, day, text) {
+  const e = findEvent(id); if (!e || !needText(text)) return false;
+  if (needsOf(e, day).length >= NEEDS_MAX) { showToast(`An event holds ${NEEDS_MAX} requirements`); return false; }
+  return updateEvent(id, newNeeds([text]), `Added “${short(needText(text))}” to “${short(e.title)}”`);
+}
+export function tickNeed(id, day, key) {
+  const e = findEvent(id), n = e && needsOf(e, day).find((x) => x.key === key); if (!n) return false;
+  return updateEvent(id, { [key]: tickedNeed(e, key, day, !n.done) }, `${n.done ? 'Open again' : 'Ready'}: “${short(n.text)}”`);
+}
+export function removeNeed(id, day, key) {
+  const e = findEvent(id), n = e && needsOf(e, day).find((x) => x.key === key); if (!n) return false;
+  return updateEvent(id, { [key]: undefined }, `Removed “${short(n.text)}”`);
+}
+// Typed texts: { key: text }. An empty one is no change.
+export function renameNeeds(id, day, texts) {
+  const e = findEvent(id); if (!e) return undefined;
+  const now = needsOf(e, day), patch = Object.fromEntries(now.filter((n) => needText(texts[n.key] || '') && needText(texts[n.key]) !== n.text).map((n) => [n.key, renamedNeed(e, n.key, texts[n.key])]));
+  return Object.keys(patch).length ? updateEvent(id, patch) : undefined;
+}
 // Some dates of a series get their own title, notes, place, folder and reminder: they become an event of their own.
 export async function separateDates(id, day) {
   const e = findEvent(id); if (!e) return null;
@@ -462,6 +482,7 @@ const FIELD_WORDS = { title: 'Title', desc: 'Notes', date: 'Date', due: 'Deadlin
   goal: 'Goal', place: 'Place', link: 'Link', target: 'Amount', unit: 'Unit', before: 'Reminder', at: 'Reminder', time: 'Reminder', off: 'Reminder' };
 const STATE_WORDS = { active: 'open', done: 'completed', deleted: 'in Trash', paused: 'paused' };
 function inWords(field, v) {
+  if (isNeed(field)) { const [n] = needsOf({ [field]: v }, ''); return n ? `“${short(n.text)}”${n.done ? ' (ready)' : ''}` : 'none'; }
   if (field === 't') return v ? v.start : 'none';
   if (field === 'date' || field === 'due') return v ? formatDay(v, state.today) : 'none';
   if (field === 'repeat') return v ? repeatLabel(v) : 'none';
@@ -507,7 +528,7 @@ export async function bothChanged(list) {
     list.forEach((c) => {
       const said = new Set();
       c.fields.forEach((f) => {
-        const word = FIELD_WORDS[f.field] || 'Details'; if (said.has(word)) return; said.add(word);
+        const word = isNeed(f.field) ? 'Requirement' : FIELD_WORDS[f.field] || 'Details'; if (said.has(word) && !isNeed(f.field)) return; said.add(word);
         const [a, b] = (f.newer === 'mine' ? [f.mine, f.other] : [f.other, f.mine]).map((v) => inWords(f.field, v));
         lines.push(`${list.length > 1 ? `“${short(nameOf(c))}” · ` : ''}${word}: ${f.field === 'desc' ? 'the texts of both devices are kept.' : a && b ? `${a} is newer and stays. The other change was ${b}.` : 'the newer change stays.'}`);
       });

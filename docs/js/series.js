@@ -2,7 +2,7 @@
 // A series is one record with a repeat rule, `skip` (days that are left out) and `until` (its last day). "Only this
 // date" leaves the day out and makes a single event of it. "This and later dates" ends the series before that day and
 // makes a second one. No date gets lost: every date is in one of the two records.
-import { addDays, addMonths, daysBetween, isSeries, lastOnRule, makeSpec, nextDayOf, nextOnRule, normEvent, occursOn, onRule, parseD, parseSpec } from './model.js?v=1.0.123';
+import { addDays, addMonths, daysBetween, isSeries, lastOnRule, makeSpec, moveTicks, nextDayOf, nextOnRule, normEvent, occursOn, onRule, parseD, parseSpec } from './model.js?v=1.0.123';
 
 const weekday = (d) => parseD(d).getDay();
 const monday = (d) => addDays(d, -((weekday(d) + 6) % 7));
@@ -96,8 +96,9 @@ export function planChange(e, day, scope, patch, id, now = Date.now()) {
   if (!occursOn(e, day)) return null; // changed meanwhile, on another device
   const { date, ...rest } = patch, to = date || day, gone = rest.status === 'deleted', rule = 'repeat' in rest;
   const made = (rec, d, first = null) => (first
-    ? { events: [normEvent({ ...first, updated: now }, now), normEvent({ ...rec, id, created: now, updated: now }, now)], added: [id], id, day: d }
-    : { events: [normEvent({ ...rec, id: e.id, updated: now }, now)], added: [], id: e.id, day: d });
+    ? { events: [normEvent({ ...first, updated: now }, now), ticked({ ...rec, id, created: now, updated: now }, d)], added: [id], id, day: d }
+    : { events: [ticked({ ...rec, id: e.id, updated: now }, d)], added: [], id: e.id, day: d });
+  const ticked = (rec, d) => moveTicks(e, normEvent(rec, now), day, d); // what is ready for `day` stays ready
   if (scope === 'one') {
     if (!before(e, day) && !after(e, day)) return made(gone ? { ...e, ...rest } : { ...e, repeat: '', ...rest, date: to }, to); // its only date
     return made({ ...e, repeat: '', ...rest, date: to }, to, { ...e, skip: [...(e.skip || []), day] });

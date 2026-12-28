@@ -8,6 +8,7 @@ import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf,
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.123';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.123';
 import { hasReminder } from './reminders.js?v=1.0.123';
+import { needsMark } from './day.js?v=1.0.123';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.123';
 import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.123';
 import { showToast, noteToast } from './toast.js?v=1.0.123';
@@ -183,7 +184,7 @@ function habitRow(h) {
 // An event in its folder: the next day it happens. Events that are over are in the Calendar only.
 function eventRow({ e, day }) {
   const now = day === state.today && e.start;
-  const info = [!now && e.start && `<span class="wt">${e.start}</span>`, e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
+  const info = [!now && e.start && `<span class="wt">${e.start}</span>`, needsMark(e, day), e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
     hasReminder('event', e) && `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`].filter(Boolean).join('');
   return `<li class="trow" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" data-on="${day}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
     <span class="title">${esc(e.title)}</span><span class="wc">${now || formatDay(day, state.today)}</span><span class="wi">${info}</span></li>`;

@@ -45,11 +45,11 @@ export function demoData() {
   ]);
   const events = [
     { id: 'e1', title: 'Team call', type: 'online', date: T, start: '10:00', end: '11:00', cat: 'work', link: 'https://meet.example.com/team' },
-    { id: 'e2', title: 'Dentist', type: 'offline', date: T, start: '15:00', end: '16:30', cat: 'personal', place: 'Smile Clinic' },
+    { id: 'e2', title: 'Dentist', type: 'offline', date: T, start: '15:00', end: '16:30', cat: 'personal', place: 'Smile Clinic', needdemo01: 'x|Register online', needdemo02: '|Bring the insurance card', needdemo03: '|Bring the X-ray' },
     { id: 'e3', title: 'Anna’s birthday', type: 'birthday', date: T },
     { id: 'e4', title: 'Lecture', type: 'online', date: d(-7), start: '09:00', end: '10:30', cat: 'uni', repeat: '1w' },
     { id: 'e5', title: 'Mom’s birthday', type: 'birthday', date: d(4) },
-    { id: 'e6', title: 'Concert', type: 'offline', date: d(5), start: '20:00', end: '22:30', cat: 'personal' },
+    { id: 'e6', title: 'Concert', type: 'offline', date: d(5), start: '20:00', end: '22:30', cat: 'personal', needdemo01: 'x|Buy the tickets', needdemo02: '|Print the tickets' },
     { id: 'e7', title: 'NYE party', type: 'offline', date: d(17), start: '21:00', end: '23:59', cat: 'personal' },
   ].map((e) => normEvent({ created: now, ...e }));
   const goals = [
