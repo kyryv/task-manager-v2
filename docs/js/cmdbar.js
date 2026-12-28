@@ -1,16 +1,16 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.123';
-import { formatHeading, formatDay, isOverdue, newItemDay, typedDay, endOf, timeSpan, fitChips } from './model.js?v=1.0.123';
-import { icon } from './icons.js?v=1.0.123';
-import { showToast } from './toast.js?v=1.0.123';
-import { parseQuick, parseHabit, parseQuest, saidKind, splitLines } from './parse.js?v=1.0.123';
-import { matchItem, findPlaces, byFit } from './search.js?v=1.0.123';
-import { addTask, addEvent, addMany } from './actions.js?v=1.0.123';
-import { presetFolder } from './folders.js?v=1.0.123';
-import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.123';
-import { windowOpen } from './ui.js?v=1.0.123';
-import { openEventEditor, newEvent, BIRTHDAY_REMINDER } from './eventeditor.js?v=1.0.123';
-import { occursOn, addDays } from './model.js?v=1.0.123';
+import { state, set } from './state.js?v=1.0.124';
+import { formatHeading, formatDay, isOverdue, newItemDay, typedDay, endOf, timeSpan, fitChips } from './model.js?v=1.0.124';
+import { icon } from './icons.js?v=1.0.124';
+import { showToast } from './toast.js?v=1.0.124';
+import { parseQuick, parseHabit, parseQuest, saidKind, splitLines } from './parse.js?v=1.0.124';
+import { matchItem, findPlaces, byFit } from './search.js?v=1.0.124';
+import { addTask, addEvent, addMany } from './actions.js?v=1.0.124';
+import { presetFolder } from './folders.js?v=1.0.124';
+import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.124';
+import { windowOpen } from './ui.js?v=1.0.124';
+import { openEventEditor, newEvent, BIRTHDAY_REMINDER } from './eventeditor.js?v=1.0.124';
+import { occursOn, addDays } from './model.js?v=1.0.124';
 const newDay = () => newItemDay(state.selected, state.today); // the day of an item typed without one
 // The folder of a new item: the typed one, else the folder that is open in Folders (only while that panel is on the
 // screen), else the filter. The preview shows its name.
@@ -37,9 +37,9 @@ const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice
 const pastHtml = (p) => { const d = [p.date, p.due].find((x) => x && x < state.today); return d && !p.repeat ? `<span class="bad">${formatDay(d, state.today)} is in the past</span>` : ''; };
 const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`;
 const addMinutesLabel = (t) => { const [h, m] = t.start.split(':').map(Number); const x = Math.min(1439, h * 60 + m + t.minutes); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-import { openEditor } from './editor.js?v=1.0.123';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.123';
-import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.123';
+import { openEditor } from './editor.js?v=1.0.124';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.124';
+import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.124';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
