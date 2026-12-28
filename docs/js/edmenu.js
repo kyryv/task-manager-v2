@@ -49,13 +49,13 @@ function folderChoices(sel, none, noneIcon) {
 function menuItems(name, spec) {
   if (name === 'folder') return { title: 'Folder', items: folderChoices(spec.cat, spec.none || 'Inbox (no folder)', spec.noneIcon || 'inbox') };
   if (name === 'repeat') {
-    const opts = REPEATS.some(([v]) => v === spec.repeat) ? REPEATS : [...REPEATS, [spec.repeat, repeatLabel(spec.repeat)]];
+    const opts = spec.repeats || (REPEATS.some(([v]) => v === spec.repeat) ? REPEATS : [...REPEATS, [spec.repeat, repeatLabel(spec.repeat)]]);
     return { title: 'Repeat', items: opts.map(([v, label]) => ({ v, label, on: v === spec.repeat })) };
   }
   const c = reminderChoices(spec.kind, spec.id, spec.draft);
   return { title: 'Reminder', items: c.opts.map(([v, label]) => ({ v, label, on: v === c.cur })), at: c };
 }
-// spec: { kind: 'task' | 'event' | 'habit', id, cat, repeat, none, noneIcon, onFolder(v), onRepeat(v) }
+// spec: { kind: 'task' | 'event' | 'habit', id, cat, repeat, none, noneIcon, repeats (own choices), onFolder(v), onRepeat(v) }
 // For an item that is not saved yet also: host (the card of its window), draft (see reminderChoices), onReminder(v, at)
 export function openMenu(name, anchor, spec) {
   const again = menu && menu.name === name;

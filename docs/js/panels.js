@@ -6,6 +6,7 @@ import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
 } from './model.js?v=1.0.123';
 import { icon } from './icons.js?v=1.0.123';
+import { needsOn, needCls, needWords } from './needview.js?v=1.0.123';
 import { renderDay } from './day.js?v=1.0.123';
 import { renderFolders } from './folders.js?v=1.0.123';
 import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.123';
@@ -79,10 +80,13 @@ function renderCalendar(s) {
     const evs = eventsOn(events, d);
     const hols = loadPrefs().holidays === 'off' ? [] : holidaysOn(d);
     if (hols.length) words.unshift(hols.map((h) => h.title).join(', '));
-    if (evs.length) words.push(plural(evs.length, 'event', 'events'));
+    const marked = evs.map((ev) => [ev, needsOn(ev, d)]), shut = marked.filter(([, n]) => n && n.open); // not ready: something must be done first
+    if (evs.length) words.push(plural(evs.length, 'event', 'events') + (shut.length ? `, ${shut.length} not ready` : ''));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
     const items = hols.length + evs.length;
-    const chips = hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`).join('') + evs.slice(0, Math.max(0, 2 - hols.length)).map((ev) => `<span class="evc ${ev.type}" data-drag-event="${esc(ev.id)}" data-on="${d}">${icon(EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '') + (items > 1 ? `<span class="evmore short">+${items - 1}</span>` : '');
+    // Events that are not ready come first, so that “+2 more” never hides the lock.
+    const evChip = ([ev, n]) => `<span class="evc ${ev.type}${needCls(n)}" data-drag-event="${esc(ev.id)}" data-on="${d}" title="${esc(ev.title)}${n ? ' · ' + needWords(n) : ''}">${icon(n && n.open ? 'lock' : EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`;
+    const chips = [...shut.map(evChip), ...hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`), ...marked.filter((x) => !shut.includes(x)).map(evChip)].slice(0, 2).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '') + (items > 1 ? `<span class="evmore short">+${items - 1}</span>` : '');
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}" tabindex="${d === stop ? 0 : -1}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs${items > 2 ? ' many' : ''}">${chips}</span>` : ''}</button>`;
   }).join('');

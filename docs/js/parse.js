@@ -3,7 +3,7 @@
 // v2 adds times of day ("Gym tomorrow 17:00", "6pm", "at 5", "mon 10-11"), more dates ("day after tomorrow", "28th",
 // "15 jan 2028"), more repeats ("every mon wed fri", "every other tuesday", "1st of every month") and events.
 // Pure: pass `today` and the folders in.
-import { ymd, parseD, addDays, addMonths, makeSpec, repeatLabel, firstOcc, LONGEST_NIGHT } from './model.js?v=1.0.123';
+import { ymd, parseD, addDays, addMonths, daysBetween, makeSpec, repeatLabel, firstOcc, LONGEST_NIGHT } from './model.js?v=1.0.123';
 import { to24 } from './timepick.js?v=1.0.123';
 
 const WDS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
@@ -552,4 +552,20 @@ export function parseQuest(text, { today, folders = [] }) {
   const p = read(text, today, folders, { ...TEXT, time: true, repeat: true }).out, title = p.title || tidy(text);
   const m = COUNT.exec(title), n = m && +m[2].replace(/[ ,]/g, '');
   return { title, cat: p.cat, due: p.due || p.date || '', ...(m && !NUMBERED.test(m[1]) && n > 1 && n <= 100000 ? { goal: n, unit: m[3].slice(0, 30) } : {}) };
+}
+
+/* ---------- what an event needs ---------- */
+// "Register 3 weeks before": at the end of the text, counted from the event on `day`. Everything else as in "Add a step".
+// → { title, date, due, time, lead (days, or null) }, or null: there is no title
+const LEAD = new RegExp('(?:^|[\\s,;(–-]+)(?:due\\s+|by\\s+|at\\s+least\\s+)?(?:(an?|' + NUM_RE + ')\\s+(day|week|month)s?|the\\s+(day))\\s+(?:before|beforehand|earlier|in\\s+advance|ahead)(?:\\s+(?:the\\s+event|it))?[\\s.!)]*$', 'i');
+export function parseNeed(text, day, { today, folders = [] }) {
+  const m = text.match(LEAD), rest = m ? text.slice(0, m.index).trim() : text;
+  if (m && rest) {
+    const n = m[3] ? 1 : NUM[m[1].toLowerCase()] ?? +m[1], u = (m[2] || 'day').toLowerCase();
+    const due = u === 'month' ? addMonths(day, -n) : addDays(day, -n * (u === 'week' ? 7 : 1));
+    const q = parseQuick(rest, { today, folders }), p = q.asTask || q;
+    return { title: p.title && !p.date && !p.due ? p.title : rest, date: '', due, time: p.date || p.due ? null : p.time || null, lead: daysBetween(due, day) };
+  }
+  const q = parseQuick(text, { today, folders }), p = q.asTask || q;
+  return p.title ? { title: p.title, date: p.date || '', due: p.due || '', time: p.time || null, lead: null } : null;
 }

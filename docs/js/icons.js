@@ -12,6 +12,7 @@ export const TYPE_ICONS = {
   habit: '<path d="M8 14.25V8"/><path d="M8 8C8 5 6 3.5 3 3.5c0 3 2 4.5 5 4.5zM8 9.5c0-2.5 1.8-4 4.75-4 0 2.6-1.8 4-4.75 4z"/>',
   quest: '<circle cx="8" cy="8" r="5.75"/><circle cx="8" cy="8" r="2.25"/>',
   reminder: '<path d="M4 6.75a4 4 0 0 1 8 0c0 4 1.5 5.25 1.5 5.25h-11S4 10.75 4 6.75"/><path d="M6.6 14.1a1.6 1.6 0 0 0 2.8 0"/>',
+  lock: '<rect x="3.25" y="7" width="9.5" height="6.75" rx="1.5"/><path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2"/>',
   time: '<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.4"/>',
   online: '<rect x="1.75" y="4.5" width="8.5" height="7" rx="1.5"/><path d="m10.25 7 4-2.25v6.5l-4-2.25"/>',
   map: '<path d="M1.75 4.25 6 2.5l4 1.75 4.25-1.75v9.25L10 13.5l-4-1.75-4.25 1.75z"/><path d="M6 2.5v9.25M10 4.25v9.25"/>',

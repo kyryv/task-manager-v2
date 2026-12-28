@@ -7,8 +7,8 @@ import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, impor
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.123';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.123';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.123';
+import { needsOn, needCls, needMark } from './needview.js?v=1.0.123';
 import { hasReminder } from './reminders.js?v=1.0.123';
-import { needsMark } from './day.js?v=1.0.123';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.123';
 import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.123';
 import { showToast, noteToast } from './toast.js?v=1.0.123';
@@ -34,7 +34,7 @@ const descendants = (id) => childrenOf(id).flatMap((f) => [f.id, ...descendants(
 const isInside = (id, anc) => { let f = folderById(id); while (f) { if (f.id === anc) return true; f = folderById(f.parent); } return false; };
 const canNest = (id, into) => !into || (!(id && isInside(into, id)) && depthOf(into) + (id ? heightOf(id) : 1) <= MAX_DEPTH);
 const pathOf = (id) => { const out = []; let f = folderById(id); while (f) { out.unshift(f); f = folderById(f.parent); } return out; };
-const openIn = (id) => { const ids = new Set([id, ...descendants(id)]); return state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks) && ids.has(t.cat)).length; };
+const openIn = (id) => { const ids = new Set([id, ...descendants(id)]); return state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks, state.events, state.today) && ids.has(t.cat)).length; };
 export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 
 /* ---------- desktop ---------- */
@@ -47,7 +47,7 @@ function tile(f) {
 // Done / Trash down the right, level with the middle folders; the open window in between (Inbox when none is open).
 const PITCH = 68; // one desktop icon (62) + gap (6)
 function desktop(win) {
-  const inbox = state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks) && !folderById(t.cat)).length;
+  const inbox = state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks, state.events, state.today) && !folderById(t.cat)).length;
   const cur = state.openFolder || 'inbox';
   const sysBtn = (id, ic, label, extra = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} style="--fc:var(--accent-text)"${cur === id ? ' aria-current="true"' : ''}><span>${icon(ic, 32)}</span><span class="nm">${label}</span></button>`;
   const left = [
@@ -158,7 +158,7 @@ function taskRow(t, depth = 0, { when } = {}) {
   else {
     const p = progressOf(t, state.tasks);
     if (p.all) info = `${p.done}/${p.all} steps`;
-    else if (!depth && t.parent) { const p0 = state.tasks.find((x) => x.id === t.parent); if (p0 && p0.status === 'done') info = `step of “${esc(p0.title)}”`; }
+    else if (!depth && t.parent) { const p0 = state.tasks.find((x) => x.id === t.parent); const e0 = !p0 && state.events.find((x) => x.id === t.parent); if (p0 && p0.status === 'done') info = `step of “${esc(p0.title)}”`; else if (e0) info = `for “${esc(e0.title)}”`; }
     else if (t.repeat) info = `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(t.repeat))}</span>`;
   }
   if (info && !info.startsWith('<')) info = `<span class="wt">${info}</span>`; // long labels shorten with "…"; the bell stays visible
@@ -183,18 +183,20 @@ function habitRow(h) {
 }
 // An event in its folder: the next day it happens. Events that are over are in the Calendar only.
 function eventRow({ e, day }) {
-  const now = day === state.today && e.start;
-  const info = [!now && e.start && `<span class="wt">${e.start}</span>`, needsMark(e, day), e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
+  const now = day === state.today && e.start, n = needsOn(e, day);
+  const needs = stepsOf(e.id, state.tasks).filter(isActive).sort((a, b) => a.order - b.order), under = []; // what it needs: like the steps of a task
+  needs.forEach((t) => withSteps(t, 1, false, under));
+  const info = [n && needMark(n, { short: true }), !now && e.start && `<span class="wt">${e.start}</span>`, e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
     hasReminder('event', e) && `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`].filter(Boolean).join('');
-  return `<li class="trow" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" data-on="${day}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
-    <span class="title">${esc(e.title)}</span><span class="wc">${now || formatDay(day, state.today)}</span><span class="wi">${info}</span></li>`;
+  return `<li class="trow${needCls(n)}" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" data-on="${day}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
+    <span class="title">${esc(e.title)}</span><span class="wc">${now || formatDay(day, state.today)}</span><span class="wi">${info}</span></li>${under.join('')}`;
 }
 const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Name</span><span>When</span><span>Info</span></div>';
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
   const showDone = false; // 1.0.76: no Show done in folder windows (Done has them all)
-  const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks);
+  const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks, state.events, state.today);
   const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
   // Order (user rule): quests → tasks with a date / time, earliest first → tasks without a date in their own order;

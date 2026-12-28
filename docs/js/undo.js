@@ -113,7 +113,7 @@ export function planUndo(step, st, now = Date.now()) {
     const n = maps[k].get(a.id); if (!n) { stay.delete(a.id); return; } // deleted forever meanwhile
     if ((k === 'tasks' && recordStays) || (k === 'events' && datesStay)) { stay.add(a.id); return; } // with its reminder
     const used = stay.has(a.id) || differs(a, n, [...SOFT, 'order'])
-      || (k === 'tasks' && st.tasks.some((x) => x.parent === a.id && !isNew.has(x.id)))
+      || (k !== 'goals' && st.tasks.some((x) => x.parent === a.id && !isNew.has(x.id)))
       || (k === 'goals' && Object.keys(st.logs || {}).some((x) => owner.logs(x) === a.id && !(step.logs || {})[x]));
     stay.delete(a.id);
     if (!used) { out.gone[k].push(a.id); return; }

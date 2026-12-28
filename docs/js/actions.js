@@ -3,7 +3,9 @@
 import { state, savePrefs } from './state.js?v=1.0.123';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.123';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.123';
-import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay, newNeeds, needsOf, tickedNeed, renamedNeed, needText, isNeed, NEEDS_MAX } from './model.js?v=1.0.123';
+import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.123';
+import { attach, comesBack, completeNeed, follow, gone, missedNeed, needFor, repeatFor, split, waitsFor, wentWith, withNeed, NEEDS_MAX } from './needs.js?v=1.0.123';
+import { parseNeed } from './parse.js?v=1.0.123';
 import { joinNotes } from './merge.js?v=1.0.123';
 import { showToast } from './toast.js?v=1.0.123';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.123';
@@ -121,7 +123,7 @@ function makeTask(p, ctx, order) {
   const id = newId();
   let date = p.date || '', due = p.due || '';
   if (!date && !due) date = typedDay(p, ctx.date || '', state.today);
-  const parent = ctx.parent ? find(ctx.parent) : null;
+  const parent = ctx.parent ? find(ctx.parent) || ctx.event || null : null;
   return norm({
     id, title, desc: rest, cat: parent ? parent.cat : p.cat || ctx.cat || '', date, due,
     repeat: p.repeat || '', parent: parent ? parent.id : '', order: parent ? endOrder(parent.id) : order, created: now, updated: now,
@@ -151,11 +153,15 @@ export async function toggleDone(id, { withSteps } = {}) {
     if (choice === null) return;
     return toggleDone(id, { withSteps: choice });
   }
-  const now = Date.now();
-  const changes = completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id], withSteps });
+  const now = Date.now(), ev = eventOf(t), round = ev && comesBack(ev, t) ? completeNeed(ev, t, state.tasks, { now, today: state.today }) : null;
+  const changes = round ? round.tasks : completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id], withSteps });
   let msg = `Completed “${short(t.title)}”`;
-  const monthDays = keepDay(t, changes[0]), kept = monthDays[id];
-  if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)}${kept ? ' on day ' + kept.day : ''})`; }
+  const monthDays = round ? {} : keepDay(t, changes[0]), kept = monthDays[id];
+  if (ev) {
+    const day = waitsFor(ev, t, state.today), left = stepsOf(ev.id, state.tasks).filter((x) => x.id !== id && x.status === 'active' && waitsFor(ev, x, state.today) === day).length;
+    if (!left) msg += ` · “${short(ev.title)}” is ready`;
+    if (round && round.next) msg += ` · again for ${formatDay(round.next, state.today)}`;
+  } else if (t.repeat) { const next = changes[0].date || changes[0].due; msg = `Done. Next: ${formatDay(next, state.today)} (${repeatLabel(t.repeat)}${kept ? ' on day ' + kept.day : ''})`; }
   const quest = !t.repeat && isQuest(t, goalMap());
   if (quest) msg = null; // the Undo message comes after "Trophy shelf or Done?" is answered
   // Last open step of a main task: offer to complete the main task too.
@@ -168,7 +174,7 @@ export async function toggleDone(id, { withSteps } = {}) {
   // Done is the default place, also when a trophy was reopened and is achieved again
   const g = goalMap().get(id);
   const goals = g && g.trophy ? [{ ...g, trophy: false, updated: now }] : [];
-  const res = await change(() => ({ monthDays, tasks: changes, goals, added: t.repeat ? [changes[1].id] : [] }), msg, extra, { label: msg || `Completed “${short(t.title)}”` });
+  const res = await change(() => ({ monthDays, tasks: changes, goals, events: round && round.event ? [round.event] : [], added: round ? round.added : t.repeat ? [changes[1].id] : [] }), msg, extra, { label: msg || `Completed “${short(t.title)}”` });
   if (res && (isQuest(t, goalMap()) || isSubQuest(t, goalMap()))) goalDone(t);
   if (res && quest) trophyAsk = trophyAsk.then(() => askTrophy(id, res.step)).catch(() => {});
   return res;
@@ -240,6 +246,8 @@ export function moveToToday(list) {
 const keepDay = (t, moved) => { const v = t.repeat ? newMonthDay(t, state.monthDays[t.id], moved.date || moved.due) : null; return v ? { [t.id]: v } : {}; };
 export function skipToNow(id) {
   const t = find(id); if (!t) return null;
+  const ev = eventOf(t), to = ev && missedNeed(ev, t, state.today);
+  if (to) return change(() => { const r = needFor(ev, t, state.tasks, to.day, { today: state.today }); return { tasks: r.tasks, events: [r.event] }; }, `Skipped to ${formatDay(to.day, state.today)} · “${short(t.title)}”`);
   const tasks = skipChanges(t, state.tasks, { today: state.today, rec: state.monthDays[t.id] });
   if (!tasks.length) return null;
   return change(() => ({ tasks, monthDays: keepDay(t, tasks[0]) }), `Skipped to ${formatDay(tasks[0].date || tasks[0].due, state.today)} · “${short(t.title)}”`);
@@ -323,7 +331,7 @@ function makeEvent(p, ctx) {
     id: p.id || newId(), title, type: (p.event && p.event.type) || 'offline', link: (p.event && p.event.link) || '',
     date: typedDay(p, ctx.date || state.today, state.today),
     ...(!p.time ? { start: '', end: '' } : p.time.end ? { start: p.time.start, end: p.time.end, endNext: p.time.endNext } : timeSpan(p.time.start, p.time.minutes)),
-    cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: [p.desc, rest].filter(Boolean).join('\n'), ...newNeeds(p.needs || []),
+    cat: p.cat || ctx.cat || '', repeat: p.repeat || '', place: p.place || '', desc: [p.desc, rest].filter(Boolean).join('\n'),
   });
 }
 const reminderOf = (p, e, now = Date.now()) => (p.reminder ? [{ id: 'e_' + e.id, kind: 'event', target: e.id, ...p.reminder, created: now, readUntil: now, updated: now }] : []); // p.reminder: { before, at }
@@ -331,7 +339,8 @@ export function addEvent(p, ctx = {}) {
   if (!p.title.trim()) return null;
   const e = makeEvent(p, ctx), { rest } = splitTitle(p.title);
   if (!e) { showToast(TOO_LONG); return null; }
-  return change(() => ({ events: [e], addedEvents: [e.id], reminders: reminderOf(p, e) }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${rest ? REST : ''}${hiddenNote(e.cat)}`);
+  const needs = needsFor(e, p.needs || []);
+  return change(() => ({ events: [needs.event], addedEvents: [e.id], tasks: needs.tasks, added: needs.tasks.map((t) => t.id), times: needs.times, reminders: reminderOf(p, e) }), `Added ${TYPE_WORD[e.type]} “${short(e.title)}” · ${formatDay(e.date, state.today)}${e.start ? ' ' + e.start : ''}${rest ? REST : ''}${hiddenNote(e.cat)}`);
 }
 // Several items at once (pasted lines), in the typed order; one Undo takes all of them back. list: [{ p, ctx }]
 export function addMany(list) {
@@ -350,17 +359,23 @@ export async function updateEvent(id, patch, msg = null) {
   return !!(await change(() => patched(id, patch), msg, null, msg ? inARow('event', id, patch) : typedText('event', id, e.title, patch)));
 }
 // The event as it is after the question (another device can change it meanwhile), with the change; null = it is gone.
-const patched = (id, patch) => { const e = findEvent(id); return e ? { events: [{ ...changedEvent(e, patch), updated: Date.now() }] } : null; };
+const patched = (id, patch, keep = false) => {
+  const e = findEvent(id); if (!e) return null;
+  const now = Date.now(), n = normEvent({ ...changedEvent(e, patch), updated: now });
+  if (n.status === 'deleted') return { events: [n], tasks: gone(n, state.tasks, { keep }) };
+  const r = follow(e, n, state.tasks, { today: state.today, now }); // its requirements go along
+  return { events: [r.event], tasks: r.tasks };
+};
 const onDay = (d) => `${formatHeading(d)}${d.slice(0, 4) === state.today.slice(0, 4) ? '' : ' ' + d.slice(0, 4)}`;
 // A change to the date `day` of an event. A repeating one asks first which dates: only this one, this and later ones,
 // or all (series.js has the rules). `said(which)` = the message; `which` names these dates. One Undo takes everything back.
 // → { id, day } = the event and the date with the change, or null: nothing changed, for example after Cancel
-async function changeDates(id, day, patch, { title, said, text = '', step = {} }) {
+async function changeDates(id, day, patch, { title, said, text = '', step = {}, keep = false }) {
   const e = findEvent(id); if (!e) return null;
   day = shownDay(e, day, state.today);
   const scopes = scopesOf(e, day, patch);
   if (!scopes.length) {
-    const done = await change(() => patched(id, patch), said(''), null, step);
+    const done = await change(() => patched(id, patch, keep), said(''), null, step);
     return done && { id, day: patch.date || day };
   }
   let scope = scopes[0];
@@ -381,7 +396,9 @@ async function changeDates(id, day, patch, { title, said, text = '', step = {} }
     if (!plan) { showToast(`Not changed: “${short(e.title)}” was changed on another device`); return null; }
     // A new record gets the same reminder. One for a fixed moment belongs to the series and must not ring twice.
     const now0 = Date.now(), r = plan.added.length && state.reminders.find((x) => x.kind === 'event' && x.target === id && !x.off && !x.at);
-    return { events: plan.events, addedEvents: plan.added, reminders: r ? [{ ...r, id: 'e_' + fresh, target: fresh, snoozeUntil: 0, updated: now0 }] : [] };
+    const way = { day, to: plan.day, today: state.today, now: now0 }, [n] = plan.events;
+    const needs = plan.added.length ? split(now, plan.events, state.tasks, way) : n.status === 'deleted' ? { events: [n], tasks: gone(n, state.tasks, { keep }), added: [] } : follow(now, n, state.tasks, way);
+    return { events: needs.events || [needs.event], tasks: needs.tasks, added: needs.added, addedEvents: plan.added, reminders: r ? [{ ...r, id: 'e_' + fresh, target: fresh, snoozeUntil: 0, updated: now0 }] : [] };
   }, said(which));
   return done && { id: plan.id, day: plan.day };
 }
@@ -413,27 +430,57 @@ export async function moveEvent(id, to, start, from) {
 }
 export async function removeEvent(id, day) {
   const e = findEvent(id); if (!e) return null;
-  return changeDates(id, day, { status: 'deleted' }, { title: `Delete “${short(e.title)}”?`, said: says(e, 'Deleted ', '') });
+  const n = stepsOf(id, state.tasks).filter((t) => t.status === 'active').length, word = n === 1 ? 'requirement' : 'requirements';
+  let keep = false;
+  if (n && !hasOtherDates(e, shownDay(e, day, state.today))) { // the same question as for a task with open steps
+    const choice = await ask({ title: `Delete “${short(e.title)}”?`, text: `It has ${n} open ${word}.\nKeep: ${n === 1 ? 'it stays as a normal task' : 'they stay as normal tasks'}.\nDelete all: everything goes to Trash.`,
+      buttons: [{ label: `Keep ${word}`, value: 'keep', kind: 'primary' }, { label: 'Delete all', value: 'all', kind: 'danger' }] });
+    if (!choice) return null;
+    keep = choice === 'keep';
+  }
+  return changeDates(id, day, { status: 'deleted' }, { title: `Delete “${short(e.title)}”?`, said: says(e, 'Deleted ', n && keep ? `${n} ${word} kept` : ''), keep, text: n ? 'Requirements of deleted dates go to Trash too.' : '' });
 }
-// What an event needs, for its date `day` (model.js: needsOf). The list is the same for all dates; the ticks are not.
-export function addNeed(id, day, text) {
-  const e = findEvent(id); if (!e || !needText(text)) return false;
-  if (needsOf(e, day).length >= NEEDS_MAX) { showToast(`An event holds ${NEEDS_MAX} requirements`); return false; }
-  return updateEvent(id, newNeeds([text]), `Added “${short(needText(text))}” to “${short(e.title)}”`);
+/* ---------- what an event needs (needs.js) ---------- */
+const eventOf = (t) => (t && t.parent && !find(t.parent) ? findEvent(t.parent) : null);
+// Typed lines → { tasks, times, event: with their fields }. day: the date of a repeating event that is on the screen.
+function needsFor(e, texts, day = '') {
+  const tasks = [], times = {}; let event = e;
+  texts.forEach((text, i) => {
+    const at = e.repeat ? (day >= state.today && day) || nextDayOf(e, state.today) || e.date : e.date;
+    const p = parseNeed(text, at, { today: state.today, folders: state.folders }); if (!p) return;
+    const made = makeTask(p, { parent: e.id, event: e, date: '' }, 0); if (!made) return;
+    const { task, value } = attach(e, { ...made, order: endOrder(e.id) + i }, { lead: p.lead, day: at, today: state.today });
+    tasks.push(task); Object.assign(times, timeOf(p, task));
+    event = withNeed(event, task.id, value, i ? null : state.tasks);
+  });
+  return { tasks, times, event };
 }
-export function tickNeed(id, day, key) {
-  const e = findEvent(id), n = e && needsOf(e, day).find((x) => x.key === key); if (!n) return false;
-  return updateEvent(id, { [key]: tickedNeed(e, key, day, !n.done) }, `${n.done ? 'Open again' : 'Ready'}: “${short(n.text)}”`);
+export function addNeed(id, text, day = '') {
+  const e = findEvent(id); if (!e) return null;
+  if (stepsOf(id, state.tasks).length >= NEEDS_MAX) { showToast(`An event holds ${NEEDS_MAX} requirements`); return null; }
+  const { tasks: [t], times, event } = needsFor(e, [text], day); if (!t) return null;
+  const when = t.due ? `due ${formatDay(t.due, state.today)}` : t.date ? formatDay(t.date, state.today) : '';
+  return change(() => ({ tasks: [t], added: [t.id], times, events: event === e ? [] : [{ ...event, updated: Date.now() }] }), `Added “${short(t.title)}” to “${short(e.title)}”${when ? ' · ' + when : ''}`);
 }
-export function removeNeed(id, day, key) {
-  const e = findEvent(id), n = e && needsOf(e, day).find((x) => x.key === key); if (!n) return false;
-  return updateEvent(id, { [key]: undefined }, `Removed “${short(n.text)}”`);
+// A tick in the editor of a repeating event, for its date `day`, is taken back.
+export function reopenNeed(taskId, day) {
+  const t = find(taskId), e = eventOf(t); if (!t || !e) return null;
+  return change(() => { const r = needFor(e, t, state.tasks, day, { today: state.today }); return { tasks: r.tasks, events: [r.event] }; }, `Reopened “${short(t.title)}”`);
 }
-// Typed texts: { key: text }. An empty one is no change.
-export function renameNeeds(id, day, texts) {
-  const e = findEvent(id); if (!e) return undefined;
-  const now = needsOf(e, day), patch = Object.fromEntries(now.filter((n) => needText(texts[n.key] || '') && needText(texts[n.key]) !== n.text).map((n) => [n.key, renamedNeed(e, n.key, texts[n.key])]));
-  return Object.keys(patch).length ? updateEvent(id, patch) : undefined;
+// Once, or for every date of the event?
+export function repeatNeed(taskId, on) {
+  const t = find(taskId), e = eventOf(t); if (!t || !e) return null;
+  return change(() => {
+    const now = Date.now(), { task, value } = on ? attach(e, { ...t, repeat: '' }, { today: state.today }) : { task: { ...t, repeat: '' } };
+    return { tasks: [{ ...task, updated: now }], events: [{ ...withNeed(e, t.id, value), updated: now }] };
+  }, on ? `Needed for every date · “${short(t.title)}”` : `Needed only once · “${short(t.title)}”`);
+}
+export const needRepeat = (e, t) => t.repeat || repeatFor(e.repeat);
+// A task (or a step) becomes a requirement: the parent and the folder change, the date stays.
+function joinEvent(t, e) {
+  if (t.parent !== e.id && stepsOf(e.id, state.tasks).length >= NEEDS_MAX) { showToast(`An event holds ${NEEDS_MAX} requirements`); return null; }
+  if (isQuest(t, goalMap()) || isSubQuest(t, goalMap())) { showToast('A quest cannot be a requirement of an event'); return null; }
+  return attach(e, t, { today: state.today });
 }
 // Some dates of a series get their own title, notes, place, folder and reminder: they become an event of their own.
 export async function separateDates(id, day) {
@@ -459,7 +506,7 @@ export function moveToFolder(id, cat) {
 }
 export function moveEventToFolder(id, cat) {
   const e = findEvent(id); if (!e || e.type === 'birthday') return;
-  return change(() => ({ events: [{ ...e, cat, updated: Date.now() }] }), `Moved “${short(e.title)}” to ${folderName(cat)}`);
+  return change(() => patched(id, { cat }), `Moved “${short(e.title)}” to ${folderName(cat)}`);
 }
 export function restore(id) {
   const t = find(id); if (!t) return;
@@ -482,7 +529,6 @@ const FIELD_WORDS = { title: 'Title', desc: 'Notes', date: 'Date', due: 'Deadlin
   goal: 'Goal', place: 'Place', link: 'Link', target: 'Amount', unit: 'Unit', before: 'Reminder', at: 'Reminder', time: 'Reminder', off: 'Reminder' };
 const STATE_WORDS = { active: 'open', done: 'completed', deleted: 'in Trash', paused: 'paused' };
 function inWords(field, v) {
-  if (isNeed(field)) { const [n] = needsOf({ [field]: v }, ''); return n ? `“${short(n.text)}”${n.done ? ' (ready)' : ''}` : 'none'; }
   if (field === 't') return v ? v.start : 'none';
   if (field === 'date' || field === 'due') return v ? formatDay(v, state.today) : 'none';
   if (field === 'repeat') return v ? repeatLabel(v) : 'none';
@@ -528,7 +574,7 @@ export async function bothChanged(list) {
     list.forEach((c) => {
       const said = new Set();
       c.fields.forEach((f) => {
-        const word = isNeed(f.field) ? 'Requirement' : FIELD_WORDS[f.field] || 'Details'; if (said.has(word) && !isNeed(f.field)) return; said.add(word);
+        const word = FIELD_WORDS[f.field] || 'Details'; if (said.has(word)) return; said.add(word);
         const [a, b] = (f.newer === 'mine' ? [f.mine, f.other] : [f.other, f.mine]).map((v) => inWords(f.field, v));
         lines.push(`${list.length > 1 ? `“${short(nameOf(c))}” · ` : ''}${word}: ${f.field === 'desc' ? 'the texts of both devices are kept.' : a && b ? `${a} is newer and stays. The other change was ${b}.` : 'the newer change stays.'}`);
       });
@@ -546,7 +592,7 @@ export function restoreHabit(id) {
 }
 export function restoreEvent(id) {
   const e = findEvent(id); if (!e) return;
-  return change(() => ({ events: [{ ...e, status: 'active', updated: Date.now() }] }), `Restored “${short(e.title)}”`);
+  return change(() => { const now = Date.now(); return { events: [{ ...e, status: 'active', updated: now }], tasks: wentWith(e, state.tasks).map((t) => ({ ...t, status: 'active', closedAt: 0, updated: now })) }; }, `Restored “${short(e.title)}”`);
 }
 // Import a backup (v1 or v2 export). Same rules as v1: the same id is the same item, so it is skipped
 // (importing twice never duplicates); unknown folders are created. Returns a report, or null.
@@ -731,7 +777,13 @@ export function makeQuest(id) {
 }
 // Drag a task onto a quest card → it becomes one of the quest's steps (and moves to the quest's folder, v1 rule).
 export function makeStep(id, parentId) {
-  const t = find(id), q = find(parentId); if (!t || !q || t.id === q.id) return;
+  const t = find(id), q = find(parentId) || findEvent(parentId); if (!t || !q || t.id === q.id) return;
+  if (!find(parentId)) {
+    const j = t.parent !== q.id && joinEvent(t, q); if (!j) return;
+    const now = Date.now(), out = [{ ...j.task, order: endOrder(q.id), updated: now }], walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: q.cat, updated: now }); walk(k.id); });
+    walk(id);
+    return change(() => ({ tasks: out, events: [{ ...withNeed(q, id, j.value, state.tasks), updated: now }] }), `“${short(q.title)}” needs “${short(t.title)}”`);
+  }
   for (let p = q; p; p = p.parent ? find(p.parent) : null) if (p.id === t.id) return; // never inside itself
   const now = Date.now();
   const out = [{ ...t, parent: q.id, cat: q.cat, order: t.parent === q.id ? t.order : endOrder(q.id), updated: now }]; // the last step
@@ -747,18 +799,19 @@ export function makeStep(id, parentId) {
 // that task — moving into its folder, v1 rule). Siblings are renumbered in their new order. With Undo.
 export function placeStep(id, targetId, below) {
   const t = find(id), r = find(targetId); if (!t || !r || t.id === r.id || !r.parent) return;
-  const parent = find(r.parent); if (!parent) return;
+  const ev = eventOf(r), parent = ev || find(r.parent); if (!parent) return;
+  const joins = ev && t.parent !== ev.id ? joinEvent(t, ev) : null; if (ev && t.parent !== ev.id && !joins) return;
   for (let p = parent; p; p = p.parent ? find(p.parent) : null) if (p.id === t.id) return; // never inside itself
   const now = Date.now();
   const sibs = stepsOf(parent.id, state.tasks).filter((x) => x.id !== id).sort((x, y) => x.order - y.order);
   const at = sibs.findIndex((x) => x.id === r.id) + (below ? 1 : 0);
-  const moved = { ...t, parent: parent.id, cat: parent.cat, updated: now };
+  const moved = { ...(joins ? joins.task : t), parent: parent.id, cat: parent.cat, updated: now };
   sibs.splice(at, 0, moved);
   const base = Math.min(...sibs.map((x) => x.order).filter(Number.isFinite), 1);
   const out = sibs.map((x, i) => (x.order === base + i && x.id !== id ? null : { ...x, order: base + i, updated: now })).filter(Boolean);
   const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { if (k.cat !== parent.cat) out.push({ ...k, cat: parent.cat, updated: now }); walk(k.id); });
   if (t.cat !== parent.cat) walk(id);
-  return change(() => ({ tasks: out }), t.parent === parent.id ? `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”` : `Added “${short(t.title)}” as a step of “${short(parent.title)}”`);
+  return change(() => ({ tasks: out, events: joins ? [{ ...withNeed(ev, id, joins.value, state.tasks), updated: now }] : [] }), joins ? `“${short(ev.title)}” needs “${short(t.title)}”` : t.parent === parent.id ? `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”` : `Added “${short(t.title)}” as a step of “${short(parent.title)}”`);
 }
 
 // Resize an event in the schedule of `day` (start and end in 15-minute steps).

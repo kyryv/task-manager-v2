@@ -390,7 +390,7 @@ export function dayLists(tasks, today = todayStr()) {
 // the rule itself (every Monday → every Wednesday), so it keeps its own "Skip to" button.
 export const movableToToday = (tasks, today = todayStr(), monthDays = {}) => dayLists(tasks, today).plans.filter((t) => !t.repeat || (!t.due && skipMissed(t, today, monthDays[t.id])?.date === today));
 // Open tasks without a day, for the first step on an empty day. Steps show with their main task.
-export const withoutDay = (tasks, all = tasks) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all));
+export const withoutDay = (tasks, all = tasks, events = []) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all, events));
 
 // This week, Monday to Sunday: what was finished, and what is still open up to Sunday (late items too).
 // A repeating task counts once for each time it was completed, and once while it is open.
@@ -414,9 +414,11 @@ export function dayCounts(tasks, today = todayStr()) {
 
 // A task's steps: tasks whose parent is that task (deleted ones do not count).
 // Shown on its own in its folder: a main task, a step whose main task is gone, or an open step of a finished one.
-export function isRoot(t, tasks) {
+// A requirement (needs.js) shows with its event, until that is over or gone.
+export function isRoot(t, tasks, events = [], today = todayStr()) {
   if (!t.parent) return true;
-  const p = tasks.find((x) => x.id === t.parent);
+  const p = tasks.find((x) => x.id === t.parent), e = !p && events.find((x) => x.id === t.parent);
+  if (e) return !nextDayOf(e, today);
   return !p || p.status === 'deleted' || (p.status === 'done' && t.status === 'active');
 }
 export const stepsOf = (id, tasks) => tasks.filter((x) => x.parent === id && x.status !== 'deleted' && x.id !== id);
@@ -470,46 +472,7 @@ export const eventsInto = (events, day) => events.filter((e) => e.endNext && e.e
 // event. Only short simple values: Firestore must be able to store them, also when they come from a backup file.
 const EVENT_FIELDS = ['id', 'title', 'desc', 'type', 'date', 'start', 'end', 'endNext', 'place', 'link', 'cat', 'repeat', 'skip', 'until', 'status', 'created', 'updated'];
 const simple = (v) => typeof v === 'boolean' || Number.isFinite(v) || (typeof v === 'string' && v.length <= 300);
-const newerFields = (e) => Object.fromEntries(Object.entries(e).filter(([k, v]) => !EVENT_FIELDS.includes(k) && /^[a-z][a-zA-Z0-9]{0,29}$/.test(k) && simple(v) && !(isNeed(k) && !v)).slice(0, 40)); // more than versions before 1.0.124 write, so that nothing gets lost
-/* What an event needs: "Register", "Bring a gift". Each one is a short text field of its own in the event, so two devices can
-   add or tick different ones, and versions from 1.0.96 on, which do not know them, keep them.
-     need<time and chance> = '<ticks>|<text>'     The names sort in the order in which they were added.
-   ticks: 'x' = ready. An event with several dates (a birthday too) is ready for each date on its own: '2026-12-28,2027-01-04'. */
-export const NEED_MAX = 200, NEEDS_MAX = 15; // versions before 1.0.124 keep at most 20 fields that they do not know
-const DAYS_TICKED = 8; // the newest ones. With the text, the field stays under 300 characters
-export const isNeed = (k) => /^need[a-z0-9]{6,24}$/.test(k);
-const needOf = (v) => { const at = typeof v === 'string' ? v.indexOf('|') : -1; return at < 0 ? null : { ticks: v.slice(0, at).split(',').filter(Boolean), text: v.slice(at + 1) }; };
-const needValue = (ticks, text) => `${ticks.join()}|${text}`;
-export const needText = (text) => String(text).replace(/\s+/g, ' ').trim().slice(0, NEED_MAX).trim();
-// New ones, in this order, as fields for an event.
-export const newNeeds = (texts, now = Date.now()) => Object.fromEntries(texts.map(needText).filter(Boolean)
-  .map((text, i) => [`need${(now + i).toString(36)}${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`, needValue([], text)]));
-// → [{ key, text, done }] for the date `day` of the event
-export const needsOf = (e, day) => Object.keys(e).filter(isNeed).sort().map((key) => ({ key, ...needOf(e[key]) })).filter((n) => n.text)
-  .map(({ key, text, ticks }) => ({ key, text, done: e.repeat ? ticks.includes(day) : ticks.length > 0 }));
-// How many are ready: { done, all }, or null when nothing is left to do for that day.
-export function needsLeft(e, day, today = todayStr()) {
-  const l = needsOf(e, day), done = l.filter((n) => n.done).length;
-  return done < l.length && day >= today ? { done, all: l.length } : null;
-}
-// The field after a tick, or with another text.
-export function tickedNeed(e, key, day, on) {
-  const n = needOf(e[key]);
-  return needValue(!e.repeat ? (on ? ['x'] : []) : [...n.ticks.filter((d) => isDay(d) && d !== day), ...(on ? [day] : [])].sort().slice(-DAYS_TICKED), n.text);
-}
-export const renamedNeed = (e, key, text) => needValue(needOf(e[key]).ticks, needText(text));
-// The event `e` became `n`, and its date `day` is now `to`: the ticks go along.
-export function moveTicks(e, n, day, to) {
-  const by = daysBetween(day, to), out = { ...n };
-  if (!e.repeat === !n.repeat && !(e.repeat && by)) return n;
-  Object.keys(n).filter((k) => isNeed(k) && needOf(n[k])).forEach((k) => {
-    const { ticks, text } = needOf(n[k]);
-    out[k] = needValue(!n.repeat ? (ticks.includes(day) ? ['x'] : []) : !e.repeat ? (ticks.length ? [to] : [])
-      : ticks.filter(isDay).map((d) => (n.type === 'birthday' ? d.slice(0, 4) + to.slice(4) : addDays(d, by))), text);
-  });
-  return out;
-}
-
+const newerFields = (e) => Object.fromEntries(Object.entries(e).filter(([k, v]) => !EVENT_FIELDS.includes(k) && /^[a-z][a-zA-Z0-9]{0,29}$/.test(k) && simple(v)).slice(0, 20));
 export function normEvent(e, now = Date.now()) {
   const type = EVENT_TYPES.includes(e.type) ? e.type : 'offline';
   const date = isDay(e.date) ? e.date : todayStr();
@@ -571,8 +534,7 @@ export function onRule(e, day) {
 export function changedEvent(e, patch) {
   const n = { ...e, ...patch };
   if (patch.date && n.skip) n.skip = n.skip.filter((d) => d !== patch.date);
-  if (n.type === 'birthday') n.repeat = '1y';
-  return moveTicks(e, n, e.date, n.date);
+  return n;
 }
 // The first day of an event on or after `from`. '' = it is over.
 export function nextDayOf(e, from) {

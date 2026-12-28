@@ -1,8 +1,10 @@
 // Task editor (side sheet, mockup D). Saves as you go; × takes the changes back, "Close" keeps them. Steps are full tasks linked by `parent` (v1 format).
 import { state, set, subscribe } from './state.js?v=1.0.123';
-import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.123';
+import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, repeatNeed, needRepeat, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.123';
 import { parseQuick } from './parse.js?v=1.0.123';
-import { formatDay, formatHeading, stepsOf, progressOf, isOverdue, isMoment, homesFor } from './model.js?v=1.0.123';
+import { formatDay, formatHeading, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.123';
+import { leadOf, leadText, waitsFor, comesBack } from './needs.js?v=1.0.123';
+import { stepRows } from './needview.js?v=1.0.123';
 import { icon } from './icons.js?v=1.0.123';
 import { showToast } from './toast.js?v=1.0.123';
 import { halfTyped } from './timepick.js?v=1.0.123';
@@ -14,6 +16,7 @@ import { toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockC
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const find = (id) => state.tasks.find((t) => t.id === id);
+const eventOf = (t) => (t.parent && !find(t.parent) ? state.events.find((e) => e.id === t.parent && e.status !== 'deleted') : null); // the task is a requirement of this event
 let openId = '', lastFocus = null, timer = 0, alive = null; // alive: the open task as it was before somebody deleted it
 
 export function openEditor(id) {
@@ -50,8 +53,9 @@ const asksDue = (t) => wantDue === t.id && !t.date && !t.due;
 const kindOf = (t) => ((t.due && !t.date) || asksDue(t) ? 'due' : 'date');
 function menuFor(name, anchor) {
   const id = openId, t = find(id); if (!t) return;
-  openMenu(name, anchor, { kind: 'task', id, cat: t.cat, repeat: t.repeat, onFolder: (v) => update(id, { cat: v }, folderMsg(t.title, v)),
-    onRepeat: (v) => { const x = find(id); update(id, { repeat: v, ...(v && !x.date && !x.due ? { [kindOf(x)]: state.today } : {}) }, repeatMsg(x.title, v)); } });
+  const ev = eventOf(t);
+  openMenu(name, anchor, { kind: 'task', id, cat: t.cat, repeat: t.repeat, repeats: ev && ev.repeat ? [['', 'Only once'], [needRepeat(ev, t), 'For every date of the event']] : null, onFolder: (v) => update(id, { cat: v }, folderMsg(t.title, v)),
+    onRepeat: (v) => { const x = find(id); if (ev) { repeatNeed(id, !!v); return; } update(id, { repeat: v, ...(v && !x.date && !x.due ? { [kindOf(x)]: state.today } : {}) }, repeatMsg(x.title, v)); } });
 }
 const paint = (t) => paintTools('task', t.id, t.repeat);
 
@@ -74,9 +78,11 @@ function partHtml(t, parent) {
   const homes = homesFor(t.id, state.tasks).sort((a, b) => a.title.localeCompare(b.title));
   const quests = homes.filter((x) => isQuest(x, gm) || isSubQuest(x, gm)), tasks = homes.filter((x) => !quests.includes(x));
   const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map((x) => `<option value="${esc(x.id)}"${x.id === t.parent ? ' selected' : ''}>${esc(cut(x.title))}</option>`).join('')}</optgroup>` : '');
-  const all = parent ? siblings(t) : [], at = all.findIndex((x) => x.id === t.id);
+  const mine = eventOf(t), day = (e) => nextDayOf(e, state.today) || (e === mine ? e.date : '');
+  const events = quests.some((x) => x.id === t.parent) ? [] : state.events.filter((e) => e.status !== 'deleted' && day(e)).sort((a, b) => day(a).localeCompare(day(b)) || a.title.localeCompare(b.title));
+  const all = parent || mine ? siblings(t) : [], at = all.findIndex((x) => x.id === t.id);
   const move = (id, label, off) => `<button type="button" class="btn" id="${id}" aria-disabled="${off}">${label}</button>`;
-  return `<div class="fld"><span id="partLbl">Part of</span><div class="partrow"><select id="edPart" aria-labelledby="partLbl"><option value="">Nothing – a task of its own</option>${group('Quests', quests)}${group('Tasks', tasks)}</select>
+  return `<div class="fld"><span id="partLbl">Part of</span><div class="partrow"><select id="edPart" aria-labelledby="partLbl"><option value="">Nothing – a task of its own</option>${group('Quests', quests)}${group('Tasks', tasks)}${group('Events (needed before)', events.map((e) => ({ id: e.id, title: `${cut(e.title)} · ${formatDay(day(e), state.today)}` })))}</select>
     ${all.length > 1 ? `<span class="moves" role="group" aria-label="Order: ${at + 1} of ${all.length}">${move('edUp', 'Move up', at === 0)}${move('edDown', 'Move down', at === all.length - 1)}</span>` : ''}</div></div>`;
 }
 
@@ -85,7 +91,8 @@ let lastSig = '';
 function sigOf(t) {
   const kids = stepsOf(t.id, state.tasks).map((k) => k.id + k.status + k.title + k.date + k.due).join('|');
   const order = t.parent ? siblings(t).findIndex((x) => x.id === t.id) + '/' + siblings(t).length : '';
-  return [t.date, t.due, t.repeat, t.cat, t.status, t.parent, order, JSON.stringify(state.times[t.id] || null), kids, state.folders.length].join('·');
+  const ev = eventOf(t);
+  return [ev ? [ev.title, ev.date, ev.repeat, waitsFor(ev, t, state.today), leadOf(ev, t, state.today)].join() : '', t.date, t.due, t.repeat, t.cat, t.status, t.parent, order, JSON.stringify(state.times[t.id] || null), kids, state.folders.length].join('·');
 }
 function render() {
   const t = find(openId);
@@ -96,12 +103,12 @@ function render() {
   const day = t[kind] || '';
   const other = kind === 'due' ? t.date : t.due;
   const time = state.times[t.id];
-  const parent = t.parent ? find(t.parent) : null;
+  const parent = t.parent ? find(t.parent) : null, ev = eventOf(t);
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">Task</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${t.status === 'active' ? toolBtn('reminder') : ''}${toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
+      ${t.status === 'active' ? toolBtn('reminder') : ''}${ev && !ev.repeat ? '' : toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
     <div class="sbody">
-      <div class="crumbs">${folderChip(t.cat, { fixed: parent ? 'Steps live in their main task’s folder' : '' })}
-        ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}</div>
+      <div class="crumbs">${folderChip(t.cat, { fixed: parent ? 'Steps live in their main task’s folder' : ev ? 'Requirements live in the folder of their event' : '', ...(ev ? { none: 'No folder', noneIcon: 'folder' } : {}) })}
+        ${parent ? `<span class="muted">step of</span><button type="button" class="chip" data-goto="${esc(parent.id)}">${icon('task', 16)}${esc(parent.title)}</button>` : ''}${ev ? `<span class="muted">needed for</span><button type="button" class="chip" data-gotoevent="${esc(ev.id)}">${icon(ev.type, 16)}${esc(ev.title)}</button>` : ''}</div>
       <textarea id="edTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300" aria-label="Title">${esc(t.title)}</textarea>
       <div class="seg" role="radiogroup" aria-label="Kind">
         <button type="button" role="radio" data-kind="date" aria-checked="${kind === 'date'}" aria-selected="${kind === 'date'}" tabindex="${kind === 'date' ? 0 : -1}">${icon('task', 16)}Task</button>
@@ -113,7 +120,7 @@ function render() {
       </div></div>
       ${asksDue(t) ? '<p class="note need" id="edNeed" role="status">Pick a due date to make this a deadline.</p>' : ''}
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
-      ${warnHtml(t, parent)}
+      ${ev ? eventHtml(t, ev) : warnHtml(t, parent)}
       <div class="fld"><span id="stepsLbl">Steps</span><div id="edSteps"></div>
         <div class="frow addstep"><input type="text" id="edNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Buy paint due fri”" aria-labelledby="stepsLbl" autocomplete="off"><button type="button" class="btn" id="edAddStep" data-addstep>Add</button></div></div>
       ${partHtml(t, parent)}
@@ -131,15 +138,18 @@ function warnHtml(t, parent) {
   return `<div class="warn" role="note">${icon('help', 16)}<span>This is due after its main task (“${esc(parent.title)}”, due ${formatDay(parent.due, state.today)}).</span>
     <button type="button" class="chip" data-fixdue="${parent.due}">Set to ${formatDay(parent.due, state.today)}</button></div>`;
 }
+// A requirement: how its day belongs to the event.
+function eventHtml(t, ev) {
+  const day = waitsFor(ev, t, state.today), own = t.due || t.date, lead = leadOf(ev, t, state.today), when = formatDay(day || ev.date, state.today);
+  if (t.status !== 'active' || !day) return '';
+  if (own > day) return `<div class="warn" role="note">${icon('help', 16)}<span>This is after the event (“${esc(ev.title)}”, ${when}).</span>
+    <button type="button" class="chip" data-fixdue="${day}">Set to ${when}</button></div>`;
+  return `<p class="note">${lead === null ? `The event is on ${when}.` : `${leadText(lead).replace(/^./, (c) => c.toUpperCase())}: the event is on ${when}. ${comesBack(ev, t) ? 'It comes back for each date.' : 'This date moves with the event.'}`}</p>`;
+}
 function renderSteps() {
   const box = sheet.querySelector('#edSteps');
   if (!box) return;
-  const steps = stepsOf(openId, state.tasks).sort((a, b) => a.order - b.order);
-  const p = progressOf(find(openId), state.tasks);
-  box.innerHTML = (p.all ? `<div class="prog"><span>${p.done} / ${p.all} done</span><span class="bar"><i style="width:${(p.done / p.all) * 100}%"></i></span></div>` : '')
-    + `<ul class="rows">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-goto="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" tabindex="0" data-kbclick>
-      <button type="button" class="check ${s.status === 'done' ? 'ok' : isOverdue(s, state.today) ? 'overdue' : 'muted'}" data-stepdone="${esc(s.id)}" aria-label="${s.status === 'done' ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(s.status === 'done' ? 'done' : 'task', 16)}</button>
-      <span class="title">${esc(s.title)}</span><span class="meta">${s.due ? `<span class="m">due ${formatDay(s.due, state.today)}</span>` : s.date ? `<span class="m">${formatDay(s.date, state.today)}</span>` : ''}</span></li>`).join('')}</ul>`;
+  box.innerHTML = stepRows(openId);
 }
 
 function flushText() {
@@ -208,7 +218,8 @@ export function initEditor() {
       update(openId, kind === 'date' ? { due: day || t.due, date: '' } : { date: day || t.date, due: '' }, `“${t.title.length > 40 ? t.title.slice(0, 38) + '…' : t.title}” is now a ${kind === 'date' ? 'deadline' : 'task'}`);
     } else if (b.hasAttribute('data-noday')) setDay(openId, kind, '');
     else if (b.hasAttribute('data-dropother')) update(openId, kind === 'due' ? { date: '' } : { due: '' }, kind === 'due' ? 'Date removed' : 'Deadline removed');
-    else if (b.dataset.fixdue) setDay(openId, 'due', b.dataset.fixdue);
+    else if (b.dataset.fixdue) setDay(openId, kind, b.dataset.fixdue);
+    else if (b.dataset.gotoevent) { const ev = eventOf(t); if (ev) sheet.dispatchEvent(new CustomEvent('open-event', { detail: { id: ev.id, day: waitsFor(ev, t, state.today) || '' } })); }
     else if (b.hasAttribute('data-addstep')) { addStep(); sheet.querySelector('#edNewStep')?.focus(); }
     else if (b.dataset.stepdone) toggleWithHamster(b.dataset.stepdone);
     else if (b.dataset.goto && !e.target.closest('[data-stepdone]')) { flushText(); openEditor(b.dataset.goto); }

@@ -1,8 +1,12 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.123';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, tickNeed, removeNeed, renameNeeds } from './actions.js?v=1.0.123';
-import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, needsOf, needText, NEED_MAX, NEEDS_MAX } from './model.js?v=1.0.123';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed } from './actions.js?v=1.0.123';
+import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.123';
+import { doneFor, waitsFor, NEEDS_MAX } from './needs.js?v=1.0.123';
+import { needsOn, needBanner, needRows } from './needview.js?v=1.0.123';
+import { parseNeed } from './parse.js?v=1.0.123';
+import { toggleWithHamster } from './hamster.js?v=1.0.123';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.123';
 import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.123';
 import { icon } from './icons.js?v=1.0.123';
@@ -10,7 +14,7 @@ import { showToast } from './toast.js?v=1.0.123';
 import { remember, giveBack } from './focus.js?v=1.0.123';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.123';
 import { openWindow, closeWindow } from './ui.js?v=1.0.123';
-import { closeEditor, editorOpen } from './editor.js?v=1.0.123';
+import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.123';
 
 const sheet = document.getElementById('editor');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,38 +59,39 @@ function whenChange(which, v, ev) {
   return next.error ? { error: next.error } : { start: next.start, end: addMinutes(next.start, next.minutes), endNext: '' };
 }
 
-/* ---------- requirements ---------- */
-const NEED_HINT = 'e.g. Register, or Bring a gift';
-const addNeedRow = (pre) => `<div class="frow addstep"><input type="text" id="${pre}NewNeed" enterkeyhint="done" maxlength="${NEED_MAX}" placeholder="${NEED_HINT}" aria-labelledby="${pre}NeedsLbl" autocomplete="off"><button type="button" class="btn" data-addneed>Add</button></div>`;
+/* ---------- requirements: tasks that belong to the event (needs.js) ---------- */
+const NEED_HINT = 'e.g. “Register 3 weeks before”';
+const addNeedRow = (pre) => `<div class="frow addstep"><input type="text" id="${pre}NewNeed" enterkeyhint="done" maxlength="300" placeholder="${NEED_HINT}" aria-labelledby="${pre}NeedsLbl" autocomplete="off"><button type="button" class="btn" data-addneed>Add</button></div>`;
+const parsed = (text, day) => (text.trim() ? parseNeed(text.trim(), day, { today: state.today, folders: state.folders }) : null);
 // The date that the ticks are for. `dayOf` is not enough: for a birthday that is its first date.
 const needDay = (e) => (e.type !== 'birthday' ? dayOf(e) : openDay && occursOn(e, openDay) ? openDay : nextDayOf(e, state.today) || e.date);
-const needSig = (e) => needDay(e) + needsOf(e, needDay(e)).map((n) => n.key + n.done).join() + !!e.repeat;
 let lastNeeds = '';
-// Only the list is drawn again, so "Add" keeps its field. A text that is being typed in the list stays.
-function renderNeeds(e) {
+// Only this part is drawn again, so "Add" keeps its field.
+function renderNeeds(e, always = false) {
   const box = sheet.querySelector('#evNeeds'); if (!box) return;
-  const list = needsOf(e, needDay(e)), done = list.filter((n) => n.done).length, a = document.activeElement, had = box.contains(a);
-  const was = had && { id: a.id, text: typed(a) ? a.value : null, at: a.selectionStart, end: a.selectionEnd };
-  lastNeeds = needSig(e);
-  box.innerHTML = list.length ? `<div class="prog"><span>${done} / ${list.length} ready</span><span class="bar"><i style="width:${(done / list.length) * 100}%"></i></span></div>
-    <ul class="rows">${list.map((n) => `<li class="row need${n.done ? ' done' : ''}"><button type="button" class="check ${n.done ? 'ok' : 'muted'}" id="tick-${n.key}" data-tick="${n.key}" aria-pressed="${n.done}" aria-label="Ready: “${esc(n.text)}”">${icon(n.done ? 'done' : 'task', 16)}</button>
-      <input type="text" id="text-${n.key}" data-need="${n.key}" enterkeyhint="done" maxlength="${NEED_MAX}" value="${esc(n.text)}" aria-label="Requirement" autocomplete="off"><button type="button" class="clr" id="del-${n.key}" data-delneed="${n.key}" aria-label="Remove “${esc(n.text)}”" title="Remove">${icon('close', 12)}</button></li>`).join('')}</ul>
-    ${e.repeat ? `<span class="muted small">${e.type === 'birthday' ? 'The ticks start again every year.' : 'The list is the same for all dates. Each date has its own ticks.'}</span>` : ''}` : '';
-  sheet.querySelector('#evAddNeed').hidden = list.length >= NEEDS_MAX;
-  if (!had) return;
-  const f = (was.id && sheet.querySelector('#' + was.id)) || sheet.querySelector('#evNewNeed');
-  if (f.id === was.id && was.text !== null) f.value = was.text;
-  f.focus({ preventScroll: true });
-  if (f.id === was.id && was.at != null) try { f.setSelectionRange(was.at, was.end); } catch {}
+  const day = needDay(e), html = needRows(e, day), top = needBanner(needsOn(e, day));
+  if (!always && html + top === lastNeeds) return;
+  lastNeeds = html + top;
+  const a = document.activeElement, row = box.contains(a) && a.closest('[data-goto]'), tick = row && a !== row;
+  box.innerHTML = html;
+  sheet.querySelector('#evReady').innerHTML = top;
+  sheet.querySelector('#evAddNeed').hidden = stepsOf(e.id, state.tasks).length >= NEEDS_MAX;
+  if (!row) return;
+  const again = [...box.querySelectorAll('[data-goto]')].find((x) => x.dataset.goto === row.dataset.goto);
+  ((again && tick && again.querySelector('[data-stepdone]')) || again || sheet.querySelector('#evNewNeed')).focus({ preventScroll: true });
 }
-// What is typed in the last field becomes a requirement: with Enter, "Add", or when the field or the editor is left.
+// What is typed in the field becomes a requirement: with Enter, "Add", or when the field or the editor is left.
 function addTypedNeed() {
   const el = sheet.querySelector('#evNewNeed'), e = find(openId);
-  if (!e || !el || !needText(el.value)) return undefined;
-  const text = el.value; el.value = '';
-  return addNeed(openId, needDay(e), text);
+  if (!e || !el || !parsed(el.value, needDay(e))) return undefined;
+  const text = el.value.trim(); el.value = '';
+  return addNeed(openId, text, needDay(e));
 }
-const typedNeeds = () => Object.fromEntries([...sheet.querySelectorAll('[data-need]')].filter(typed).map((el) => [el.dataset.need, el.value]));
+function tickNeed(id) {
+  const e = find(openId), t = state.tasks.find((x) => x.id === id), day = needDay(e); if (!t) return;
+  if (t.status === 'active' && doneFor(e, t, day, state.today)) reopenNeed(id, waitsFor({ ...e }, t, state.today) > day && day >= state.today ? day : nextDayOf(e, state.today)); // the tick of this date is taken back
+  else toggleWithHamster(id);
+}
 
 export function openEventEditor(id, day = '') {
   if (!find(id)) return;
@@ -129,6 +134,7 @@ function render() {
     <div class="sbody">
       ${bday ? '' : `<div class="crumbs">${folderChip(e.cat, NONE)}</div>`}
       <textarea id="evTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
+      <div id="evReady" role="status"></div>
       <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
         `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}" tabindex="${e.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
       <div class="fld">${whenRow('ev', { ...e, date: dayOf(e) }, bday)}
@@ -145,7 +151,7 @@ function render() {
   showMap(sheet, 'ev');
   lastSig = sigOf(e);
   paint(e);
-  renderNeeds(e);
+  renderNeeds(e, true);
 }
 const NONE = { none: 'No folder', noneIcon: 'folder' };
 const paint = (e) => paintTools('event', e.id, e.type === 'birthday' ? '' : e.repeat);
@@ -189,21 +195,18 @@ function flushText(typing = false) {
     if (link === null) { if (!typing) showToast(`Not saved: “${text.slice(0, 40)}” is not a web link`); }
     else if (link !== e.link && !(typing && link !== text)) patch.link = link;
   }
-  const needs = renameNeeds(openId, needDay(e), typedNeeds());
-  const rest = Object.keys(patch).length ? updateEvent(openId, patch) : undefined;
-  return needs && rest ? Promise.all([needs, rest]) : needs || rest;
+  return Object.keys(patch).length ? updateEvent(openId, patch) : undefined;
 }
 
 export function initEventEditor() {
   sheet.addEventListener('sheet-open', (ev) => { if (ev.detail === 'task') { clearTimeout(timer); openId = ''; } });
-  sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) { titleLeft(e.target); flushText(); }
-    else if (openId && e.target.id === 'evNewNeed') addTypedNeed();
-    else if (openId && e.target.dataset.need) { if (!needText(e.target.value)) e.target.value = e.target.defaultValue; flushText(); } }); // an empty one gets its text back
-  sheet.addEventListener('keydown', (e) => { if (openId && e.target.id === 'evNewNeed' && e.key === 'Enter' && !e.isComposing && needText(e.target.value)) { e.preventDefault(); addTypedNeed(); } }); // without text, Enter leaves the field (edmenu.js)
+  sheet.addEventListener('open-event', (ev) => openEventEditor(ev.detail.id, ev.detail.day)); // from a requirement
+  sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) { titleLeft(e.target); flushText(); } else if (openId && e.target.id === 'evNewNeed') addTypedNeed(); });
+  sheet.addEventListener('keydown', (e) => { if (openId && e.target.id === 'evNewNeed' && e.key === 'Enter' && !e.isComposing && e.target.value.trim()) { e.preventDefault(); addTypedNeed(); } }); // without text, Enter leaves the field (edmenu.js)
   sheet.addEventListener('input', (ev) => {
     if (!openId) return;
     if (ev.target.id === 'evPlace') showMap(sheet, 'ev');
-    if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id) || ev.target.dataset.need) { clearTimeout(timer); timer = setTimeout(() => flushText(true), 500); }
+    if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(() => flushText(true), 500); }
   });
   sheet.addEventListener('change', async (ev) => {
     if (!openId) return;
@@ -216,7 +219,7 @@ export function initEventEditor() {
   });
   sheet.addEventListener('click', async (ev) => {
     if (!openId) return;
-    const b = ev.target.closest('button'); if (!b) return;
+    const b = ev.target.closest('button, [data-goto]'); if (!b) return;
     const saving = endTyping(b, flushText); if (saving) await saving;
     if (!find(openId)) return;
     if (b.dataset.menu) menuFor(b.dataset.menu, b);
@@ -224,9 +227,9 @@ export function initEventEditor() {
     else if (b.hasAttribute('data-discard')) discardEdits(() => Promise.all([flushText(), addTypedNeed()]), closeEventEditor);
     else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
     else if (b.hasAttribute('data-allday')) change({ start: '', end: '', endNext: '' }, 'evDate');
-    else if (b.hasAttribute('data-addneed')) { addTypedNeed(); sheet.querySelector('#evNewNeed').focus(); }
-    else if (b.dataset.tick) tickNeed(openId, needDay(find(openId)), b.dataset.tick);
-    else if (b.dataset.delneed) removeNeed(openId, needDay(find(openId)), b.dataset.delneed);
+    else if (b.hasAttribute('data-addneed')) { addTypedNeed(); sheet.querySelector('#evNewNeed')?.focus(); }
+    else if (b.dataset.stepdone) tickNeed(b.dataset.stepdone);
+    else if (b.dataset.goto) { flushText(); addTypedNeed(); openEditor(b.dataset.goto); }
     else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(find(openId))), 'evTitle');
     else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(find(id)))) && openId === id) closeEventEditor(); }
   });
@@ -244,13 +247,12 @@ export function initEventEditor() {
     paint(e);
     [['evTitle', e.title], ['evDesc', e.desc], ['evPlace', e.place], ['evLink', e.link]].forEach(([id, val]) => follow(sheet.querySelector('#' + id), val));
     showMap(sheet, 'ev');
-    if (needSig(e) !== lastNeeds) renderNeeds(e);
-    needsOf(e, needDay(e)).forEach((n) => follow(sheet.querySelector('#text-' + n.key), n.text));
+    renderNeeds(e);
     const sig = sigOf(e);
     if (sig === lastSig) return;
     lastSig = sig;
     const focus = document.activeElement && sheet.contains(document.activeElement) ? document.activeElement.id : '';
-    if (['evTitle', 'evDesc', 'evPlace', 'evLink', 'evNewNeed'].includes(focus) || focus.startsWith('text-')) return;
+    if (['evTitle', 'evDesc', 'evPlace', 'evLink', 'evNewNeed'].includes(focus)) return;
     const half = halfTyped();
     render();
     const f = focus && sheet.querySelector('#' + focus);
@@ -301,14 +303,16 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     if (badStart || badEnd) queueMicrotask(showTimes); // the new fields can hold such text only after timepick.js has seen them
     showOptions();
   };
+  // Kept as typed: "3 weeks before" gives another day when the date changes.
   const showNeeds = () => {
-    d.querySelector('#neNeeds').innerHTML = st.needs.map((t, i) => `<li class="row need"><span class="title">${esc(t)}</span><button type="button" class="clr" data-delneed="${i}" aria-label="Remove “${esc(t)}”" title="Remove">${icon('close', 12)}</button></li>`).join('');
+    d.querySelector('#neNeeds').innerHTML = st.needs.map((text, i) => { const p = parsed(text, date) || { title: text }, on = p.due || p.date;
+      return `<li class="row need"><span class="title">${esc(p.title)}</span><span class="meta">${on ? `<span class="m${on < state.today ? ' overdue' : ''}">${p.due ? 'due ' : ''}${formatDay(on, state.today)}</span>` : ''}</span><button type="button" class="clr" data-delneed="${i}" aria-label="Remove “${esc(p.title)}”" title="Remove">${icon('close', 12)}</button></li>`; }).join('');
     d.querySelector('#neNewNeed').parentElement.hidden = st.needs.length >= NEEDS_MAX;
   };
   const addTyped = () => { // what is typed in the last field goes into the list
-    const el = d.querySelector('#neNewNeed'), text = needText(el.value);
-    if (!text || st.needs.length >= NEEDS_MAX) return;
-    st.needs.push(text); el.value = ''; showNeeds();
+    const el = d.querySelector('#neNewNeed');
+    if (!parsed(el.value, date) || st.needs.length >= NEEDS_MAX) return;
+    st.needs.push(el.value.trim()); el.value = ''; showNeeds();
   };
   const draft = () => ({ item: { type: st.type, date }, r: st.reminder });
   // The icons light up as in the editor. A line says what is set, because a phone shows no tooltip.
@@ -384,10 +388,10 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
     else if (b && b.hasAttribute('data-ok')) go();
   };
   d.onchange = (e) => {
-    if (e.target.id === 'neDate' && e.target.value) { e.target.removeAttribute('aria-invalid'); d.querySelector('#neWhenMsg').textContent = ''; showTimes(); }
+    if (e.target.id === 'neDate' && e.target.value) { date = e.target.value; showNeeds(); e.target.removeAttribute('aria-invalid'); d.querySelector('#neWhenMsg').textContent = ''; showTimes(); }
     if (e.target.id === 'neStart') setTime('start', e.target.value);
     else if (e.target.id === 'neEnd') setTime('end', e.target.value);
   };
   d.oninput = (e) => { if (e.target.id === 'nePlace') showMap(d, 'ne'); };
-  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.edmenu')) { e.preventDefault(); if (e.target.id === 'neNewNeed' && needText(e.target.value)) addTyped(); else go(); } };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.edmenu')) { e.preventDefault(); if (e.target.id === 'neNewNeed' && e.target.value.trim()) addTyped(); else go(); } };
 }

@@ -361,7 +361,7 @@ function move(e) {
     } else if (r && r.id !== drag.id && !holds(drag.id, r)) {
       tg.classList.add(below ? 'drop-below' : 'drop-above');
       drag.target = { kind: 'place', row: r.id, below };
-      text = r.parent === drag.t.parent ? `Move ${below ? 'below' : 'above'} “${r.title}”` : `Make it a step ${below ? 'below' : 'above'} “${r.title}”`;
+      text = r.parent === drag.t.parent ? `Move ${below ? 'below' : 'above'} “${r.title}”` : `Make it a ${state.events.some((x) => x.id === r.parent) ? 'requirement' : 'step'} ${below ? 'below' : 'above'} “${r.title}”`;
     }
   } else if (tg && tg.dataset.drop === 'quest' && !drag.isEvent) {
     // onto a quest card: becomes one of its steps

@@ -100,6 +100,7 @@ export function addedFolders(was, now) {
 // connection adds a note for the others: { k: kind, id, at: time of the change, seen: the version it knew, f: { field: mark of the
 // new value }, was: { field: mark of the value it knew } }. The note holds no text. With both, a device can tell that its change was not known to the other one.
 const QUIET = ['order', 'q', 'subs', 'count', 'skip', 'closedAt', 'readUntil', 'snoozeUntil', 'auto', 'focus', 'rules', 'pauses', 'created', 'updated', 'kind', 'measure'];
+const isQuiet = (k) => QUIET.includes(k) || /^need./.test(k); // need…: see needs.js
 export function mark(v) {
   const s = JSON.stringify(v ?? '');
   let h = 5381;
@@ -109,7 +110,7 @@ export function mark(v) {
 export const DAYS_KEPT = 30;
 const MAX_ITEMS = 300, MAX_CHARS = 300000;
 export function remember(journal, key, item, fields, at) {
-  const f = Object.fromEntries(fields.filter((k) => !QUIET.includes(k) || (k === 'closedAt' && fields.includes('status'))).map((k) => [k, [item[k] ?? '', at]]));
+  const f = Object.fromEntries(fields.filter((k) => !isQuiet(k) || (k === 'closedAt' && fields.includes('status'))).map((k) => [k, [item[k] ?? '', at]]));
   return Object.keys(f).length ? { ...journal, [key]: { ...journal[key], ...f } } : journal;
 }
 const newest = (e) => Math.max(...Object.values(e).map(([, t]) => t));
@@ -119,7 +120,7 @@ export function tidy(journal, now = Date.now()) {
     .filter(([, e]) => (room -= JSON.stringify(e).length) > 0));
 }
 // `known` = { seen, was } from the first change without a connection on.
-export const loud = (fields) => fields.filter((k) => !QUIET.includes(k));
+export const loud = (fields) => fields.filter((k) => !isQuiet(k));
 export function noteFor(kind, id, item, fields, at, known) {
   const f = Object.fromEntries(loud(fields).map((k) => [k, mark(item[k])]));
   return Object.keys(f).length ? { k: kind, id, at, seen: known.seen, f, was: Object.fromEntries(Object.keys(f).map((k) => [k, known.was[k]])) } : null;
