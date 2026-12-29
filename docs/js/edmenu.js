@@ -1,15 +1,15 @@
 // Shared by the task, event, quest and habit editors and by the windows for a new event, quest or habit: the bell, repeat and folder menus, and the
 // start – end time rules.
-import { state } from './state.js?v=1.0.126';
-import { repeatLabel, parseSpec } from './model.js?v=1.0.126';
-import { icon } from './icons.js?v=1.0.126';
-import { showToast } from './toast.js?v=1.0.126';
-import { leavesOnEnter } from './focus.js?v=1.0.126';
-import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.126';
-import { esc, fromMin, toMin } from './helpers.js?v=1.0.126';
-import { childrenOf, folderById, taskById } from './lookup.js?v=1.0.126';
-import { parseQuick } from './parse.js?v=1.0.126';
-import { addTask } from './actions.js?v=1.0.126';
+import { state } from './state.js?v=1.0.127';
+import { repeatLabel, parseSpec } from './model.js?v=1.0.127';
+import { icon } from './icons.js?v=1.0.127';
+import { showToast } from './toast.js?v=1.0.127';
+import { leavesOnEnter } from './focus.js?v=1.0.127';
+import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.127';
+import { esc, fromMin, toMin } from './helpers.js?v=1.0.127';
+import { childrenOf, folderById, taskById } from './lookup.js?v=1.0.127';
+import { parseQuick } from './parse.js?v=1.0.127';
+import { addTask } from './actions.js?v=1.0.127';
 
 const sheet = document.getElementById('editor');
 const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];

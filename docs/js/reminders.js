@@ -1,18 +1,18 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.126';
-import { formatDay } from './model.js?v=1.0.126';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.126';
-import { isQuest, unitFor } from './goals-model.js?v=1.0.126';
-import { setReminder, readReminders } from './actions.js?v=1.0.126';
-import { setSetting } from './sync.js?v=1.0.126';
-import { icon } from './icons.js?v=1.0.126';
-import { openEditor } from './editor.js?v=1.0.126';
-import { openEventEditor } from './eventeditor.js?v=1.0.126';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.126';
-import { esc, phoneWidth, plural } from './helpers.js?v=1.0.126';
-import { eventById, goalsById, taskById } from './lookup.js?v=1.0.126';
+import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.127';
+import { formatDay } from './model.js?v=1.0.127';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.127';
+import { isQuest, unitFor } from './goals-model.js?v=1.0.127';
+import { setReminder, readReminders } from './actions.js?v=1.0.127';
+import { setSetting } from './sync.js?v=1.0.127';
+import { icon } from './icons.js?v=1.0.127';
+import { openEditor } from './editor.js?v=1.0.127';
+import { openEventEditor } from './eventeditor.js?v=1.0.127';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.127';
+import { esc, phoneWidth, plural } from './helpers.js?v=1.0.127';
+import { eventById, goalsById, taskById } from './lookup.js?v=1.0.127';
 
 const openedAt = Date.now();
 

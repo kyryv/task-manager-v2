@@ -5,7 +5,7 @@
 // tile, and never the scrolling folder list (which would cut the top fin on Inbox). Back to front:
 //   tile + glow (in the list) → shark-back → copy of the icon → shark-front → copy of the label.
 // The active state itself (tile, glow, bold label) is CSS on the tile and never waits for the shark.
-import { calm } from './helpers.js?v=1.0.126';
+import { calm } from './helpers.js?v=1.0.127';
 
 // Every size, distance, angle and time in one place.
 export const SHARK = {
