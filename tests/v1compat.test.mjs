@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { norm, TASK_FIELDS, normCats, completeChanges, advance } from '../docs/js/model.js';
 import { parseQuick } from '../docs/js/parse.js';
+import { fileOf } from '../docs/js/backup.js';
 
 const T = '2026-12-15';
 const keys = (o) => Object.keys(o).sort();
@@ -65,7 +66,8 @@ test('quick add understands v1’s typing', () => {
 });
 
 test('backups use v1’s export format (v1 can import them)', () => {
-  const src = readFileSync('docs/js/sync.js', 'utf8');
-  assert.match(src, /app: 'task-manager', version: 2/);
-  assert.match(src, /categories: data\.categories \|\| \[\], tasks: data\.tasks/);
+  const task = norm({ id: 'a', title: 'Essay' }), folders = normCats(null);
+  const file = fileOf({ tasks: [task], categories: folders, events: [], goals: [] }, new Date());
+  assert.deepEqual([file.app, file.version, file.categories, file.tasks], ['task-manager', 2, folders, [task]]);
+  assert.match(readFileSync('docs/js/sync.js', 'utf8'), /download\(fileName\(d\), fileOf\(data, d\)\)/); // and that is what the app saves
 });
