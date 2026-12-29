@@ -6,11 +6,11 @@ import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0
 import { stepRows } from './needview.js?v=1.0.127';
 import { icon } from './icons.js?v=1.0.127';
 import { showToast } from './toast.js?v=1.0.127';
-import { halfTyped } from './timepick.js?v=1.0.127';
+import { halfTyped, saveTime } from './timepick.js?v=1.0.127';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.127';
 import { toggleWithHamster } from './hamster.js?v=1.0.127';
 import { remember, giveBack } from './focus.js?v=1.0.127';
-import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.127';
+import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.127';
 import { addMinutes, esc, radios, short } from './helpers.js?v=1.0.127';
 import { goalsById, taskById } from './lookup.js?v=1.0.127';
 
@@ -151,15 +151,22 @@ function renderSteps() {
   box.innerHTML = stepRows(openId);
 }
 
-function flushText() {
-  clearTimeout(timer);
-  const t = taskById(openId); if (!t) return;
+// The typed text that is not saved yet, or null.
+function newText() {
+  const t = taskById(openId); if (!t) return null;
   const title = sheet.querySelector('#edTitle'), desc = sheet.querySelector('#edDesc');
   const patch = {};
   if (typed(title) && oneLine(title.value) && oneLine(title.value) !== t.title) patch.title = oneLine(title.value).slice(0, 300);
   if (typed(desc) && desc.value !== t.desc) patch.desc = desc.value.slice(0, 5000);
-  return Object.keys(patch).length ? update(openId, patch) : undefined;
+  return Object.keys(patch).length ? patch : null;
 }
+function flushText() {
+  clearTimeout(timer);
+  const patch = newText();
+  return patch ? update(openId, patch) : undefined;
+}
+// For leaving.js: a time or a step that is not complete only counts, it is not saved half typed.
+export const taskTyping = { typing: () => !!openId && !!(newText() || unfinished('#edNewStep')), saveTyping: () => { saveTime(); flushText(); } };
 
 export function initEditor() {
   // A press on × keeps the focus in its field (all editors): leaving the field would save it, or ask about a series.

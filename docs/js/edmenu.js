@@ -1,5 +1,6 @@
 // Shared by the task, event, quest and habit editors and by the windows for a new event, quest or habit: the bell, repeat and folder menus, and the
 // start – end time rules.
+import { timeWaits } from './timepick.js?v=1.0.127';
 import { state } from './state.js?v=1.0.127';
 import { repeatLabel, parseSpec } from './model.js?v=1.0.127';
 import { icon } from './icons.js?v=1.0.127';
@@ -208,6 +209,9 @@ export function endTyping(target, flush) {
   a.blur();
   return saved;
 }
+
+// Something in the open editor that is not complete yet: a new step or requirement, or a time that is being typed.
+export const unfinished = (newItem) => !!sheet.querySelector(newItem)?.value.trim() || timeWaits();
 
 /* ---------- "Add a step", in the editors of a task and a quest ---------- */
 // What is typed there becomes a step of `id`: with Enter, "Add", or when the field or the editor is left.

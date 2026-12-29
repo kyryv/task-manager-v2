@@ -1,20 +1,18 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs } from './state.js?v=1.0.127';
+import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.127';
 import { formatDay } from './model.js?v=1.0.127';
 import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.127';
 import { isQuest, unitFor } from './goals-model.js?v=1.0.127';
 import { setReminder, readReminders } from './actions.js?v=1.0.127';
-import { setSetting } from './sync.js?v=1.0.127';
+import { openedAt } from './sync.js?v=1.0.127';
 import { icon } from './icons.js?v=1.0.127';
 import { openEditor } from './editor.js?v=1.0.127';
 import { openEventEditor } from './eventeditor.js?v=1.0.127';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.127';
 import { esc, phoneWidth, plural } from './helpers.js?v=1.0.127';
 import { eventById, goalsById, taskById } from './lookup.js?v=1.0.127';
-
-const openedAt = Date.now();
 
 export const defaultBefore = () => { const v = loadPrefs().deadlineReminder; return v === 'off' ? null : v === undefined || v === '' ? 1440 : +v; };
 const since = () => +loadPrefs().remindersSince || openedAt;
@@ -263,8 +261,8 @@ export function initReminders() {
   });
   document.addEventListener('click', (e) => { if (bellOpen() && document.contains(e.target) && !e.target.closest('#bellPop, #bellBtn, #remAlerts')) toggleBell(false); });
   document.addEventListener('change', onFieldChange);
-  // Remember when v2 started reminding, once per account, so old deadlines do not all show up as missed.
-  setTimeout(() => { if (!loadPrefs().remindersSince) setSetting('remindersSince', String(openedAt)); }, 6000);
+  // The demo remembers when it was first opened. An account: receiveSettings() in sync.js.
+  setTimeout(() => { if (state.demo && !loadPrefs().remindersSince) savePrefs({ remindersSince: String(openedAt) }); }, 6000);
   let last = '';
   subscribe(() => {
     const sig = [state.tasks.length, state.reminders.map((r) => r.id + r.readUntil + r.snoozeUntil + r.updated).join(), state.events.length, state.goals.length, Object.keys(state.logs).length, state.today].join('|');

@@ -13,7 +13,8 @@ import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './go
 import { icon } from './icons.js?v=1.0.127';
 import { remember, giveBack } from './focus.js?v=1.0.127';
 import { showToast } from './toast.js?v=1.0.127';
-import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.127';
+import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.127';
+import { saveTime } from './timepick.js?v=1.0.127';
 import { defaultBefore } from './reminders.js?v=1.0.127';
 import { taskReminder } from './reminders-model.js?v=1.0.127';
 import { habitChart, habitStats } from './goals.js?v=1.0.127';
@@ -139,26 +140,32 @@ function renderHabit() {
       <button type="button" class="btn" data-hpause>${h.state === 'paused' ? 'Resume' : 'Pause'}</button><span class="grow"></span>
       <button type="button" class="btn primary" id="edClose" data-close>Close</button></div>`;
 }
-function flushText() {
-  clearTimeout(timer);
-  if (!open) return;
+// → { task, goal }: the typed text that is not saved yet, or null
+function newText() {
+  if (!open) return null;
   const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
   if (open.kind === 'quest') {
-    const t = taskById(open.id); if (!t) return;
+    const t = taskById(open.id); if (!t) return null;
     const g = questGoalOf(t);
     const tp = {}, gp = {};
     if (v('qTitle') != null && oneLine(v('qTitle')) && oneLine(v('qTitle')) !== t.title) tp.title = oneLine(v('qTitle')).slice(0, 300);
     for (const [id, key] of [['qDoneWhen', 'doneWhen'], ['qUnit', 'unit']]) if (v(id) != null && v(id) !== g[key]) gp[key] = v(id);
-    if (Object.keys(tp).length || Object.keys(gp).length) return updateQuest(open.id, tp, gp);
+    return Object.keys(tp).length || Object.keys(gp).length ? { task: tp, goal: gp } : null;
   } else {
-    const h = goalById(open.id); if (!h) return;
+    const h = goalById(open.id); if (!h) return null;
     const p = {};
     if (v('hTitle') != null && oneLine(v('hTitle')) && oneLine(v('hTitle')) !== h.title) p.title = oneLine(v('hTitle')).slice(0, 300);
     if (v('hUnit') != null && v('hUnit').trim() && v('hUnit').trim() !== h.unit) p.unit = v('hUnit').trim().slice(0, 30);
-    if (Object.keys(p).length) return updateHabit(open.id, p);
+    return Object.keys(p).length ? { goal: p } : null;
   }
-  return undefined;
 }
+function flushText() {
+  clearTimeout(timer);
+  const p = newText();
+  if (!p) return undefined;
+  return p.task ? updateQuest(open.id, p.task, p.goal) : updateHabit(open.id, p.goal);
+}
+export const goalTyping = { typing: () => !!open && !!(newText() || unfinished('#qNewStep')), saveTyping: () => { saveTime(); flushText(); } }; // for leaving.js
 
 
 /* ---------- guided "new" dialogs ---------- */

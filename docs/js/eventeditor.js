@@ -8,11 +8,11 @@ import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.127';
 import { parseNeed } from './parse.js?v=1.0.127';
 import { toggleWithHamster } from './hamster.js?v=1.0.127';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.127';
-import { putTime, notATime, halfTyped } from './timepick.js?v=1.0.127';
+import { putTime, notATime, halfTyped, saveTime } from './timepick.js?v=1.0.127';
 import { icon } from './icons.js?v=1.0.127';
 import { showToast } from './toast.js?v=1.0.127';
 import { remember, giveBack } from './focus.js?v=1.0.127';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.127';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.127';
 import { openWindow, closeWindow } from './ui.js?v=1.0.127';
 import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.127';
 import { addMinutes, esc, radios } from './helpers.js?v=1.0.127';
@@ -189,9 +189,8 @@ function setClock(which, v) {
   if (error) redraw(); else change(times, which === 'start' ? 'evStart' : 'evEnd');
 }
 // `typing`: a pause while the field is still in use. A link without https:// is completed when the field is left.
-function flushText(typing = false) {
-  clearTimeout(timer);
-  const e = eventById(openId); if (!e) return;
+function newText(typing = false) {
+  const e = eventById(openId); if (!e) return null;
   const patch = {};
   const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
   if (v('evTitle') != null && oneLine(v('evTitle')) && oneLine(v('evTitle')) !== e.title) patch.title = oneLine(v('evTitle')).slice(0, 300);
@@ -202,8 +201,16 @@ function flushText(typing = false) {
     if (link === null) { if (!typing) showToast(`Not saved: “${text.slice(0, 40)}” is not a web link`); }
     else if (link !== e.link && !(typing && link !== text)) patch.link = link;
   }
-  return Object.keys(patch).length ? updateEvent(openId, patch) : undefined;
+  return Object.keys(patch).length ? patch : null;
 }
+function flushText(typing = false) {
+  clearTimeout(timer);
+  const patch = newText(typing);
+  return patch ? updateEvent(openId, patch) : undefined;
+}
+// For leaving.js. A link without https:// counts, but it is completed only when its field is left.
+const linkWaits = () => { const el = sheet.querySelector('#evLink'), link = typed(el) && webLink(el.value.trim()); return !!link && link !== eventById(openId)?.link; };
+export const eventTyping = { typing: () => !!openId && !!(newText(true) || linkWaits() || unfinished('#evNewNeed')), saveTyping: () => { saveTime(); flushText(true); } };
 
 export function initEventEditor() {
   sheet.addEventListener('sheet-open', (ev) => { if (ev.detail === 'task') { clearTimeout(timer); openId = ''; } });

@@ -33,7 +33,8 @@ export function initUpdate({ beforeReload, unsaved }) {
   btn.addEventListener('click', async () => {
     btn.disabled = true; btn.textContent = 'Saving…';
     beforeReload();
-    for (let i = 0; i < 50 && unsaved(); i++) await new Promise((r) => setTimeout(r, 100));
+    // Wait before the first look: what the editors save when they close is not in the list at once.
+    for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (!unsaved()) break; }
     btn.disabled = false; btn.textContent = 'Reload'; // the browser asks first if something is still not saved
     location.reload();
   });

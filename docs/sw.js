@@ -8,8 +8,8 @@
 // page asks this worker to refill the cache whenever it is missing.
 const VERSION = '1.0.127';
 const CACHE = 'tm2-' + VERSION;
-const JS = ['actions', 'app', 'cmdbar', 'day', 'demo', 'dnd', 'editor', 'edmenu', 'eventeditor', 'focus', 'folders', 'goaleditor', 'goals-model', 'goals',
-  'help', 'helpers', 'icons', 'layout', 'lookup', 'merge', 'model', 'needs', 'needview', 'panels', 'parse', 'reminders-model', 'reminders', 'search', 'series', 'state', 'store', 'sync', 'toast', 'undo', 'ui', 'timepick', 'shark', 'hamster', 'decode', 'back', 'swipe', 'sortspot', 'update'];
+const JS = ['actions', 'app', 'backup', 'cmdbar', 'day', 'demo', 'dnd', 'editor', 'edmenu', 'eventeditor', 'focus', 'folders', 'goaleditor', 'goals-model', 'goals',
+  'help', 'helpers', 'icons', 'layout', 'leaving', 'lookup', 'merge', 'model', 'needs', 'needview', 'panels', 'parse', 'reminders-model', 'reminders', 'search', 'series', 'state', 'store', 'sync', 'toast', 'undo', 'ui', 'timepick', 'shark', 'hamster', 'decode', 'back', 'swipe', 'sortspot', 'update'];
 const SHELL = [
   './', 'index.html', `css/tokens.css?v=${VERSION}`, `css/app.css?v=${VERSION}`, 'firebase-config.js', 'manifest.webmanifest', 'icon.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

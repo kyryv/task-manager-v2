@@ -3,12 +3,12 @@
 // top of what arrives from the database.
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.127';
-import { norm, normEvent, normCats, newId, recordsOf, ymd, syncText } from './model.js?v=1.0.127';
+import { norm, normEvent, normCats, newId, recordsOf, syncText } from './model.js?v=1.0.127';
 import { normGoal, round2 } from './goals-model.js?v=1.0.127';
 import { normReminder } from './reminders-model.js?v=1.0.127';
 import { diff, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.127';
-import { openWindow, closeWindow } from './ui.js?v=1.0.127';
-import { pad } from './helpers.js?v=1.0.127';
+import { ask, openWindow, closeWindow } from './ui.js?v=1.0.127';
+import { fileName, fileOf, namesOf } from './backup.js?v=1.0.127';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 // The four kinds of items. base = the version that the database has, as far as this device knows: { id: item }.
@@ -97,6 +97,8 @@ export function receiveFolders(list, known = true, stored = false) {
   else if (known && was) set({ folders: normCats(mergeFolders(was, state.folders, list)) });
 }
 
+export const openedAt = Date.now();
+
 /* ---------- settings that follow the account (meta/v2prefs); the rest stay on the device ---------- */
 export const SYNCED = ['theme', 'folderDisplay', 'checkin', 'deadlineReminder', 'remindersSince', 'holidays', 'letterKeys'];
 // 1.0.76: the TASK-OS theme is gone; everyone (including people who had picked it) gets the teal look.
@@ -108,11 +110,14 @@ export function setSetting(key, value) {
   set({});
   queue();
 }
-export function receiveSettings(obj) {
-  if (!obj) return;
-  const p = {};
-  SYNCED.forEach((k) => { if (typeof obj[k] === 'string' && !dirtySettings.has(k)) p[k] = obj[k]; });
-  savePrefs(p); applyTheme(); set({});
+// obj = null: nothing is stored. `sure`: the database says so, and not only this device's own memory.
+export function receiveSettings(obj, sure = false) {
+  const p = {}, had = loadPrefs();
+  SYNCED.forEach((k) => { if (obj && typeof obj[k] === 'string' && !dirtySettings.has(k) && obj[k] !== had[k]) p[k] = obj[k]; });
+  if (Object.keys(p).length) { savePrefs(p); applyTheme(); set({}); }
+  // When v2 started reminding, once per account, so old deadlines do not all show up as missed. Only when the account
+  // surely has no date: a date written too early would replace the real one on all devices.
+  if (sure && !(obj && obj.remindersSince) && !loadPrefs().remindersSince) setSetting('remindersSince', String(openedAt));
 }
 // Replace the folder list (v1's categories document; v2 adds parent + icon, which v1 keeps).
 export function setFolders(list) { dirtyCats = true; set({ folders: normCats(list) }); queue(); }
@@ -219,8 +224,16 @@ export function purgeGoals(ids) {
 function queue() {
   if (!backend) return; // demo: memory only
   clearTimeout(timer);
-  timer = setTimeout(flush, 250);
+  if (Date.now() < hurryUntil) queueMicrotask(flush); // a page that closes runs no more timers
+  else timer = setTimeout(flush, 250);
   status();
+}
+// The app is being hidden or closed: send what waits, and for a moment also what comes, without the pause.
+let hurryUntil = 0;
+export function saveNow() {
+  if (!backend) return;
+  hurryUntil = Date.now() + 1000;
+  if (pendingSave()) { clearTimeout(timer); flush(); }
 }
 const offline = () => !navigator.onLine || seen.fromCache;
 async function flush() {
@@ -402,25 +415,37 @@ function compare() { // the lists arrive one after the other: look when they are
     tellClash(found);
   }, 300);
 }
+export const saves = () => !!backend;
 export const unsaved = () => !!(backend && (refused || pendingSave()));
-addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
-/* ---------- backups (v1's export format, which v1 can import) ---------- */
+/* ---------- backups (backup.js) ---------- */
 function download(name, data) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-// fromHere: what this window shows, with the changes that the database has refused.
+const fromThisWindow = () => ({ tasks: state.tasks, categories: state.folders, events: state.events, goals: state.goals, reminders: state.reminders,
+  times: Object.entries(state.times).map(([id, v]) => ({ id, start: v.start, minutes: v.minutes })),
+  monthDays: Object.entries(state.monthDays).map(([id, v]) => ({ id, ...v })),
+  goallog: Object.entries(state.logs).map(([id, amount]) => ({ id, goal: id.slice(0, id.lastIndexOf('_')), date: id.slice(id.lastIndexOf('_') + 1), amount })) });
+// fromHere: what this window shows, with the changes that the database has refused. A list that cannot be read is never
+// left out without a question. → true when a file was saved
 export async function exportBackup(fromHere = !!refused) {
-  const d = new Date();
-  const data = backend && !fromHere ? await backend.readAll() : { tasks: state.tasks, categories: state.folders, events: state.events, goals: state.goals, reminders: state.reminders,
-    times: Object.entries(state.times).map(([id, v]) => ({ id, start: v.start, minutes: v.minutes })),
-    monthDays: Object.entries(state.monthDays).map(([id, v]) => ({ id, ...v })),
-    goallog: Object.entries(state.logs).map(([id, amount]) => ({ id, goal: id.slice(0, id.lastIndexOf('_')), date: id.slice(id.lastIndexOf('_') + 1), amount })) };
-  download(`tasks-${ymd(d)}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`,
-    { app: 'task-manager', version: 2, exported: d.toISOString(), categories: data.categories || [], tasks: data.tasks, events: data.events || [], goals: data.goals || [], goallog: data.goallog || [], reminders: data.reminders || [], times: data.times || [], monthDays: data.monthDays || [] });
+  for (;;) {
+    const { data, missing } = backend && !fromHere ? await backend.readAll() : { data: fromThisWindow(), missing: [] };
+    if (missing.length) {
+      const names = namesOf(missing), some = !missing.includes('tasks'); // a backup without the tasks is no backup
+      const next = await ask({ title: some ? 'The export is not complete' : 'The export did not work',
+        text: `The app could not read your ${names}.\n${some ? 'Try again, or save a file without them.' : 'No file was saved. Try again in a moment.'}`,
+        buttons: [...(some ? [{ label: 'Save without them', value: 'save' }] : []), { label: 'Try again', value: 'again', kind: 'primary' }] });
+      if (next === 'again') continue;
+      if (next !== 'save') return false;
+    }
+    const d = new Date();
+    download(fileName(d), fileOf(data, d));
+    return true;
+  }
 }
 
 // The first time v2 is about to change an account, ask once for a backup. Resolves when it is OK to go on.
@@ -439,7 +464,8 @@ export function beforeFirstChange() {
       if (e.target.closest('[data-backup]')) {
         const b = e.target.closest('[data-backup]');
         b.disabled = true; b.textContent = 'Preparing…';
-        try { await exportBackup(); finish(true); } catch { b.disabled = false; b.textContent = 'Try again'; }
+        if (await exportBackup().catch(() => false)) finish(true);
+        else { b.disabled = false; b.textContent = 'Try again'; }
       } else if (e.target.closest('[data-skip]')) finish(true);
       else if (e.target.closest('[data-cancel]')) finish(false);
     };

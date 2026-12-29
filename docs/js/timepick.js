@@ -102,6 +102,10 @@ function commit(input) {
   else input.dataset.prev = text;
 }
 export const notATime = (text) => `“${text.trim()}” is not a time. Try 18:00 or 6pm.`;
+// A time in an open editor that is typed but not saved: is there one? And save it if it is complete ("1" could become 18:00).
+const waits = () => { const i = active(); return i && i.closest('#editor') && i.value !== i.dataset.prev ? i : null; };
+export const timeWaits = () => !!waits();
+export function saveTime() { const i = waits(); if (i && (isFull(i.value) || i.value === i.dataset.stepped)) commit(i); }
 const commitSoon = (input, ms) => { clearTimeout(timer); timer = setTimeout(() => commit(input), ms); };
 function step(input, dir) {
   const p = read(input);

@@ -11,6 +11,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { normGoal, round2 } from './goals-model.js?v=1.0.127';
+import { collect } from './backup.js?v=1.0.127';
 import { oddKeys, isPart } from './merge.js?v=1.0.127';
 import { normReminder } from './reminders-model.js?v=1.0.127';
 import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.127';
@@ -156,7 +157,7 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
     onTimes(map, waits);
   }, () => onTimes({}));
   const u4 = onSnapshot(eventsCol(), META, (snap) => onEvents(...read('events', snap, normEvent)), () => onEvents([]));
-  const u5 = onSnapshot(settingsDoc(), (snap) => onSettings(snap.exists() ? snap.data() : null), () => {});
+  const u5 = onSnapshot(settingsDoc(), META, (snap) => onSettings(snap.exists() ? snap.data() : null, !snap.metadata.fromCache), () => {}); // META: also says when the server has answered
   const u6 = onSnapshot(goalsCol(), META, (snap) => onGoals(...read('goals', snap, normGoal)), () => onGoals([]));
   const u7 = onSnapshot(logsCol(), (snap) => {
     const map = {};
@@ -219,22 +220,17 @@ export async function dropNotes(ids) {
   await b.commit();
 }
 
-// Everything of the signed-in user, from the server when online (for backups).
-export async function readAll() {
-  let snap;
-  try { snap = await getDocsFromServer(tasksCol()); } catch { snap = await getDocs(tasksCol()); }
-  let categories = null;
-  try { const c = await getDoc(catsDoc()); categories = c.exists() ? (c.data().items || []) : null; } catch {}
-  let events = [];
-  try { events = (await getDocs(eventsCol())).docs.map((d) => d.data()); } catch {}
-  let goals = [], goallog = [];
-  try { goals = (await getDocs(goalsCol())).docs.map((d) => d.data()); } catch {}
-  let reminders = [];
-  try { reminders = (await getDocs(remsCol())).docs.map((d) => d.data()); } catch {}
-  try { goallog = (await getDocs(logsCol())).docs.map((d) => ({ id: d.id, ...d.data() })); } catch {}
-  let times = [];
-  try { times = (await getDocs(timesCol())).docs.map((d) => ({ id: d.id, start: d.data().start, minutes: d.data().minutes })); } catch {}
-  let monthDays = [];
-  try { monthDays = (await getDocs(monthDaysCol())).docs.map((d) => ({ id: d.id, day: d.data().day, at: d.data().at })); } catch {}
-  return { tasks: snap.docs.map((d) => d.data()), categories, events, goals, goallog, reminders, times, monthDays };
+// Everything of the signed-in user, from the server when online (for backups). → { data, missing }, see backup.js
+export function readAll() {
+  const all = async (col, make = (d) => d.data()) => (await getDocs(col())).docs.map(make);
+  return collect({
+    tasks: async () => { try { return (await getDocsFromServer(tasksCol())).docs.map((d) => d.data()); } catch { return all(tasksCol); } },
+    categories: async () => { const c = await getDoc(catsDoc()); return c.exists() ? c.data().items || [] : []; },
+    events: () => all(eventsCol),
+    goals: () => all(goalsCol),
+    goallog: () => all(logsCol, (d) => ({ id: d.id, ...d.data() })),
+    reminders: () => all(remsCol),
+    times: () => all(timesCol, (d) => ({ id: d.id, start: d.data().start, minutes: d.data().minutes })),
+    monthDays: () => all(monthDaysCol, (d) => ({ id: d.id, day: d.data().day, at: d.data().at })),
+  });
 }

@@ -14,15 +14,16 @@ import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initA
 import { initTimePicker, notATime } from './timepick.js?v=1.0.127';
 import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.127';
 import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.127';
-import { initEditor, closeEditor, editorOpen } from './editor.js?v=1.0.127';
-import { useBackend, unsaved, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, openJournal, applyTheme } from './sync.js?v=1.0.127';
-import { initEventEditor, closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.127';
+import { initEditor, closeEditor, editorOpen, taskTyping } from './editor.js?v=1.0.127';
+import { useBackend, unsaved, saves, saveNow, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, openJournal, applyTheme } from './sync.js?v=1.0.127';
+import { initEventEditor, closeEventEditor, eventEditorOpen, eventTyping } from './eventeditor.js?v=1.0.127';
 import { initFolders, inFolder, leaveFolder, moreOpen, closeMore } from './folders.js?v=1.0.127';
 import { initGoals } from './goals.js?v=1.0.127';
 import { deadlinesOpen, closeDeadlines } from './day.js?v=1.0.127';
 import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.127';
-import { initGoalEditor, goalEditorOpen, closeGoalEditor } from './goaleditor.js?v=1.0.127';
+import { initGoalEditor, goalEditorOpen, closeGoalEditor, goalTyping } from './goaleditor.js?v=1.0.127';
 import { initBack } from './back.js?v=1.0.127';
+import { initLeaving } from './leaving.js?v=1.0.127';
 import { initUpdate } from './update.js?v=1.0.127';
 
 document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
@@ -150,6 +151,7 @@ if (new URLSearchParams(location.search).has('demo')) {
   store.listen(receiveTasks, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes);
 }
 
+initLeaving({ editors: [taskTyping, eventTyping, goalTyping], saves, unsaved, saveNow });
 // A new version: save what is typed, then reload. The editors save when they close; the add bar keeps its text.
 initUpdate({
   beforeReload: () => { [[editorOpen, closeEditor], [eventEditorOpen, closeEventEditor], [goalEditorOpen, closeGoalEditor]].map(saveFirst).forEach(([open, close]) => { if (open()) close(); }); keepBarText(); },
