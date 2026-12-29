@@ -1,22 +1,22 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.129';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.129';
-import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.129';
-import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.129';
-import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.129';
-import { parseNeed } from './parse.js?v=1.0.129';
-import { toggleWithHamster } from './hamster.js?v=1.0.129';
-import { shownDay, hasOtherDates } from './series.js?v=1.0.129';
-import { putTime, notATime, halfTyped, saveTime } from './timepick.js?v=1.0.129';
-import { icon } from './icons.js?v=1.0.129';
-import { showToast } from './toast.js?v=1.0.129';
-import { remember, giveBack } from './focus.js?v=1.0.129';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.129';
-import { openWindow, closeWindow } from './ui.js?v=1.0.129';
-import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.129';
-import { addMinutes, esc, radios } from './helpers.js?v=1.0.129';
-import { eventById, taskById } from './lookup.js?v=1.0.129';
+import { state, subscribe } from './state.js?v=1.0.130';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.130';
+import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.130';
+import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.130';
+import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.130';
+import { parseNeed } from './parse.js?v=1.0.130';
+import { toggleWithHamster } from './hamster.js?v=1.0.130';
+import { shownDay, hasOtherDates } from './series.js?v=1.0.130';
+import { putTime, notATime, halfTyped, saveTime } from './timepick.js?v=1.0.130';
+import { icon } from './icons.js?v=1.0.130';
+import { showToast } from './toast.js?v=1.0.130';
+import { remember, giveBack } from './focus.js?v=1.0.130';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.130';
+import { openWindow, closeWindow } from './ui.js?v=1.0.130';
+import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.130';
+import { addMinutes, esc, radios } from './helpers.js?v=1.0.130';
+import { eventById, taskById } from './lookup.js?v=1.0.130';
 
 const sheet = document.getElementById('editor');
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];
