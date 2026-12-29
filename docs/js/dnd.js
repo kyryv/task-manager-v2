@@ -11,7 +11,7 @@
 // Slide with the mouse over empty time in the schedule → a new event from there to there.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
 import { state } from './state.js?v=1.0.126';
-import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, toggleDone, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.126';
+import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.126';
 import { toggleWithHamster } from './hamster.js?v=1.0.126';
 import { newEvent } from './eventeditor.js?v=1.0.126';
 import { newHabit } from './goaleditor.js?v=1.0.126';

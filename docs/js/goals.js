@@ -6,14 +6,14 @@
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
 import { state, set } from './state.js?v=1.0.126';
-import { formatDay, ymd, daysBetween, addDays, stepsOf } from './model.js?v=1.0.126';
+import { formatDay, ymd, addDays, stepsOf } from './model.js?v=1.0.126';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor, ruleOn, weekRule, pausedLately, round2,
 } from './goals-model.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
 import { folderDisplay } from './folders.js?v=1.0.126';
-import { bumpQuest, setFocus, logHabit, toggleDone, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.126';
+import { bumpQuest, setFocus, logHabit, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.126';
 import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.126';
 import { setSetting } from './sync.js?v=1.0.126';
 import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.126';
@@ -251,7 +251,7 @@ export function habitsForDay(s) {
 
 export function initGoals() {
   const handler = (e) => {
-    let b = e.target.closest('[data-bump], [data-focus], [data-log], [data-resume], [data-complete], [data-qtab], [data-newquest], [data-newhabit], [data-checkin], [data-skipcheckin], button[data-editquest], button[data-edithabit]');
+    let b = e.target.closest('[data-bump], [data-log], [data-resume], [data-qtab], [data-newquest], [data-newhabit], [data-checkin], [data-skipcheckin], button[data-editquest], button[data-edithabit]');
     if (!b) {
       if (e.target.closest('button, a, input, [data-open]')) return; // steps: the panels' own handler opens / completes them
       b = e.target.closest('[data-editquest], [data-edithabit]');
@@ -260,13 +260,11 @@ export function initGoals() {
     if (b.disabled) return;
     e.stopPropagation();
     if (b.dataset.bump) bumpQuest(b.dataset.q, +b.dataset.bump);
-    else if (b.dataset.focus) { const g = goalsById().get(b.dataset.focus); setFocus(b.dataset.focus, !(g && g.focus)); }
     else if (b.dataset.log) {
       const id = b.dataset.log, day = b.dataset.logday || state.today;
       const a = amountOn(state.logs, id, day);
       logHabit(id, b.dataset.set != null ? +b.dataset.set : a + +b.dataset.delta, day);
     } else if (b.dataset.resume) pauseGoal(b.dataset.resume, false);
-    else if (b.dataset.complete) toggleDone(b.dataset.complete);
     else if (b.dataset.qtab) set({ questTab: b.dataset.qtab });
     else if (b.hasAttribute('data-newquest')) newQuest();
     else if (b.hasAttribute('data-newhabit')) newHabit();

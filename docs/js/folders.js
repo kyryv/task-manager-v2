@@ -33,7 +33,6 @@ const heightOf = (id) => 1 + Math.max(0, ...childrenOf(id).map((f) => heightOf(f
 const descendants = (id) => childrenOf(id).flatMap((f) => [f.id, ...descendants(f.id)]);
 const isInside = (id, anc) => { let f = folderById(id); while (f) { if (f.id === anc) return true; f = folderById(f.parent); } return false; };
 const canNest = (id, into) => !into || (!(id && isInside(into, id)) && depthOf(into) + (id ? heightOf(id) : 1) <= MAX_DEPTH);
-const pathOf = (id) => { const out = []; let f = folderById(id); while (f) { out.unshift(f); f = folderById(f.parent); } return out; };
 const openIn = (id) => { const ids = new Set([id, ...descendants(id)]); return state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks, state.events, state.today) && ids.has(t.cat)).length; };
 export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 
@@ -97,7 +96,7 @@ function openMore() {
     const b = e.target.closest('[data-place]');
     if (!b && e.target !== more) return; // the edge of the menu itself
     closeMore();
-    if (b) set({ openFolder: b.dataset.place, showFolderDone: false });
+    if (b) set({ openFolder: b.dataset.place });
   });
   more.addEventListener('keydown', (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key]; if (!step) return;
@@ -166,13 +165,14 @@ function taskRow(t, depth = 0, { when } = {}) {
   const open = (quest ? `data-editquest="${esc(t.id)}"` : `data-open="${esc(t.id)}"`)
     + (quest && t.kind !== 'count' && t.status === 'active' ? `${sub ? '' : ' data-drop="quest"'} data-quest-id="${esc(t.id)}"` : '');
   const stepDrop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"` : !quest && t.status === 'active' ? ` data-drop="toprow" data-row-id="${esc(t.id)}"` : '';
-  return `<li${stepDrop} class="trow${t.status === 'done' ? ' done' : ''}${quest || depth === 0 && progressOf(t, state.tasks).all ? '' : ''}${depth ? ' step' : ''}${quest ? ' strong' : ''}" data-drag-id="${esc(t.id)}" ${open} style="--depth:${depth}" tabindex="0" data-kbclick>
+  return `<li${stepDrop} class="trow${t.status === 'done' ? ' done' : ''}${depth ? ' step' : ''}${quest ? ' strong' : ''}" data-drag-id="${esc(t.id)}" ${open} style="--depth:${depth}" tabindex="0" data-kbclick>
     <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>
     <span class="title">${esc(t.title)}</span><span class="wc ${wcls}">${whenText}</span><span class="wi ${icls}">${info}</span></li>`;
 }
-function withSteps(t, depth, showDone, out) {
+// Without the steps that are done: the Done window has them all.
+function withSteps(t, depth, out) {
   out.push(taskRow(t, depth));
-  if (depth < 3) stepsOf(t.id, state.tasks).filter((s) => s.status !== 'deleted' && (showDone || s.status !== 'done')).sort((a, b) => a.order - b.order).forEach((s) => withSteps(s, depth + 1, showDone, out));
+  if (depth < 3) stepsOf(t.id, state.tasks).filter((s) => s.status !== 'done').sort((a, b) => a.order - b.order).forEach((s) => withSteps(s, depth + 1, out));
 }
 function habitRow(h) {
   const r = state.reminders.find((x) => x.id === 'h_' + h.id && !x.off);
@@ -185,7 +185,7 @@ function habitRow(h) {
 function eventRow({ e, day }) {
   const now = day === state.today && e.start, n = needsOn(e, day);
   const needs = stepsOf(e.id, state.tasks).filter(isActive).sort((a, b) => a.order - b.order), under = []; // what it needs: like the steps of a task
-  needs.forEach((t) => withSteps(t, 1, false, under));
+  needs.forEach((t) => withSteps(t, 1, under));
   const info = [n && needMark(n, { short: true }), !now && e.start && `<span class="wt">${e.start}</span>`, e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
     hasReminder('event', e) && `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`].filter(Boolean).join('');
   return `<li class="trow${needCls(n)}" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" data-on="${day}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
@@ -195,7 +195,6 @@ const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Nam
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
-  const showDone = false; // 1.0.76: no Show done in folder windows (Done has them all)
   const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks, state.events, state.today);
   const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
@@ -203,15 +202,13 @@ function folderWindow(id) {
   // done ones last. Within the same date the user's drag order decides.
   const when = (t) => (t.due || t.date ? (t.due || t.date) + ' ' + ((state.times[t.id] && state.times[t.id].start) || '99:99') : '');
   const manual = f ? f.sort === 'manual' : loadPrefs().inboxSort === 'manual';
-  const main = all.filter((t) => showDone || t.status !== 'done')
-    .sort((a, b) => (a.status === 'done') - (b.status === 'done') || isQuest(b, gm()) - isQuest(a, gm())
+  const main = all.filter((t) => t.status !== 'done')
+    .sort((a, b) => isQuest(b, gm()) - isQuest(a, gm())
       || (manual ? a.order - b.order : (!when(a)) - (!when(b)) || when(a).localeCompare(when(b)) || a.order - b.order));
-  const done = all.filter((t) => t.status === 'done').length;
   const subs = f ? childrenOf(f.id) : [];
   const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && questOpen(g.quest));
   const events = f ? comingEvents(state.events, f.id, state.today) : []; // like birthdays, an event without a folder has nothing to sort: it is not in Inbox
-  const groups = main.map((t) => { const g = []; withSteps(t, 0, showDone, g); return { quest: isQuest(t, gm()), html: g.join('') }; });
-  const rows = groups.map((g) => g.html);
+  const groups = main.map((t) => { const g = []; withSteps(t, 0, g); return { quest: isQuest(t, gm()), html: g.join('') }; });
   const open = all.filter((t) => t.status === 'active' && !isQuest(t, gm())).length;
   const subRows = subs.map((s) => `<li class="trow strong" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
       <span class="check" style="color:${esc(s.color)}">${icon(s.icon || 'folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
@@ -382,18 +379,18 @@ const history = []; // top folder ids ('inbox' for Inbox)
 // (last 5 remembered). false = there is nothing to go back to.
 function goUp() {
   const f = folderById(state.openFolder);
-  if (f && f.parent) { set({ openFolder: f.parent, showFolderDone: false }); return true; }
+  if (f && f.parent) { set({ openFolder: f.parent }); return true; }
   const cur = topOf(state.openFolder);
   while (history.length && history[history.length - 1] === cur) history.pop();
   if (!history.length) return false;
   goingBack = true;
   const to = history.pop();
-  set({ openFolder: to === 'inbox' ? '' : to, showFolderDone: false });
+  set({ openFolder: to === 'inbox' ? '' : to });
   return true;
 }
 // The browser's Back does the same, but it stops at Inbox, so it always ends.
 export const inFolder = () => !!state.openFolder && state.openFolder !== 'inbox' && document.getElementById('p-folders').getClientRects().length > 0;
-export function leaveFolder() { if (!goUp()) { goingBack = true; set({ openFolder: '', showFolderDone: false }); } }
+export function leaveFolder() { if (!goUp()) { goingBack = true; set({ openFolder: '' }); } }
 // the top folder a folder belongs to (subfolders count as their category)
 function topOf(id) {
   if (!id || id === 'inbox') return 'inbox';
@@ -621,23 +618,21 @@ export function initFolders() {
   panel.addEventListener('click', async (e) => {
     const row = e.target.closest('[data-editquest], [data-edithabit]');
     if (row && !e.target.closest('button') && !wasDragging()) { e.stopPropagation(); if (row.dataset.editquest) openQuestEditor(row.dataset.editquest); else openHabitEditor(row.dataset.edithabit); return; }
-    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-closefolder], [data-up], [data-sortdate], [data-folderdone], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify], [data-more]');
+    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-up], [data-sortdate], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify], [data-more]');
     if (!b) return;
     e.stopPropagation();
     if (wasDragging()) return;
     if (b.dataset.openfolder != null) {
       // a new folder chosen in the sidebar columns (mouse, touch or keyboard): the shark bites it (not on load, not again)
       if (b.matches('.dcol .dicon') && b.getAttribute('aria-current') !== 'true') biteFolder(b.dataset.openfolder);
-      set({ openFolder: b.dataset.openfolder, showFolderDone: false });
+      set({ openFolder: b.dataset.openfolder });
     }
     else if (b.hasAttribute('data-more')) openMore();
     else if (b.dataset.newfolder != null) openFolderDialog({ parent: b.dataset.newfolder });
     else if (b.dataset.editfolder) openFolderDialog({ id: b.dataset.editfolder });
-    else if (b.hasAttribute('data-closefolder')) set({ openFolder: '' });
     else if (b.hasAttribute('data-up')) goUp();
     else if (b.dataset.editquest) openQuestEditor(b.dataset.editquest);
     else if (b.dataset.edithabit) openHabitEditor(b.dataset.edithabit);
-    else if (b.hasAttribute('data-folderdone')) set({ showFolderDone: !state.showFolderDone });
     else if (b.dataset.sortdate) {
       if (b.dataset.sortdate === 'inbox') { savePrefs({ inboxSort: '' }); set({}); }
       else changeFolders(state.folders.map((x) => (x.id === b.dataset.sortdate ? { ...x, sort: '' } : { ...x })), 'Sorted by date again');

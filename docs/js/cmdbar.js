@@ -314,8 +314,7 @@ export function initBar() {
   document.getElementById('toast').addEventListener('mousedown', (e) => { if (document.activeElement === input) e.preventDefault(); });
   document.addEventListener('pointerdown', (e) => { if (bar.classList.contains('open') && !input.value && !e.target.closest('#cmdbar, #toast')) { input.blur(); options = []; paint(); bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); } });
   chips.addEventListener('click', (e) => {
-    if (e.target.closest('[data-clear]')) set({ folderFilter: '' });
-    else if (e.target.closest('[data-nodate]')) { noDate = !noDate; renderBar(state); if (input.value) { build(input.value); paint(); } input.focus(); }
+    if (e.target.closest('[data-nodate]')) { noDate = !noDate; renderBar(state); if (input.value) { build(input.value); paint(); } input.focus(); }
   });
   const pick = (e) => {
     if (e.target.closest('[data-morefolders]')) { toggleFolders(folderPop.hidden); return; }

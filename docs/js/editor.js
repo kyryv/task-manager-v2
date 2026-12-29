@@ -2,7 +2,7 @@
 import { state, set, subscribe } from './state.js?v=1.0.126';
 import { startEdits, keepEdits, discardEdits, update, updateTime, remove, addTask, setDay, addMinutes, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, repeatNeed, needRepeat, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.126';
 import { parseQuick } from './parse.js?v=1.0.126';
-import { formatDay, formatHeading, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.126';
+import { formatDay, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.126';
 import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.126';
 import { stepRows } from './needview.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
@@ -259,5 +259,3 @@ export function initEditor() {
     if (f) { f.focus(); half(f); }
   });
 }
-// For the heading of the sheet when opened from search etc.
-export const editorLabel = (t) => `${t.title} · ${t.date ? formatHeading(t.date) : t.due ? 'due ' + formatHeading(t.due) : 'no date'}`;

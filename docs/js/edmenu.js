@@ -220,4 +220,3 @@ export function clockChange(which, v, cur) {
   if (end <= start) return { error: cur ? `The end must be after ${cur.start}` : 'The end must be after the start' };
   return { start: fromMin(start), minutes: Math.max(SHORTEST, end - start) };
 }
-export const minutesBetween = (a, b) => toMin(b) - toMin(a);

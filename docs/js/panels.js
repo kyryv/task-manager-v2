@@ -3,7 +3,7 @@
 import { state, set, loadPrefs } from './state.js?v=1.0.126';
 import { keepingFocus } from './focus.js?v=1.0.126';
 import {
-  formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayCounts, dayMarkers, deadlinesNext7, openTasksIn, isActive, weekProgress,
+  formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayMarkers, weekProgress,
 } from './model.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
 import { needsOn, needCls, needWords } from './needview.js?v=1.0.126';

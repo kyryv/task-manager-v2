@@ -92,7 +92,6 @@ function renderQuest() {
   const g = questGoalOf(t);
   const count = g.measure === 'count';
   const steps = stepsOf(t.id, state.tasks).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.order - b.order);
-  const action = state.goals.find((h) => h.type === 'habit' && h.state !== 'deleted' && h.quest === t.id);
   const won = t.status === 'done';
   sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} ${t.parent && task(t.parent) ? `Part of “${esc(task(t.parent).title)}”` : 'Quest'}</span><span class="muted small">saves automatically</span><span class="grow"></span>
       ${won ? '' : toolBtn('reminder')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
@@ -155,7 +154,7 @@ function flushText() {
     const g = questGoalOf(t);
     const tp = {}, gp = {};
     if (v('qTitle') != null && oneLine(v('qTitle')) && oneLine(v('qTitle')) !== t.title) tp.title = oneLine(v('qTitle')).slice(0, 300);
-    for (const [id, key] of [['qDoneWhen', 'doneWhen'], ['qWhy', 'why'], ['qObstacle', 'obstacle'], ['qPlan', 'plan'], ['qUnit', 'unit']]) if (v(id) != null && v(id) !== g[key]) gp[key] = v(id);
+    for (const [id, key] of [['qDoneWhen', 'doneWhen'], ['qUnit', 'unit']]) if (v(id) != null && v(id) !== g[key]) gp[key] = v(id);
     if (Object.keys(tp).length || Object.keys(gp).length) return updateQuest(open.id, tp, gp);
   } else {
     const h = goal(open.id); if (!h) return;
@@ -314,7 +313,7 @@ export function initGoalEditor() {
   sheet.addEventListener('focusout', (e) => { if (open && ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(e.target.id)) { titleLeft(e.target); flushText(); } else if (open && e.target.id === 'qNewStep') addStep(); });
   sheet.addEventListener('input', (ev) => {
     if (!open) return;
-    if (['qTitle', 'qDoneWhen', 'qWhy', 'qObstacle', 'qPlan', 'qUnit', 'hTitle', 'hUnit'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }
+    if (['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }
   });
   sheet.addEventListener('change', async (ev) => {
     if (!open) return;
@@ -349,7 +348,6 @@ export function initGoalEditor() {
   sheet.addEventListener('keydown', (ev) => {
     if (!open || ev.key !== 'Enter' || !ev.target.value?.trim()) return; // without text, Enter leaves the field (edmenu.js)
     if (ev.target.id === 'qNewStep') { ev.preventDefault(); addStep(); }
-    if (ev.target.id === 'qAction') { ev.preventDefault(); sheet.querySelector('[data-addaction]').click(); }
   });
   sheet.addEventListener('click', async (ev) => {
     if (!open) return;
@@ -370,11 +368,6 @@ export function initGoalEditor() {
       else if (b.hasAttribute('data-nodue')) updateQuest(id, { due: '' }, {}, say('Deadline removed', task(id)));
       else if (b.dataset.steptoggle) toggleWithHamster(b.dataset.steptoggle);
       else if (b.hasAttribute('data-addstep')) { addStep(); sheet.querySelector('#qNewStep')?.focus(); }
-      else if (b.hasAttribute('data-addaction')) {
-        const t = task(id), name = sheet.querySelector('#qAction').value.trim();
-        if (!name) { sheet.querySelector('#qAction').focus(); return; }
-        addHabit({ title: name, target: Math.max(1, Math.min(7, +sheet.querySelector('#qActionN').value || 1)), unit: 'times', per: 'week', cat: t.cat, quest: id });
-      } else if (b.dataset.openhabit) openHabitEditor(b.dataset.openhabit);
       else if (b.hasAttribute('data-qpause')) { const g = questGoalOf(task(id)); pauseGoal(id, g.state !== 'paused'); }
       else if (b.hasAttribute('data-qdone')) { if ((await toggleDone(id)) && open && open.id === id) startEdits(id); } // as "Complete" for a task: × does not take it back
       else if (b.hasAttribute('data-qdelete')) { if (await remove(id) && open && open.id === id) closeGoalEditor(); }

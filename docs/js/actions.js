@@ -3,14 +3,14 @@
 import { state, savePrefs } from './state.js?v=1.0.126';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.126';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.126';
-import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, parseD, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.126';
+import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay } from './model.js?v=1.0.126';
 import { ask as askFor, askKind, askOf, asksFor, ASK_KINDS, canAsk, attach, comesBack, completeNeed, follow, gone, missedNeed, needFor, repeatFor, split, waitsFor, wentWith, withNeed, NEEDS_MAX } from './needs.js?v=1.0.126';
 import { parseNeed } from './parse.js?v=1.0.126';
 import { joinNotes } from './merge.js?v=1.0.126';
 import { showToast } from './toast.js?v=1.0.126';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.126';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.126';
-import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, amountOn, weekStart, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.126';
+import { normGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.126';
 import { normReminder } from './reminders-model.js?v=1.0.126';
 
 const find = (id) => state.tasks.find((t) => t.id === id) || null;
@@ -324,9 +324,6 @@ export async function remove(id) {
   // the same moment for all: Restore brings back the steps that went with it
   return change(() => { const now = Date.now(); return { tasks: [find(id), ...(all ? under(id, isOpen) : [])].map((x) => ({ ...x, status: 'deleted', closedAt: now, updated: now })) }; }, msg);
 }
-
-// Days between two 'YYYY-MM-DD' strings, for the deadline rule in the editor.
-export const later = (a, b) => parseD(a) > parseD(b);
 
 /* ---------- events ---------- */
 const TYPE_WORD = { online: 'online event', offline: 'event', birthday: 'birthday' };
@@ -758,8 +755,6 @@ export async function logHabit(id, amount, date = state.today) {
   if (res && (met || weekMet)) goalDone(g);
   return res;
 }
-export const habitAmount = (id, date = state.today) => amountOn(state.logs, id, date);
-export const thisWeek = () => weekStart(state.today);
 
 /* ---------- reminders ---------- */
 const BEFORE_WORDS = { 0: 'at the time', 15: '15 minutes before', 60: '1 hour before', 180: '3 hours before', 1440: '1 day before', 2880: '2 days before', 10080: '1 week before', 43200: '1 month before' };
@@ -836,28 +831,6 @@ export async function resizeEvent(id, start, end, day) {
   const e = findEvent(id); if (!e) return null;
   if (e.start === start && e.end === end) return null;
   return changeDates(id, day, { start, end }, { title: `Change the time of “${short(e.title)}”?`, said: says(e, '', clock(normEvent({ ...e, start, end }))) });
-}
-
-// Reorder top-level tasks in a folder (drag above / below). Tasks with a date stay in date order, so the drag order
-// only decides among tasks with the same date and time (or among tasks without one). From another folder or list,
-// the task moves into this folder there. With Undo.
-export const whenKey = (t) => (t.due || t.date ? (t.due || t.date) + ' ' + ((state.times[t.id] && state.times[t.id].start) || '') : '');
-export function placeTask(id, targetId, below) {
-  const t = find(id), r = find(targetId); if (!t || !r || t.id === r.id || r.parent) return;
-  if (whenKey(t) !== whenKey(r)) {
-    if (t.cat !== r.cat || t.parent) return moveToFolder(id, r.cat);
-    showToast('Tasks with a date are listed by date. Drop it on a calendar day to change the date.');
-    return;
-  }
-  const now = Date.now();
-  const group = state.tasks.filter((x) => x.status === 'active' && !x.parent && x.cat === r.cat && x.id !== id && whenKey(x) === whenKey(r)).sort((x, y) => x.order - y.order);
-  const at = group.findIndex((x) => x.id === r.id) + (below ? 1 : 0);
-  const moved = { ...t, cat: r.cat, parent: '', updated: now };
-  group.splice(at, 0, moved);
-  const base = Math.min(...group.map((x) => x.order).filter(Number.isFinite));
-  const out = group.map((x, i) => (x.order === base + i && x.id !== id ? null : { ...x, order: base + i, updated: now })).filter(Boolean);
-  if (t.cat !== r.cat) { const walk = (pid) => stepsOf(pid, state.tasks).forEach((k) => { out.push({ ...k, cat: r.cat, updated: now }); walk(k.id); }); walk(id); }
-  return change(() => ({ tasks: out }), `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”`);
 }
 
 // Drag a task to a place in a folder list. The list (ids in the order shown) becomes the folder's own order;

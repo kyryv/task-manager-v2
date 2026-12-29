@@ -2,7 +2,7 @@
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
 import { state, loadPrefs } from './state.js?v=1.0.126';
 import {
-  formatHeading, formatDay, isActive, isOverdue, isDoneToday, isDueSoon,
+  formatHeading, formatDay, isActive, isOverdue, isDoneToday,
   progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
 import { folderDisplay } from './folders.js?v=1.0.126';

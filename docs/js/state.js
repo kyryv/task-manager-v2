@@ -17,9 +17,7 @@ export const state = {
   selected: todayStr(),  // the date Day and Calendar share
   month: null,           // { y, m } shown in Calendar
   folderFilter: '',      // '' = all folders
-  goalsTab: 'quests',
   openFolder: '',        // Folders panel window: '' | folder id | 'inbox' | 'done' | 'trash' | 'settings'
-  showFolderDone: false,
   events: [],            // v2 events (online, offline, birthday)
   times: {},             // time of day per task id { start: 'HH:MM', minutes } (v2 only)
   monthDays: {},         // monthly tasks for day 29-31 in a shorter month { taskId: { day, at } } (v2 only, see model.js meantDay)
