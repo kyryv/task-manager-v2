@@ -6,7 +6,7 @@
 import { toggleWithHamster } from './hamster.js?v=1.0.126';
 import { state, subscribe } from './state.js?v=1.0.126';
 import {
-  startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, toggleDone, remove, update, FOCUS_MAX, restore, restoreHabit, deletedElsewhere, askRestore, sayGone,
+  startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, toggleDone, remove, update, folderMsg, FOCUS_MAX, restore, restoreHabit, deletedElsewhere, askRestore, sayGone,
 } from './actions.js?v=1.0.126';
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.126';
 import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './goals-model.js?v=1.0.126';
