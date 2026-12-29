@@ -1,24 +1,24 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { state, set, loadPrefs } from './state.js?v=1.0.128';
-import { keepingFocus } from './focus.js?v=1.0.128';
+import { state, set, loadPrefs } from './state.js?v=1.0.129';
+import { keepingFocus } from './focus.js?v=1.0.129';
 import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayMarkers, weekProgress,
-} from './model.js?v=1.0.128';
-import { icon } from './icons.js?v=1.0.128';
-import { needsOn, needCls, needWords } from './needview.js?v=1.0.128';
-import { renderDay } from './day.js?v=1.0.128';
-import { renderFolders } from './folders.js?v=1.0.128';
-import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.128';
-import { openEditor } from './editor.js?v=1.0.128';
-import { wasDragging, hold } from './dnd.js?v=1.0.128';
-import { showTab } from './layout.js?v=1.0.128';
-import { initSwipe } from './swipe.js?v=1.0.128';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.128';
-import { moveToToday, skipToNow } from './actions.js?v=1.0.128';
-import { HOUR_PX, firstHour } from './day.js?v=1.0.128';
-import { calm, esc, fromMin, plural } from './helpers.js?v=1.0.128';
-import { folderIds } from './lookup.js?v=1.0.128';
+} from './model.js?v=1.0.129';
+import { icon } from './icons.js?v=1.0.129';
+import { needsOn, needCls, needWords } from './needview.js?v=1.0.129';
+import { renderDay } from './day.js?v=1.0.129';
+import { renderFolders } from './folders.js?v=1.0.129';
+import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.129';
+import { openEditor } from './editor.js?v=1.0.129';
+import { wasDragging, hold } from './dnd.js?v=1.0.129';
+import { showTab } from './layout.js?v=1.0.129';
+import { initSwipe } from './swipe.js?v=1.0.129';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.129';
+import { moveToToday, skipToNow } from './actions.js?v=1.0.129';
+import { HOUR_PX, firstHour } from './day.js?v=1.0.129';
+import { calm, esc, fromMin, plural } from './helpers.js?v=1.0.129';
+import { folderIds } from './lookup.js?v=1.0.129';
 
 
 // Events in the chosen folder (birthdays have no folder: shown only when no folder is chosen).

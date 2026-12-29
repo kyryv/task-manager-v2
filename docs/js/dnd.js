@@ -10,18 +10,18 @@
 // Drag a folder onto another folder → put it inside; onto "Folders" in the path → top level; onto Trash → delete.
 // Slide with the mouse over empty time in the schedule → a new event from there to there.
 // Mouse: drag after moving 6 px. Touch: press and hold for 0.35 s, then drag. Esc cancels.
-import { state } from './state.js?v=1.0.128';
-import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.128';
-import { toggleWithHamster } from './hamster.js?v=1.0.128';
-import { newEvent } from './eventeditor.js?v=1.0.128';
-import { newHabit } from './goaleditor.js?v=1.0.128';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.128';
-import { icon } from './icons.js?v=1.0.128';
-import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf, homesFor, slideTimes } from './model.js?v=1.0.128';
-import { sortSpot } from './sortspot.js?v=1.0.128';
-import { HOUR_PX, firstHour, LAST_HOUR } from './day.js?v=1.0.128';
-import { fromMin } from './helpers.js?v=1.0.128';
-import { canNest, eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.128';
+import { state } from './state.js?v=1.0.129';
+import { clearTime, setTime, setDay, moveEvent, moveToFolder, moveEventToFolder, remove, removeEvent, makeQuest, makeStep, placeStep, resizeEvent, placeInList } from './actions.js?v=1.0.129';
+import { toggleWithHamster } from './hamster.js?v=1.0.129';
+import { newEvent } from './eventeditor.js?v=1.0.129';
+import { newHabit } from './goaleditor.js?v=1.0.129';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.129';
+import { icon } from './icons.js?v=1.0.129';
+import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf, homesFor, slideTimes } from './model.js?v=1.0.129';
+import { sortSpot } from './sortspot.js?v=1.0.129';
+import { HOUR_PX, firstHour, LAST_HOUR } from './day.js?v=1.0.129';
+import { fromMin } from './helpers.js?v=1.0.129';
+import { canNest, eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.129';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;

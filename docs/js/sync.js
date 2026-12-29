@@ -2,14 +2,14 @@
 // Only the changed fields are sent (merge.js), so two devices can change one item. A change that is not sent yet goes on
 // top of what arrives from the database.
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.128';
-import { norm, normEvent, normCats, newId, recordsOf, syncText } from './model.js?v=1.0.128';
-import { normGoal, round2 } from './goals-model.js?v=1.0.128';
-import { normReminder } from './reminders-model.js?v=1.0.128';
-import { diff, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.128';
-import { ask, openWindow, closeWindow } from './ui.js?v=1.0.128';
-import { fileName, fileOf, namesOf } from './backup.js?v=1.0.128';
-import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.128';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.129';
+import { norm, normEvent, normCats, newId, recordsOf, syncText } from './model.js?v=1.0.129';
+import { normGoal, round2 } from './goals-model.js?v=1.0.129';
+import { normReminder } from './reminders-model.js?v=1.0.129';
+import { diff, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.129';
+import { ask, openWindow, closeWindow } from './ui.js?v=1.0.129';
+import { fileName, fileOf, namesOf } from './backup.js?v=1.0.129';
+import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.129';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 // The four kinds of items. base = the version that the database has, as far as this device knows: { id: item }.

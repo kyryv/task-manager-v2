@@ -1,16 +1,16 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
-import { state, set } from './state.js?v=1.0.128';
-import { formatHeading, formatDay, newItemDay, typedDay, endOf, timeSpan, fitChips } from './model.js?v=1.0.128';
-import { icon } from './icons.js?v=1.0.128';
-import { showToast } from './toast.js?v=1.0.128';
-import { parseQuick, parseHabit, parseQuest, saidKind, splitLines } from './parse.js?v=1.0.128';
-import { matchItem, findPlaces, byFit } from './search.js?v=1.0.128';
-import { addTask, addEvent, addMany, TYPE_WORD } from './actions.js?v=1.0.128';
-import { presetFolder } from './folders.js?v=1.0.128';
-import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.128';
-import { windowOpen } from './ui.js?v=1.0.128';
-import { openEventEditor, newEvent, BIRTHDAY_REMINDER } from './eventeditor.js?v=1.0.128';
-import { occursOn, addDays } from './model.js?v=1.0.128';
+import { state, set } from './state.js?v=1.0.129';
+import { formatHeading, formatDay, newItemDay, typedDay, endOf, timeSpan, fitChips } from './model.js?v=1.0.129';
+import { icon } from './icons.js?v=1.0.129';
+import { showToast } from './toast.js?v=1.0.129';
+import { parseQuick, parseHabit, parseQuest, saidKind, splitLines } from './parse.js?v=1.0.129';
+import { matchItem, findPlaces, byFit } from './search.js?v=1.0.129';
+import { addTask, addEvent, addMany, TYPE_WORD } from './actions.js?v=1.0.129';
+import { presetFolder } from './folders.js?v=1.0.129';
+import { showTab, focusPanel, onScreen, maximise } from './layout.js?v=1.0.129';
+import { windowOpen } from './ui.js?v=1.0.129';
+import { openEventEditor, newEvent, BIRTHDAY_REMINDER } from './eventeditor.js?v=1.0.129';
+import { occursOn, addDays } from './model.js?v=1.0.129';
 const newDay = () => newItemDay(state.selected, state.today); // the day of an item typed without one
 // The folder of a new item: the typed one, else the folder that is open in Folders (only while that panel is on the
 // screen), else the filter. The preview shows its name.
@@ -34,12 +34,12 @@ const unusedHtml = (p) => (p.unused.length ? `<span class="bad">${p.unused.slice
 // "Report 5 dec" on 26 December: this December is meant, but it can also be a mistake.
 const pastHtml = (p) => { const d = [p.date, p.due].find((x) => x && x < state.today); return d && !p.repeat ? `<span class="bad">${formatDay(d, state.today)} is in the past</span>` : ''; };
 const repeatBit = (p) => `<span>${icon('repeat', 16)}${esc(p.tokens.find((x) => x.kind === 'repeat').label)}</span>`;
-import { openEditor } from './editor.js?v=1.0.128';
-import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.128';
-import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.128';
-import { addMinutes, esc, phoneWidth } from './helpers.js?v=1.0.128';
-import { folderById, goalsById } from './lookup.js?v=1.0.128';
-import { statusIcon } from './needview.js?v=1.0.128';
+import { openEditor } from './editor.js?v=1.0.129';
+import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.129';
+import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.129';
+import { addMinutes, esc, phoneWidth } from './helpers.js?v=1.0.129';
+import { folderById, goalsById } from './lookup.js?v=1.0.129';
+import { statusIcon } from './needview.js?v=1.0.129';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
 
