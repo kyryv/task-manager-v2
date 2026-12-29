@@ -1,11 +1,11 @@
 // How steps and requirements look: one row for both editors, and the mark on an event that is not ready yet
 // (Day, Calendar, Folders and its editor). The rules are in needs.js.
-import { state } from './state.js?v=1.0.127';
-import { formatDay, isOverdue, stepsOf } from './model.js?v=1.0.127';
-import { ASK_KINDS, asksFor, askOf, doneFor, leadOf, leadText, needState, waitsFor } from './needs.js?v=1.0.127';
-import { icon } from './icons.js?v=1.0.127';
-import { esc } from './helpers.js?v=1.0.127';
-import { eventById } from './lookup.js?v=1.0.127';
+import { state } from './state.js?v=1.0.128';
+import { formatDay, isOverdue, stepsOf } from './model.js?v=1.0.128';
+import { ASK_KINDS, asksFor, askOf, doneFor, leadOf, leadText, needState, waitsFor } from './needs.js?v=1.0.128';
+import { icon } from './icons.js?v=1.0.128';
+import { esc } from './helpers.js?v=1.0.128';
+import { eventById } from './lookup.js?v=1.0.128';
 
 const inOrder = (list) => list.sort((a, b) => a.order - b.order);
 

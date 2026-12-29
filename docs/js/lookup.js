@@ -1,5 +1,5 @@
 // Finds things in the store by their id, and the rules for folders inside folders. It reads the store and changes nothing.
-import { state } from './state.js?v=1.0.127';
+import { state } from './state.js?v=1.0.128';
 
 /* ---------- by id (undefined = there is none) ---------- */
 const byId = (list, id) => list.find((x) => x.id === id);

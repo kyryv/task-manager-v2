@@ -1,6 +1,6 @@
 // Swipe the calendar with a finger: to the left = next month, to the right = previous month.
 // The buttons ‹ › do the same. A finger that holds an event for 0.35 s drags it instead (dnd.js).
-import { calm } from './helpers.js?v=1.0.127';
+import { calm } from './helpers.js?v=1.0.128';
 
 // How far and how fast was the swipe? → 1 = next, -1 = previous, 0 = not a swipe, the month stays.
 // A slow swipe must cross a fifth of the width. A quick flick of 30 px is enough.
