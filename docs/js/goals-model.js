@@ -7,8 +7,9 @@
 // Daily amounts: users/{uid}/goallog/{goalId}_{YYYY-MM-DD} { goal, date, amount } (habits; for count quests the
 // net change of that day, as history — the total stays on the v1 task).
 import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.126';
+import { isDay } from './helpers.js?v=1.0.126';
 
-const okDate = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
+const okDate = (s) => (isDay(s) ? s : '');
 const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
 export const UNITS = ['minutes', 'times', 'pages', 'km', 'glasses', 'hours', 'steps', 'words'];
 // "1 time", "2 times". Only our own units change; a unit that the user typed stays as it is.
@@ -81,7 +82,9 @@ export function isTrophy(t, goalsById) {
   return !!g && g.state !== 'deleted' && g.trophy === true;
 }
 // The quest's goal document, or the defaults for a v1 count goal that has none yet.
-export const questGoal = (t, goalsById) => goalsById.get(t.id) || normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps' });
+// The details of a quest that has none stored yet
+export const newQuestGoal = (t, more = {}) => normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', ...more });
+export const questGoal = (t, goalsById) => goalsById.get(t.id) || newQuestGoal(t);
 
 export function questProgress(t, tasks) {
   if (t.kind === 'count') {

@@ -5,6 +5,7 @@
 // tile, and never the scrolling folder list (which would cut the top fin on Inbox). Back to front:
 //   tile + glow (in the list) → shark-back → copy of the icon → shark-front → copy of the label.
 // The active state itself (tile, glow, bold label) is CSS on the tile and never waits for the shark.
+import { calm } from './helpers.js?v=1.0.126';
 
 // Every size, distance, angle and time in one place.
 export const SHARK = {
@@ -137,13 +138,12 @@ export function unmountShark() {
 /* ---------- the animation ---------- */
 let run = null; // { id, t0, anims, back } while a bite is playing
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // A folder was chosen in the sidebar: stop any shark at once and start a new one. The folder opens immediately;
 // the panel re-renders and calls playShark(), which puts the shark on the new tile.
 export function biteFolder(id) {
   const from = document.querySelector('#p-folders .dcol .dicon[aria-current="true"]')?.dataset.openfolder;
-  const skip = reduced() || test.quiet;
+  const skip = calm() || test.quiet;
   const back = skip ? null : snapshotOld(); // before anything changes: the window that is open now, and its folder
   stopShark();
   if (skip) return;

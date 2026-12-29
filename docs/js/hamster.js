@@ -8,6 +8,8 @@
 import { state } from './state.js?v=1.0.126';
 import { toggleDone } from './actions.js?v=1.0.126';
 import { isQuest, isSubQuest } from './goals-model.js?v=1.0.126';
+import { calm } from './helpers.js?v=1.0.126';
+import { folderById, goalsById, taskById } from './lookup.js?v=1.0.126';
 
 // All values are in one location. Times are in ms, distances are in px.
 export const HAMSTER = {
@@ -105,7 +107,6 @@ const poseAt = (t) => Object.fromEntries(Object.entries(TRACKS).map(([name, trac
 const mix = (a, b, p) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k] + (b[k] - a[k]) * p]));
 // Speeds and gravity follow the window size, so the confetti fills a phone and a big screen alike.
 const fit = () => Math.hypot(innerWidth, innerHeight) / Math.hypot(...HAMSTER.confetti.screen);
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 export const hamster = {
@@ -116,7 +117,7 @@ export const hamster = {
 
   // Call this only when a task changes from open to done.
   celebrate(folderColor = HAMSTER.inbox, forcedCorner) {
-    if (reduced()) return;
+    if (calm()) return;
     this.color = folderColor;
     const T = HAMSTER.times;
     if (this.clock === null) {
@@ -285,7 +286,7 @@ export const keepHamster = () => hamster.keep();
 
 // The test controls (corner buttons, speed, Play) only appear on a local server.
 const onTestPage = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-const folderColor = (t) => (t.cat && (state.folders.find((f) => f.id === t.cat) || {}).color) || HAMSTER.inbox;
+const folderColor = (t) => (t.cat && (folderById(t.cat) || {}).color) || HAMSTER.inbox;
 
 // Phones: the editor fills the screen, so the hamster waits until it is closed, and then comes once, unless the task was
 // reopened meanwhile (`still`). PC: "Complete" closes the editor in the same moment, so its corners are free a moment later.
@@ -304,11 +305,11 @@ function cheerFor(t, still = () => true) {
 // after the task has changed (it never waits for the hamster). Undo and sync don't come through here.
 // Goals (quests, sub-goals, a number that reaches its target) and met habits send 'tm:goal-done' from wherever they are completed.
 export function toggleWithHamster(id) {
-  const t = state.tasks.find((x) => x.id === id);
-  const gm = new Map(state.goals.map((g) => [g.id, g]));
+  const t = taskById(id);
+  const gm = goalsById();
   const cheer = t && t.status === 'active' && !isQuest(t, gm) && !isSubQuest(t, gm);
   const done = toggleDone(id);
-  if (cheer) Promise.resolve(done).then((res) => { if (res) cheerFor(t, () => t.repeat || (state.tasks.find((x) => x.id === id) || {}).status === 'done'); });
+  if (cheer) Promise.resolve(done).then((res) => { if (res) cheerFor(t, () => t.repeat || (taskById(id) || {}).status === 'done'); });
   return done;
 }
 

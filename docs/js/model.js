@@ -2,12 +2,12 @@
 // Pure functions only (no browser or Firebase code), so they can be tested with Node.
 // Task format and repeat rules are copied from v1 (docs/app.js in kyryv/task-manager) so both
 // versions read and write exactly the same documents. See FIREBASE-HANDOFF.md, section 4.
+import { fromMin, isDay, isTime, pad, toMin } from './helpers.js?v=1.0.126';
 
 /* ---------- ids ---------- */
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* ---------- dates (local calendar days as 'YYYY-MM-DD') ---------- */
-const pad = (n) => String(n).padStart(2, '0');
 export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const parseD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 export const today0 = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -211,9 +211,8 @@ export const TASK_FIELDS = ['id', 'title', 'desc', 'q', 'cat', 'date', 'due', 'r
   'parent', 'subs', 'order', 'created', 'status', 'closedAt', 'updated'];
 
 export function norm(t, now = Date.now()) {
-  const okD = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? s : '');
-  let date = okD(t.date);
-  let due = okD(t.due);
+  let date = isDay(t.date) ? t.date : '';
+  let due = isDay(t.due) ? t.due : '';
   if (t.dateType === 'due' && date && !t.due) { due = date; date = ''; } // old format: one date with a type
   const q = +t.q;
   return {
@@ -429,8 +428,7 @@ export function progressOf(t, tasks) {
 
 /* ---------- events (v2 only: users/{uid}/events/{id}, v1 never reads them) ---------- */
 export const EVENT_TYPES = ['online', 'offline', 'birthday'];
-const isDay = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
-const okTime = (s) => (typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : '');
+const okTime = (s) => (isTime(s) ? s : '');
 // Exceptions of a series: `skip` = days on which it does not happen, `until` = its last possible day. Both are there
 // only when they are used, so most records look as before. A series always keeps one day: `until` is never before
 // `date`, or the event could not be seen anywhere.
@@ -446,14 +444,12 @@ function exceptionsOf(e, date) {
 // another one, `endNext` no longer counts.
 const LAST_MIN = '23:59';
 const nextEnd = (start, end, v) => (start && end === LAST_MIN && okTime(v) && v <= start ? { endNext: v } : {});
-const mins = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
-const hm = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
 export const endOf = (e) => e.endNext || e.end; // as text
-export const lengthOf = (e) => (!e.start || !e.end ? 60 : e.endNext ? 1440 - mins(e.start) + mins(e.endNext) : mins(e.end) - mins(e.start));
+export const lengthOf = (e) => (!e.start || !e.end ? 60 : e.endNext ? 1440 - toMin(e.start) + toMin(e.endNext) : toMin(e.end) - toMin(e.start));
 // The time fields of an event from `start` on, `minutes` long.
 export function timeSpan(start, minutes) {
-  const end = mins(start) + minutes;
-  return end >= 1440 ? { start, end: LAST_MIN, endNext: hm(end - 1440) } : { start, end: hm(end), endNext: '' };
+  const end = toMin(start) + minutes;
+  return end >= 1440 ? { start, end: LAST_MIN, endNext: fromMin(end - 1440) } : { start, end: fromMin(end), endNext: '' };
 }
 // … and of an event that now starts at `start` and keeps its length.
 export const movedTime = (e, start) => timeSpan(start, lengthOf(e));
@@ -462,7 +458,7 @@ export const movedTime = (e, start) => timeSpan(start, lengthOf(e));
 export const LONGEST_NIGHT = 12 * 60;
 export function timesTo(start, end) {
   if (end > start) return { start, end, endNext: '' };
-  const minutes = 1440 - mins(start) + mins(end);
+  const minutes = 1440 - toMin(start) + toMin(end);
   return minutes <= LONGEST_NIGHT ? timeSpan(start, minutes) : null;
 }
 // Events of the day before that still go on after midnight of `day`.
@@ -613,9 +609,6 @@ export function dayMarkers(tasks, day, today = todayStr()) {
     soon: deadlines > 0 && day <= addDays(today, 1),
   };
 }
-
-// "Open tasks" in a folder = main tasks that are not done or deleted (steps count inside their task).
-export const openTasksIn = (catId, tasks) => tasks.filter((t) => isActive(t) && t.cat === catId && !t.parent).length;
 
 // The open tasks and quests that can take `id` as a step: never itself, one of its own steps, or a quest that counts a number.
 // The one it is in now is always there, also when it is done.

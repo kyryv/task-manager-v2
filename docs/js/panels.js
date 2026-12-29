@@ -16,31 +16,22 @@ import { showTab } from './layout.js?v=1.0.126';
 import { initSwipe } from './swipe.js?v=1.0.126';
 import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.126';
 import { moveToToday, skipToNow } from './actions.js?v=1.0.126';
-import { HOUR_PX, firstHour, fromMin } from './day.js?v=1.0.126';
-const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
+import { HOUR_PX, firstHour } from './day.js?v=1.0.126';
+import { calm, esc, fromMin, plural } from './helpers.js?v=1.0.126';
+import { folderIds } from './lookup.js?v=1.0.126';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // Events in the chosen folder (birthdays have no folder: shown only when no folder is chosen).
 export function visibleEvents(s = state) {
   const ev = s.events.filter((e) => e.status !== 'deleted');
   if (!s.folderFilter) return ev;
-  const ids = folderIds(s);
+  const ids = folderIds(s.folderFilter);
   return ev.filter((e) => ids.has(e.cat));
-}
-function folderIds(s) {
-  const ids = new Set([s.folderFilter]);
-  let grew = true;
-  while (grew) { grew = false; for (const f of s.folders) if (f.parent && ids.has(f.parent) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
-  return ids;
 }
 // Tasks in the chosen folder (and its sub-folders), or all tasks.
 export function visibleTasks(s = state) {
   if (!s.folderFilter) return s.tasks;
-  const ids = new Set([s.folderFilter]);
-  let grew = true;
-  while (grew) { grew = false; for (const f of s.folders) if (f.parent && ids.has(f.parent) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
+  const ids = folderIds(s.folderFilter);
   return s.tasks.filter((t) => ids.has(t.cat));
 }
 const navButtons = (scope) => `<div class="navgrp">
@@ -73,19 +64,19 @@ function renderCalendar(s) {
     const marks = [];
     const words = [];
     if (mk) {
-      if (mk.overdue) { marks.push(`<span class="overdue">${icon('overdue', 12)}${mk.overdue}</span>`); words.push(plural(mk.overdue, 'overdue item', 'overdue items')); }
-      if (mk.tasks) { marks.push(`<span class="muted">${icon('task', 12)}${mk.tasks}</span>`); words.push(plural(mk.tasks, 'task', 'tasks')); }
-      if (mk.deadlines) { marks.push(`<span class="soon">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline', 'deadlines')); }
+      if (mk.overdue) { marks.push(`<span class="overdue">${icon('overdue', 12)}${mk.overdue}</span>`); words.push(plural(mk.overdue, 'overdue item')); }
+      if (mk.tasks) { marks.push(`<span class="muted">${icon('task', 12)}${mk.tasks}</span>`); words.push(plural(mk.tasks, 'task')); }
+      if (mk.deadlines) { marks.push(`<span class="soon">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline')); }
     }
     const evs = eventsOn(events, d);
     const hols = loadPrefs().holidays === 'off' ? [] : holidaysOn(d);
     if (hols.length) words.unshift(hols.map((h) => h.title).join(', '));
     const marked = evs.map((ev) => [ev, needsOn(ev, d)]), shut = marked.filter(([, n]) => n && n.open); // not ready: something must be done first
-    if (evs.length) words.push(plural(evs.length, 'event', 'events') + (shut.length ? `, ${shut.length} not ready` : ''));
+    if (evs.length) words.push(plural(evs.length, 'event') + (shut.length ? `, ${shut.length} not ready` : ''));
     const label = formatHeading(d) + (words.length ? ': ' + words.join(', ') : '');
     const items = hols.length + evs.length;
     // Events that are not ready come first, so that “+2 more” never hides the lock.
-    const evChip = ([ev, n]) => `<span class="evc ${ev.type}${needCls(n)}" data-drag-event="${esc(ev.id)}" data-on="${d}" title="${esc(ev.title)}${n ? ' · ' + needWords(n) : ''}">${icon(n && n.open ? 'lock' : EV_ICON[ev.type], 12)}<span>${esc(ev.title)}</span></span>`;
+    const evChip = ([ev, n]) => `<span class="evc ${ev.type}${needCls(n)}" data-drag-event="${esc(ev.id)}" data-on="${d}" title="${esc(ev.title)}${n ? ' · ' + needWords(n) : ''}">${icon(n && n.open ? 'lock' : ev.type, 12)}<span>${esc(ev.title)}</span></span>`;
     const chips = [...shut.map(evChip), ...hols.map((h) => `<span class="evc holiday" title="${esc(h.title)} (Czech public holiday)">${icon('holiday', 12)}<span>${esc(h.title)}</span></span>`), ...marked.filter((x) => !shut.includes(x)).map(evChip)].slice(0, 2).join('') + (items > 2 ? `<span class="evmore">+${items - 2} more</span>` : '') + (items > 1 ? `<span class="evmore short">+${items - 1}</span>` : '');
     return `<button type="button" class="${cls}" data-day="${d}" data-drop="day" aria-label="${label}" aria-pressed="${d === s.selected}" tabindex="${d === stop ? 0 : -1}">
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs${items > 2 ? ' many' : ''}">${chips}</span>` : ''}</button>`;
@@ -162,7 +153,7 @@ export function initPanels() {
     else if (act === 'cal-prev' || act === 'cal-next') goMonth(act === 'cal-next' ? 1 : -1);
     else if (b.dataset.day) {
       const inCal = !!b.closest('#p-calendar'), phone = getComputedStyle(document.getElementById('tabs')).display !== 'none';
-      if (inCal && !phone && b.dataset.day !== state.selected && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (inCal && !phone && b.dataset.day !== state.selected && !calm()) {
         // PC: the tapped day presses in, then Day changes and the new selected day springs back
         clearTimeout(pressTimer);
         document.querySelectorAll('#p-calendar .day.tapped').forEach((x) => x.classList.remove('tapped'));

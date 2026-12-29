@@ -6,9 +6,9 @@
 // Versions from 1.0.96 on, which do not know these fields, keep them. A field that is lost only makes the date a fixed one.
 // In a repeating event, a task that repeats comes back for the next date after it is done. One that does not is needed once.
 import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsOf } from './model.js?v=1.0.126';
+import { isDay, plural, short } from './helpers.js?v=1.0.126';
 
 export const NEEDS_MAX = 15; // older versions keep at most 20 fields that they do not know
-const isDay = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
 export const needKey = (id) => (/^[a-zA-Z0-9]{1,25}$/.test(id) ? 'need' + id : '');
 const isKey = (k) => /^need./.test(k);
 const anchor = (t) => t.due || t.date;
@@ -39,7 +39,7 @@ export function leadOf(e, t, today) {
 export function leadText(n) {
   if (n === null) return '';
   if (!n) return 'on the day';
-  return n % 7 ? `${n} ${n === 1 ? 'day' : 'days'} before` : `${n / 7} ${n === 7 ? 'week' : 'weeks'} before`;
+  return n % 7 ? `${plural(n, 'day')} before` : `${plural(n / 7, 'week')} before`;
 }
 
 /* ---------- the time or the place is not known yet ---------- */
@@ -48,7 +48,7 @@ export function leadText(n) {
 const ASKS = { time: { field: 'start', title: (s) => `Schedule “${s}”`, fits: (e) => e.type !== 'birthday' }, place: { field: 'place', title: (s) => `Find a place for “${s}”`, fits: (e) => e.type === 'offline' } };
 export const ASK_KINDS = Object.keys(ASKS);
 export const askKind = (t) => ((t.parent && /^ask(time|place)./.exec(t.id)) || [])[1] || '';
-const askTitle = (kind, e) => ASKS[kind].title(e.title.length > 200 ? e.title.slice(0, 198) + '…' : e.title);
+const askTitle = (kind, e) => ASKS[kind].title(short(e.title, 200));
 export const canAsk = (e, kind) => ASKS[kind].fits(e) && !e[ASKS[kind].field];
 // The open task that waits for the time or the place of the event. An answered one is a normal task (another device can be older).
 export const askOf = (e, kind, tasks) => (canAsk(e, kind) ? tasks.find((t) => t.parent === e.id && isActive(t) && askKind(t) === kind) : null) || null;

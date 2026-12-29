@@ -7,7 +7,7 @@ import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, impor
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.126';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.126';
 import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.126';
-import { needsOn, needCls, needMark, askIcon } from './needview.js?v=1.0.126';
+import { needsOn, needCls, needMark, statusIcon } from './needview.js?v=1.0.126';
 import { hasReminder } from './reminders.js?v=1.0.126';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.126';
 import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.126';
@@ -17,23 +17,15 @@ import { ask, openWindow, closeWindow } from './ui.js?v=1.0.126';
 import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.126';
 import { biteFolder, playShark } from './shark.js?v=1.0.126';
 import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.126';
+import { calm, esc, phoneWidth, plural, radios, TABLE_HEAD } from './helpers.js?v=1.0.126';
+import { canNest, childrenOf, depthOf, descendants, eventById, folderById, folderIds, goalsById, isInside, MAX_DEPTH, taskById } from './lookup.js?v=1.0.126';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 // Folder colours: no status hues (red, yellow, green, blue mean status).
 export const COLORS = [['#8B7CF6', 'violet'], ['#22C3E6', 'cyan'], ['#D8B98A', 'sand'], ['#C792EA', 'lilac'], ['#8FA8C8', 'steel'], ['#C9D4DA', 'silver']];
 const PALETTE = COLORS.map((c) => c[0]);
 const PRESET = { work: '#8B7CF6', uni: '#22C3E6', personal: '#D8B98A' };
-const MAX_DEPTH = 2; // 0 = top level → 3 levels
 
-const folderById = (id) => state.folders.find((f) => f.id === id);
-const childrenOf = (id) => state.folders.filter((f) => (f.parent || '') === (id || ''));
-const depthOf = (id) => { let d = 0, f = folderById(id); while (f && f.parent) { f = folderById(f.parent); d++; } return d; };
-const heightOf = (id) => 1 + Math.max(0, ...childrenOf(id).map((f) => heightOf(f.id)));
-const descendants = (id) => childrenOf(id).flatMap((f) => [f.id, ...descendants(f.id)]);
-const isInside = (id, anc) => { let f = folderById(id); while (f) { if (f.id === anc) return true; f = folderById(f.parent); } return false; };
-const canNest = (id, into) => !into || (!(id && isInside(into, id)) && depthOf(into) + (id ? heightOf(id) : 1) <= MAX_DEPTH);
-const openIn = (id) => { const ids = new Set([id, ...descendants(id)]); return state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks, state.events, state.today) && ids.has(t.cat)).length; };
+const openIn = (id) => { const ids = folderIds(id); return state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks, state.events, state.today) && ids.has(t.cat)).length; };
 export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 
 /* ---------- desktop ---------- */
@@ -87,7 +79,7 @@ function openMore() {
   if (more) return;
   const count = {
     quests: questLists().active.length, habits: habitsOf().length, trash: trashCount(),
-    done: state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, gm())).length,
+    done: state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, goalsById())).length,
   };
   more = document.createElement('div');
   more.className = 'moreback';
@@ -127,21 +119,14 @@ function head(title, ic, color, { up = true, back = false, edit = '', actions = 
     : `<span class="here"${st}>${icon(ic, 16)}</span>`;
   return `<div class="whead">${here}<h3>${edit ? `<button type="button" class="wname" data-editfolder="${esc(edit)}"${color ? ` style="--fc:${esc(color)}"` : ''} aria-label="Edit folder “${esc(title)}”"><span class="wn" data-name="${esc(title)}">${esc(title)}</span>${icon('edit', 16)}</button>` : esc(title)}</h3><span class="grow"></span>${actions}</div>`;
 }
-function statusIc(t) {
-  if (t.status === 'done') return ['done', 'ok'];
-  if (isOverdue(t, state.today)) return ['overdue', 'overdue'];
-  if (t.due) return ['deadline', 'soon'];
-  return [askIcon(t) || 'task', 'muted'];
-}
-const gm = () => new Map(state.goals.map((g) => [g.id, g]));
 const PACE_CLS = { reached: 'ok', ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 'ok', nodate: '' };
 // One table row: icon · NAME · WHEN · INFO (Figma window). depth > 0 = a step, indented with a guide line.
 function taskRow(t, depth = 0, { when } = {}) {
   const day = t.due || t.date;
-  const lone = !depth && !!t.parent && isSubQuest(t, gm()); // a sub-goal left open by a finished goal
-  const sub = !!depth && isSubQuest(t, gm()); // a sub-goal keeps its goal look under its parent
-  const quest = sub || lone || (!depth && isQuest(t, gm()));
-  const [ic, cls] = quest && t.status !== 'done' ? ['quest', ''] : statusIc(t);
+  const lone = !depth && !!t.parent && isSubQuest(t, goalsById()); // a sub-goal left open by a finished goal
+  const sub = !!depth && isSubQuest(t, goalsById()); // a sub-goal keeps its goal look under its parent
+  const quest = sub || lone || (!depth && isQuest(t, goalsById()));
+  const [ic, cls] = quest && t.status !== 'done' ? ['quest', ''] : statusIcon(t);
   const over = isOverdue(t, state.today);
   const time = state.times[t.id];
   let whenText = when != null ? when : day ? formatDay(day, state.today) : '';
@@ -149,7 +134,7 @@ function taskRow(t, depth = 0, { when } = {}) {
   const wcls = when != null ? '' : over ? 'overdue' : t.due && isDueSoon(t, state.today) ? 'soon' : '';
   let info = '', icls = '';
   if (quest && t.status === 'active') {
-    const pace = questPace(t, questGoal(t, gm()), state.tasks, state.today);
+    const pace = questPace(t, questGoal(t, goalsById()), state.tasks, state.today);
     const p = progressOf(t, state.tasks);
     info = `${t.kind === 'count' ? `${t.count}/${t.goal}` : `${p.done}/${p.all}`} · ${PACE_LABEL[pace.status].replace(/^./, (c) => c.toUpperCase())}`;
     icls = PACE_CLS[pace.status];
@@ -157,7 +142,7 @@ function taskRow(t, depth = 0, { when } = {}) {
   else {
     const p = progressOf(t, state.tasks);
     if (p.all) info = `${p.done}/${p.all} steps`;
-    else if (!depth && t.parent) { const p0 = state.tasks.find((x) => x.id === t.parent); const e0 = !p0 && state.events.find((x) => x.id === t.parent); if (p0 && p0.status === 'done') info = `step of “${esc(p0.title)}”`; else if (e0) info = `for “${esc(e0.title)}”`; }
+    else if (!depth && t.parent) { const p0 = taskById(t.parent); const e0 = !p0 && eventById(t.parent); if (p0 && p0.status === 'done') info = `step of “${esc(p0.title)}”`; else if (e0) info = `for “${esc(e0.title)}”`; }
     else if (t.repeat) info = `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(t.repeat))}</span>`;
   }
   if (info && !info.startsWith('<')) info = `<span class="wt">${info}</span>`; // long labels shorten with "…"; the bell stays visible
@@ -191,25 +176,24 @@ function eventRow({ e, day }) {
   return `<li class="trow${needCls(n)}" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" data-on="${day}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
     <span class="title">${esc(e.title)}</span><span class="wc">${now || formatDay(day, state.today)}</span><span class="wi">${info}</span></li>${under.join('')}`;
 }
-const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Name</span><span>When</span><span>Info</span></div>';
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
   const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks, state.events, state.today);
   const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
-  const quests = all.filter((t) => t.status === 'active' && isQuest(t, gm()));
+  const quests = all.filter((t) => t.status === 'active' && isQuest(t, goalsById()));
   // Order (user rule): quests → tasks with a date / time, earliest first → tasks without a date in their own order;
   // done ones last. Within the same date the user's drag order decides.
   const when = (t) => (t.due || t.date ? (t.due || t.date) + ' ' + ((state.times[t.id] && state.times[t.id].start) || '99:99') : '');
   const manual = f ? f.sort === 'manual' : loadPrefs().inboxSort === 'manual';
   const main = all.filter((t) => t.status !== 'done')
-    .sort((a, b) => isQuest(b, gm()) - isQuest(a, gm())
+    .sort((a, b) => isQuest(b, goalsById()) - isQuest(a, goalsById())
       || (manual ? a.order - b.order : (!when(a)) - (!when(b)) || when(a).localeCompare(when(b)) || a.order - b.order));
   const subs = f ? childrenOf(f.id) : [];
   const habits = state.goals.filter((g) => g.type === 'habit' && g.state === 'active' && (f ? g.cat === f.id : !folderById(g.cat)) && questOpen(g.quest));
   const events = f ? comingEvents(state.events, f.id, state.today) : []; // like birthdays, an event without a folder has nothing to sort: it is not in Inbox
-  const groups = main.map((t) => { const g = []; withSteps(t, 0, g); return { quest: isQuest(t, gm()), html: g.join('') }; });
-  const open = all.filter((t) => t.status === 'active' && !isQuest(t, gm())).length;
+  const groups = main.map((t) => { const g = []; withSteps(t, 0, g); return { quest: isQuest(t, goalsById()), html: g.join('') }; });
+  const open = all.filter((t) => t.status === 'active' && !isQuest(t, goalsById())).length;
   const subRows = subs.map((s) => `<li class="trow strong" tabindex="0" data-kbclick data-openfolder="${esc(s.id)}" data-drag-folder="${esc(s.id)}" data-drop="folder" data-folder-id="${esc(s.id)}">
       <span class="check" style="color:${esc(s.color)}">${icon(s.icon || 'folder', 16)}</span><span class="title">${esc(s.name)}</span><span class="wc"></span><span class="wi">${openIn(s.id)} open</span></li>`).join('');
   const wait = waitText({ loaded: state.loaded, sync: state.sync, slow: state.syncSlow });
@@ -224,7 +208,7 @@ function folderWindow(id) {
     ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${wait || (f ? 'This folder is empty.' : 'Nothing without a folder.')}</p>`}</div>`;
 }
 function doneWindow() {
-  const list = state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, gm())).sort((a, b) => b.closedAt - a.closedAt).slice(0, 200);
+  const list = state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, goalsById())).sort((a, b) => b.closedAt - a.closedAt).slice(0, 200);
   return `<div class="win" data-drop="done">${head('Done', 'checkbox', '')}
     <div class="wbar"><span class="wsum">${list.length ? `${plural(list.length, 'task')}, newest first` : 'Nothing done yet.'}</span></div>
     <ul class="rows wrows">${list.map((t) => taskRow(t, 0, { when: t.closedAt ? 'done ' + formatDay(ymd(new Date(t.closedAt)), state.today) : 'done' })).join('')}</ul></div>`;
@@ -246,8 +230,7 @@ function trashWindow() {
 const oldColours = () => state.folders.filter((f) => !PALETTE.includes(String(f.color).toUpperCase()));
 function settingsWindow() {
   const p = loadPrefs();
-  const seg = (name, label, val, opts) => `<div class="seg" role="radiogroup" aria-label="${label}">${opts.map(([v, l]) =>
-    `<button type="button" role="radio" data-pref="${name}" data-val="${v}" aria-checked="${val === v}" aria-selected="${val === v}" tabindex="${val === v ? 0 : -1}">${l}</button>`).join('')}</div>`;
+  const seg = (name, label, val, opts) => radios(label, opts.map(([v, l]) => [`data-pref="${name}" data-val="${v}"`, val === v, l]));
   const old = oldColours();
   return `<div class="win">${head('Settings', 'gear', '')}
     <div class="sets">
@@ -431,7 +414,7 @@ function decodeIcon(btn, toBack) {
   const n = DECODE_ICON.frames;
   hide.style.opacity = 0; show.style.opacity = 1;
   const settle = () => { clearInterval(btn._dc); show.innerHTML = final; show.style.color = ''; };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return settle();
+  if (calm()) return settle();
   let i = 0;
   const step = () => {
     if (++i > n) return settle();
@@ -597,7 +580,7 @@ export function initFolders() {
   window.addEventListener('resize', () => { if (more && !moreBtn()?.getClientRects().length) closeMore(); }); // the phone was turned: no "⋯" here
   applyTheme();
   // On a PC, the open place is still open after a reload. (A phone starts with Day.)
-  const phone = matchMedia('(max-width: 899px)');
+  const phone = phoneWidth();
   if (!phone.matches && !state.openFolder) set({ openFolder: loadPrefs().openFolder || '' });
   subscribe((s) => {
     if (!(s.demo || s.user) || !s.loaded || !s.foldersKnown) return; // the folders have not arrived yet

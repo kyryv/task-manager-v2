@@ -1,7 +1,7 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
 import { state, subscribe } from './state.js?v=1.0.126';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addMinutes, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.126';
+import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.126';
 import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.126';
 import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.126';
 import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.126';
@@ -15,10 +15,10 @@ import { remember, giveBack } from './focus.js?v=1.0.126';
 import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft } from './edmenu.js?v=1.0.126';
 import { openWindow, closeWindow } from './ui.js?v=1.0.126';
 import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.126';
+import { addMinutes, esc, radios } from './helpers.js?v=1.0.126';
+import { eventById, taskById } from './lookup.js?v=1.0.126';
 
 const sheet = document.getElementById('editor');
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const find = (id) => state.events.find((e) => e.id === id);
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];
 // openDay = the date of a repeating event that the editor shows. cameFrom = the event and the date before the last
 // change: after Undo the editor goes back there.
@@ -85,7 +85,7 @@ function renderNeeds(e, always = false) {
 }
 // What is typed in the field becomes a requirement: with Enter, "Add", or when the field or the editor is left.
 function addTypedNeed() {
-  const el = sheet.querySelector('#evNewNeed'), e = find(openId);
+  const el = sheet.querySelector('#evNewNeed'), e = eventById(openId);
   if (!e || !el || !parsed(el.value, needDay(e))) return undefined;
   const text = el.value.trim(); el.value = '';
   return addNeed(openId, text, needDay(e));
@@ -93,7 +93,7 @@ function addTypedNeed() {
 // "Schedule …" and "Find a place …": the field with the answer
 const focusAsk = (kind) => { const f = sheet.querySelector(kind === 'time' ? '#evStart' : '#evPlace'); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } };
 function tickNeed(id) {
-  const e = find(openId), t = state.tasks.find((x) => x.id === id), day = needDay(e); if (!t) return;
+  const e = eventById(openId), t = taskById(id), day = needDay(e); if (!t) return;
   if (asksFor(e, t)) focusAsk(asksFor(e, t));
   else if (t.status === 'active' && doneFor(e, t, day, state.today)) reopenNeed(id, waitsFor({ ...e }, t, state.today) > day && day >= state.today ? day : nextDayOf(e, state.today)); // the tick of this date is taken back
   else toggleWithHamster(id);
@@ -101,11 +101,11 @@ function tickNeed(id) {
 
 // at: the same as in openEditor
 export function openEventEditor(id, day = '', at = '') {
-  if (!find(id)) return;
+  if (!eventById(id)) return;
   if (editorOpen()) closeEditor();
   sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'event' })); // the goal editor lets go of the sheet
   lastFocus = remember();
-  openId = id; openDay = day; cameFrom = null; title = find(id).title;
+  openId = id; openDay = day; cameFrom = null; title = eventById(id).title;
   startEdits(id);
   render();
   sheet.hidden = false;
@@ -133,7 +133,7 @@ function dayOf(e) {
 }
 const sigOf = (e) => [e.id, dayOf(e), e.type, e.date, e.start, e.end, e.endNext, e.repeat, e.skip, e.until, e.cat, state.folders.length, asksOn(e)].join('·');
 function render() {
-  const e = find(openId);
+  const e = eventById(openId);
   if (!e) { closeEventEditor(); return; }
   const bday = e.type === 'birthday';
   closeMenu();
@@ -143,8 +143,7 @@ function render() {
       ${bday ? '' : `<div class="crumbs">${folderChip(e.cat, NONE)}</div>`}
       <textarea id="evTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
       <div id="evReady" role="status"></div>
-      <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
-        `<button type="button" role="radio" data-type="${v}" aria-checked="${e.type === v}" aria-selected="${e.type === v}" tabindex="${e.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
+      ${radios('Kind of event', TYPES.map(([v, ic, l]) => [`data-type="${v}"`, e.type === v, icon(ic, 16) + l]))}
       <div class="fld">${whenRow('ev', { ...e, date: dayOf(e) }, bday, asksOn(e).includes('time'))}
         ${isSeries(e) ? `<span class="muted small" id="evSeries">${esc(seriesText(e, state.today))}${hasOtherDates(e, dayOf(e)) ? ' The title, notes, folder and reminder are the same for all its dates.' : ''}</span>
           ${hasOtherDates(e, dayOf(e)) ? '<span class="frow"><button type="button" class="chip" data-separate>Edit only some dates…</button></span>' : ''}` : ''}</div>
@@ -164,18 +163,18 @@ function render() {
 const NONE = { none: 'No folder', noneIcon: 'folder' };
 const paint = (e) => paintTools('event', e.id, e.type === 'birthday' ? '' : e.repeat);
 function menuFor(name, anchor) {
-  const id = openId, e = find(id); if (!e) return;
+  const id = openId, e = eventById(id); if (!e) return;
   openMenu(name, anchor, { kind: 'event', id, cat: e.cat, repeat: e.repeat, ...NONE, onFolder: (v) => updateEvent(id, { cat: v }, folderMsg(e.title, v, 'no folder')), onRepeat: (v) => change({ repeat: v }, 'edTool-repeat') });
 }
 // Date, time, kind and repeat. A repeating event asks first; after Cancel the fields show the saved values again.
-async function change(patch, field = '') { return follows(changeEvent(openId, dayOf(find(openId)), patch), field); }
+async function change(patch, field = '') { return follows(changeEvent(openId, dayOf(eventById(openId)), patch), field); }
 // The editor goes with the date that was changed: to the new event, or to its new day.
 async function follows(doing, field) {
-  const id = openId, day = dayOf(find(id));
+  const id = openId, day = dayOf(eventById(id));
   const at = await doing;
   if (openId !== id) return;
   if (at) { cameFrom = { id, day }; openId = at.id; openDay = at.day; }
-  const e = find(openId);
+  const e = eventById(openId);
   if (!at || (e && sigOf(e) !== lastSig)) { if (!afterPress(() => { if (openId) redraw(field); })) redraw(field); }
   else if (field && document.activeElement === document.body) sheet.querySelector('#' + field)?.focus();
 }
@@ -185,14 +184,14 @@ function redraw(field = '') {
   if (at) sheet.querySelector('#' + at)?.focus();
 }
 function setClock(which, v) {
-  const { error, note, ...times } = whenChange(which, v, find(openId));
+  const { error, note, ...times } = whenChange(which, v, eventById(openId));
   if (error || note) showToast(error || note);
   if (error) redraw(); else change(times, which === 'start' ? 'evStart' : 'evEnd');
 }
 // `typing`: a pause while the field is still in use. A link without https:// is completed when the field is left.
 function flushText(typing = false) {
   clearTimeout(timer);
-  const e = find(openId); if (!e) return;
+  const e = eventById(openId); if (!e) return;
   const patch = {};
   const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
   if (v('evTitle') != null && oneLine(v('evTitle')) && oneLine(v('evTitle')) !== e.title) patch.title = oneLine(v('evTitle')).slice(0, 300);
@@ -219,7 +218,7 @@ export function initEventEditor() {
   sheet.addEventListener('change', async (ev) => {
     if (!openId) return;
     const saving = endTyping(ev.target, flushText); if (saving) await saving;
-    const e = find(openId); if (!e) return;
+    const e = eventById(openId); if (!e) return;
     const id = ev.target.id, val = ev.target.value;
     if (id === 'evDate' && val) change({ date: val }, 'evDate');
     else if (id === 'evStart') setClock('start', val);
@@ -229,23 +228,23 @@ export function initEventEditor() {
     if (!openId) return;
     const b = ev.target.closest('button, [data-goto]'); if (!b) return;
     const saving = endTyping(b, flushText); if (saving) await saving;
-    if (!find(openId)) return;
+    if (!eventById(openId)) return;
     if (b.dataset.menu) menuFor(b.dataset.menu, b);
     else if (b.hasAttribute('data-close')) closeEventEditor();
     else if (b.hasAttribute('data-discard')) discardEdits(() => Promise.all([flushText(), addTypedNeed()]), closeEventEditor);
-    else if (b.dataset.type && b.dataset.type !== find(openId).type) change({ type: b.dataset.type });
+    else if (b.dataset.type && b.dataset.type !== eventById(openId).type) change({ type: b.dataset.type });
     else if (b.hasAttribute('data-allday')) change({ start: '', end: '', endNext: '' }, 'evDate');
     else if (b.dataset.ask) { const k = b.dataset.ask; await setAsk(openId, k, b.getAttribute('aria-pressed') !== 'true'); sheet.querySelector(`[data-ask="${k}"]`)?.focus(); }
     else if (b.hasAttribute('data-addneed')) { addTypedNeed(); sheet.querySelector('#evNewNeed')?.focus(); }
     else if (b.dataset.stepdone) tickNeed(b.dataset.stepdone);
     else if (b.dataset.goto) { flushText(); addTypedNeed(); openEditor(b.dataset.goto); }
-    else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(find(openId))), 'evTitle');
-    else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(find(id)))) && openId === id) closeEventEditor(); }
+    else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(eventById(openId))), 'evTitle');
+    else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(eventById(id)))) && openId === id) closeEventEditor(); }
   });
   subscribe(function sync() {
     if (!openId || afterPress(sync)) return;
-    let e = find(openId);
-    if (!e && cameFrom && find(cameFrom.id)) { openId = cameFrom.id; openDay = cameFrom.day; cameFrom = null; e = find(openId); }
+    let e = eventById(openId);
+    if (!e && cameFrom && eventById(cameFrom.id)) { openId = cameFrom.id; openDay = cameFrom.day; cameFrom = null; e = eventById(openId); }
     if (!e || e.status === 'deleted') {
       const id = openId, day = openDay, was = title;
       closeEventEditor();
@@ -298,8 +297,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <div class="shead"><h2 id="neTitle">${icon(st.type, 20)} New ${bday ? 'birthday' : 'event'}</h2><span class="grow"></span>${toolBtn('reminder', 'ne')}${bday ? '' : toolBtn('repeat', 'ne')}</div>
       ${bday ? '' : '<div class="crumbs"></div>'}
       <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
-      <div class="seg" role="radiogroup" aria-label="Kind of event">${TYPES.map(([v, ic, l]) =>
-        `<button type="button" role="radio" data-netype="${v}" aria-checked="${st.type === v}" aria-selected="${st.type === v}" tabindex="${st.type === v ? 0 : -1}">${icon(ic, 16)}${l}</button>`).join('')}</div>
+      ${radios('Kind of event', TYPES.map(([v, ic, l]) => [`data-netype="${v}"`, st.type === v, icon(ic, 16) + l]))}
       <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday, st.ask.time)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
       ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : placeRow('ne', st.place, 'Where? (optional)', st.ask.place)}`}
       <div class="fld"><span id="neNeedsLbl">Requirements</span><ul class="rows" id="neNeeds"></ul>${addNeedRow('ne')}</div>

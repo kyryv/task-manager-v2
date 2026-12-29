@@ -26,7 +26,7 @@ export async function leaveWindow({ beside = false } = {}) {
   const text = w.typed().trim();
   if (text) {
     if (beside) return;
-    const drop = await ask({ title: 'Discard your text?', text: `“${text.length > 80 ? text.slice(0, 78) + '…' : text}” is not saved yet.`,
+    const drop = await ask({ title: 'Discard your text?', text: `“${short(text, 80)}” is not saved yet.`,
       buttons: [{ label: 'Discard', value: true, kind: 'danger' }, { label: 'Keep editing', value: false, kind: 'primary' }], cancel: null });
     if (!drop || !windows.includes(w)) return;
   }
@@ -89,6 +89,7 @@ export function initWindows() {
 // A styled question dialog (replaces the browser's confirm()). Resolves with the chosen value, or null.
 //   ask({ title, text, buttons: [{ label, value, kind: 'primary' | 'danger' | '' }], cancel: 'Cancel' | null, soft: true → the app stays visible behind it })
 import { icon } from './icons.js?v=1.0.126';
+import { calm, esc, short } from './helpers.js?v=1.0.126';
 let box = null;
 export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false, html = '', card = '', onPick = null }) {
   if (!box) {
@@ -100,7 +101,6 @@ export function ask({ title, text = '', buttons, cancel = 'Cancel', soft = false
     box.hidden = true;
     document.getElementById('app').appendChild(box);
   }
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   box.innerHTML = `<div class="modalcard ${card}">${html || `<h2 id="askTitle">${esc(title)}</h2>`}${text ? text.split('\n').map((l) => `<p>${esc(l)}</p>`).join('') : ''}
     <div class="modalbtns">${cancel ? `<button type="button" class="btn" data-ask="">${esc(cancel)}</button>` : ''}${buttons.map((b, i) =>
       `<button type="button" class="btn ${b.kind || ''}" data-ask="${i + 1}">${b.html || esc(b.label)}</button>`).join('')}</div></div>`;
@@ -120,7 +120,6 @@ export const isAsking = () => !!box && !box.hidden;
 
 // "Quest achieved!": a trophy, the goal, what it took, and where to keep it. Resolves true for the Trophy shelf; Done is the default.
 export function askTrophyPlace(title, facts) {
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   return ask({
     card: 'trophycard', soft: true, cancel: null,
     html: `<div class="tpart">${icon('trophy', TROPHY_SIZE)}</div>
@@ -143,7 +142,7 @@ function questsPlace() {
 }
 function flyTrophy(from) {
   const to = questsPlace();
-  if (!to || !from.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!to || !from.width || calm()) return;
   const r = to.getBoundingClientRect();
   const dx = r.left + r.width / 2 - (from.left + from.width / 2), dy = r.top + r.height / 2 - (from.top + from.height / 2);
   const fly = document.createElement('div');
@@ -210,7 +209,7 @@ export function initSheetMove(loadPrefs, savePrefs) {
 // Not after a tap: a finger does not hover, and the title would go on after the window that it opened is closed.
 const MQ_SEL = '.title, .nm, .evc span, .rtxt b, .t, .whead h3, .qtop h4, .evchip .title';
 export function initMarquee() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (calm()) return;
   const hovers = matchMedia('(hover: hover)');
   document.addEventListener('mouseover', (e) => {
     if (!hovers.matches) return;
@@ -260,7 +259,7 @@ export function initSheetGrow() {
   let wasHidden = sheet.hidden;
   new MutationObserver(() => {
     const opened = wasHidden && !sheet.hidden; wasHidden = sheet.hidden;
-    if (!opened || !origin || Date.now() - origin.at > 1500 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!opened || !origin || Date.now() - origin.at > 1500 || calm()) return;
     const o = origin.r; origin = null;
     const r = sheet.getBoundingClientRect();
     if (!o.width || !r.width) return;

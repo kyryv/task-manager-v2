@@ -4,7 +4,8 @@
 // "15 jan 2028"), more repeats ("every mon wed fri", "every other tuesday", "1st of every month") and events.
 // Pure: pass `today` and the folders in.
 import { ymd, parseD, addDays, addMonths, daysBetween, makeSpec, repeatLabel, firstOcc, LONGEST_NIGHT } from './model.js?v=1.0.126';
-import { to24 } from './timepick.js?v=1.0.126';
+import { afterNoon, FIRST_MORNING_HOUR, to24 } from './timepick.js?v=1.0.126';
+import { fromMin, isDay, toMin } from './helpers.js?v=1.0.126';
 
 const WDS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
@@ -96,7 +97,7 @@ function startMin(a, b, at, half) {
   }
   if (a.zero || (half === 'am' && a.h < 12) || (a.min !== null && !at && !half)) return inDay(typedMin(a));
   if (b && b.h > 12 && a.h < b.h) return typedMin(a);
-  return inDay(typedMin(a) + (a.h < (half === 'pm' ? 12 : 7) ? 720 : 0));
+  return inDay(afterNoon(typedMin(a), half === 'pm' ? 12 : FIRST_MORNING_HOUR));
 }
 // A match of ONE_RE or RANGE_RE → { start, minutes, badEnd, range } or null (not a time).
 // clear: only times that need no help from the words around them.
@@ -227,7 +228,7 @@ export function resolveDate(raw, today) {
     if (m[2].startsWith('m')) return addMonths(today, n);
     return addDays(today, m[2].startsWith('w') ? n * 7 : n);
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return checkDate(today, +s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), true);
+  if (isDay(s)) return checkDate(today, +s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), true);
   m = s.match(/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\.?$/);
   if (m) return checkDate(today, m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : null, +m[2] - 1, +m[1]);
   m = s.match(/^(\d{1,2})(?:st|nd|rd|th)$/);
@@ -256,8 +257,6 @@ function repeatFrom(phrase, nStr, word) {
   if (/[-–]|\sto\s/.test(w)) { const [from, to] = days; days = [from]; for (let d = from; d !== to;) days.push(d = (d + 1) % 7); } // "mon-fri"
   return makeSpec(n, 'w', [...new Set(days)]);
 }
-const mins = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
-const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 const KEPT = 0xE000; // characters from here on stand for text that stays as it is
 const IS_DUE = ['due', 'by', 'deadline', 'until', 'till', 'before'];
@@ -386,8 +385,8 @@ function read(text, today, folders, plain, now = '') {
   // time of day
   const inTime = plain.time || plain.names || plain.date || !now ? null : findIn(s);
   if (inTime) {
-    const [h, min] = now.split(':').map(Number), at = Math.round((h * 60 + min + inTime.minutes) / 5) * 5;
-    out.time = { start: hhmm(at % 1440), minutes: 60 }; loose = !inTime.due;
+    const at = Math.round((toMin(now) + inTime.minutes) / 5) * 5;
+    out.time = { start: fromMin(at % 1440), minutes: 60 }; loose = !inTime.due;
     out.tokens.push({ kind: 'time', label: out.time.start }); setDate(addDays(today, at >= 1440 ? 1 : 0), inTime.due);
     cut(inTime.from, inTime.len, TIME);
   }
@@ -398,20 +397,20 @@ function read(text, today, folders, plain, now = '') {
   }
   const t = plain.time || inTime ? null : findTime(s, part);
   if (part && !t) {
-    out.time = { start: hhmm(PARTS[part]), minutes: 60 }; out.tokens.push({ kind: 'time', label: out.time.start });
+    out.time = { start: fromMin(PARTS[part]), minutes: 60 }; out.tokens.push({ kind: 'time', label: out.time.start });
   }
   if (t) {
-    const start = hhmm(t.start);
+    const start = fromMin(t.start);
     out.time = { start, minutes: t.minutes };
-    if (t.badEnd !== undefined) out.badEnd = hhmm(t.badEnd); // the end cannot be right: the preview says so
+    if (t.badEnd !== undefined) out.badEnd = fromMin(t.badEnd); // the end cannot be right: the preview says so
     range = !!t.range;
-    out.tokens.push({ kind: 'time', label: range ? `${start}–${out.badEnd || hhmm((t.start + t.minutes) % 1440)}` : start });
+    out.tokens.push({ kind: 'time', label: range ? `${start}–${out.badEnd || fromMin((t.start + t.minutes) % 1440)}` : start });
     cut(t.from, t.len, TIME);
   }
   const long = out.time && !range && findLength(s);
   if (long) {
     out.time.minutes = long.minutes; range = true;
-    out.tokens.find((x) => x.kind === 'time').label = `${out.time.start}–${hhmm((mins(out.time.start) + long.minutes) % 1440)}`;
+    out.tokens.find((x) => x.kind === 'time').label = `${out.time.start}–${fromMin((toMin(out.time.start) + long.minutes) % 1440)}`;
     cut(long.from, long.len);
   }
   // dates: "fri", "due 20.11", "next monday", "in 3 days"… · with a repeat also "from 4 jan"

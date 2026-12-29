@@ -19,7 +19,9 @@ import { isQuest, isSubQuest } from './goals-model.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
 import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, lengthOf, movedTime, endOf, homesFor, slideTimes } from './model.js?v=1.0.126';
 import { sortSpot } from './sortspot.js?v=1.0.126';
-import { HOUR_PX, firstHour, LAST_HOUR, fromMin } from './day.js?v=1.0.126';
+import { HOUR_PX, firstHour, LAST_HOUR } from './day.js?v=1.0.126';
+import { fromMin } from './helpers.js?v=1.0.126';
+import { canNest, eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.126';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -53,11 +55,6 @@ function targetAt(x, y) {
 }
 
 // Folders: where a folder may go (up to 3 levels, never into itself).
-const folderById = (id) => state.folders.find((f) => f.id === id);
-const depthOf = (id) => { let d = 0, f = folderById(id); while (f && f.parent) { f = folderById(f.parent); d++; } return d; };
-const heightOf = (id) => 1 + Math.max(0, ...state.folders.filter((f) => f.parent === id).map((f) => heightOf(f.id)));
-const isInside = (id, anc) => { let f = folderById(id); while (f) { if (f.id === anc) return true; f = folderById(f.parent); } return false; };
-const canNest = (id, into) => !into || (!isInside(into, id) && depthOf(into) + heightOf(id) <= 2);
 let onFolderDrop = null; // set by folders.js: (folderId, target) → move / delete the folder
 export function setFolderDrop(fn) { onFolderDrop = fn; }
 
@@ -89,9 +86,9 @@ function moveFolder(tg) {
   return '';
 }
 
-const goalWord = (t) => { const m = new Map(state.goals.map((g) => [g.id, g])); return isQuest(t, m) || isSubQuest(t, m) ? 'part' : 'step'; };
+const goalWord = (t) => { const m = goalsById(); return isQuest(t, m) || isSubQuest(t, m) ? 'part' : 'step'; };
 // Is task `t` somewhere inside the task `id`? (Nothing can be dropped into itself.)
-const holds = (id, t) => { for (let p = t; p; p = p.parent ? state.tasks.find((x) => x.id === p.parent) : null) if (p.id === id) return true; return false; };
+const holds = (id, t) => { for (let p = t; p; p = p.parent ? taskById(p.parent) : null) if (p.id === id) return true; return false; };
 
 // The tasks that take the dragged task as a step when it is dropped on them. Not the task it is in now, and not one where
 // its own steps would be too deep: a folder shows three levels of steps. A quest stays a quest.
@@ -125,9 +122,9 @@ function setupSort(item, e) {
   let heads;
   if (kind === 'toprow') heads = [...list.children].filter((n) => n.dataset.drop === 'toprow');
   else {
-    const t = state.tasks.find((x) => x.id === item.dataset.rowId); if (!t) return null;
+    const t = taskById(item.dataset.rowId); if (!t) return null;
     const d = depthOfEl(item);
-    heads = [...list.children].filter((n) => n.dataset.drop === 'steprow' && depthOfEl(n) === d && (state.tasks.find((x) => x.id === n.dataset.rowId) || {}).parent === t.parent);
+    heads = [...list.children].filter((n) => n.dataset.drop === 'steprow' && depthOfEl(n) === d && (taskById(n.dataset.rowId) || {}).parent === t.parent);
   }
   if (heads.length < 2) return null;
   const sc = scrollerOf(list), s0 = sc.scrollTop;
@@ -185,13 +182,13 @@ function sortMove(e) {
     const row = below ? others[others.length - 1].id : others[idx].id;
     drag.target = S.kind === 'toprow' ? { kind: 'placelist', row, below, cat: S.cat, ids: S.units.map((u) => u.id) } : { kind: 'place', row, below };
   }
-  const task = (id) => state.tasks.find((x) => x.id === id), el = (id) => S.units.flatMap((u) => u.rows).find((r) => r.id === id).el;
+  const el = (id) => S.units.flatMap((u) => u.rows).find((r) => r.id === id).el;
   let text = '';
-  if (spot && spot.into) { if (drag.takers.has(spot.into)) text = intoTask(el(spot.into), task(spot.into)); }
+  if (spot && spot.into) { if (drag.takers.has(spot.into)) text = intoTask(el(spot.into), taskById(spot.into)); }
   else if (spot && spot.row && depthOfEl(el(spot.row)) + levels(drag.id) <= 4) { // deeper steps are not in the list
     el(spot.row).classList.add(spot.below ? 'drop-below' : 'drop-above');
     drag.target = { kind: 'place', row: spot.row, below: spot.below };
-    text = `Make it a step ${spot.below ? 'below' : 'above'} “${task(spot.row).title}”`;
+    text = `Make it a step ${spot.below ? 'below' : 'above'} “${taskById(spot.row).title}”`;
   }
   showHint(e, text);
   return true;
@@ -274,7 +271,7 @@ function start(e, item, y = e.clientY) { // y: where the item was pressed
   if (item.dataset.dragFolder) { startFolder(e, item); return; }
   const evId = item.dataset.dragEvent;
   const id = evId || item.dataset.dragId;
-  const t = evId ? state.events.find((x) => x.id === id) : state.tasks.find((x) => x.id === id);
+  const t = evId ? eventById(id) : taskById(id);
   if (!t) return;
   const evMinutes = evId ? Math.min(lengthOf(t), t.endNext ? 60 : 1440) : 60; // the pointer holds the middle of it, or of its first hour
   const r = item.getBoundingClientRect();
@@ -335,7 +332,7 @@ function move(e) {
     else { drag.target = { kind: 'done' }; text = 'Complete'; }
   } else if (tg && tg.dataset.drop === 'toprow' && !drag.isEvent) {
     // onto the edge of a task in a folder list: put it right there (the folder keeps your order from now on)
-    const r = state.tasks.find((x) => x.id === tg.dataset.rowId);
+    const r = taskById(tg.dataset.rowId);
     const rect = tg.getBoundingClientRect();
     const below = e.clientY > rect.top + rect.height / 2;
     const mid = Math.abs(e.clientY - rect.top - rect.height / 2) <= rect.height / 4;
@@ -350,7 +347,7 @@ function move(e) {
     }
   } else if (tg && tg.dataset.drop === 'steprow' && !drag.isEvent) {
     // onto a step: above or below it (same list = reorder; another list = becomes a step there)
-    const r = state.tasks.find((x) => x.id === tg.dataset.rowId);
+    const r = taskById(tg.dataset.rowId);
     const rect = tg.getBoundingClientRect();
     const below = e.clientY > rect.top + rect.height / 2;
     const mid = Math.abs(e.clientY - rect.top - rect.height / 2) < rect.height / 4;
@@ -365,7 +362,7 @@ function move(e) {
     }
   } else if (tg && tg.dataset.drop === 'quest' && !drag.isEvent) {
     // onto a quest card: becomes one of its steps
-    const q = state.tasks.find((x) => x.id === tg.dataset.questId);
+    const q = taskById(tg.dataset.questId);
     tg.classList.add('drop-on');
     if (!q || q.id === drag.id || drag.t.parent === q.id) text = drag.t.parent === q?.id ? 'Already a step of this quest' : '';
     else if (holds(drag.id, q)) text = '';
@@ -374,7 +371,7 @@ function move(e) {
   } else if (tg && tg.dataset.drop === 'goals' && !drag.isEvent) {
     tg.classList.add('drop-on');
     if (tg.dataset.goalKind === 'habits') { drag.target = { kind: 'habit' }; text = 'Make a habit from it'; }
-    else if (isQuest(drag.t, new Map(state.goals.map((g) => [g.id, g])))) text = 'Already a quest';
+    else if (isQuest(drag.t, goalsById())) text = 'Already a quest';
     else { drag.target = { kind: 'quest' }; text = 'Make it a quest'; }
   } else if (tg && tg.dataset.drop === 'trash') {
     tg.classList.add('drop-on');

@@ -8,6 +8,7 @@ import { normGoal, round2 } from './goals-model.js?v=1.0.126';
 import { normReminder } from './reminders-model.js?v=1.0.126';
 import { diff, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.126';
 import { openWindow, closeWindow } from './ui.js?v=1.0.126';
+import { pad } from './helpers.js?v=1.0.126';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 // The four kinds of items. base = the version that the database has, as far as this device knows: { id: item }.
@@ -414,7 +415,6 @@ function download(name, data) {
 // fromHere: what this window shows, with the changes that the database has refused.
 export async function exportBackup(fromHere = !!refused) {
   const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
   const data = backend && !fromHere ? await backend.readAll() : { tasks: state.tasks, categories: state.folders, events: state.events, goals: state.goals, reminders: state.reminders,
     times: Object.entries(state.times).map(([id, v]) => ({ id, start: v.start, minutes: v.minutes })),
     monthDays: Object.entries(state.monthDays).map(([id, v]) => ({ id, ...v })),

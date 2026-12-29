@@ -5,6 +5,7 @@ import { showToast } from './toast.js?v=1.0.126';
 import { history } from './undo.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
 import { dayShare } from './model.js?v=1.0.126';
+import { calm } from './helpers.js?v=1.0.126';
 
 const grid = document.getElementById('grid');
 const MIN_W = 320, MIN_H = 240, GAP = 12;
@@ -122,7 +123,7 @@ export function showTab(name, { animate = false, forward } = {}) {
   grid.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.dataset.panel === name));
   tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   const out = document.getElementById('p-' + prev), inn = document.getElementById('p-' + name);
-  if (animate && prev !== name && out && inn && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (animate && prev !== name && out && inn && !calm()) {
     const idx = (k) => PANELS.findIndex((x) => x[0] === k);
     const dir = (forward ?? idx(name) > idx(prev)) ? 'tx-fwd' : 'tx-back';
     grid.classList.add('sliding'); out.classList.add('tx-out', dir); inn.classList.add('tx-in', dir);

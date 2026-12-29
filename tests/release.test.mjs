@@ -24,3 +24,11 @@ test('the manifest is valid and its icons exist', () => {
   assert.equal(m.display, 'standalone');
   m.icons.forEach((i) => assert.ok(readFileSync('docs/' + i.src).length > 100, i.src));
 });
+test('every name a module imports exists', () => {
+  const src = Object.fromEntries(readdirSync('docs/js').map((f) => [f, readFileSync('docs/js/' + f, 'utf8')])), has = {};
+  // "export const A = 1, B = 2" has two names
+  for (const f in src) has[f] = new Set([...src[f].matchAll(/^export (?:async )?(?:function|const|let|class) (.*)/gm)].flatMap((m) => [m[1].match(/^\w+/)[0], ...[...m[1].matchAll(/, (\w+) = /g)].map((x) => x[1])]));
+  for (const f in src) for (const m of src[f].matchAll(/import \{([^}]*)\} from '\.\/([\w-]+\.js)/g)) {
+    for (const n of m[1].split(',').map((x) => x.trim().split(' as ')[0]).filter(Boolean)) assert.ok(has[m[2]].has(n), `${f}: ${m[2]} has no ${n}`);
+  }
+});

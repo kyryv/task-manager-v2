@@ -2,6 +2,7 @@
 // Swipe it to the left or right to put it away early; the change stays, and Ctrl+Z still works.
 // An optional second button offers a follow-up (e.g. "Complete the main task").
 import { swipeStep } from './swipe.js?v=1.0.126';
+import { calm } from './helpers.js?v=1.0.126';
 
 const box = document.getElementById('toast');
 const msg = document.getElementById('toastMsg');
@@ -41,7 +42,6 @@ btn.addEventListener('click', () => {
 more.addEventListener('click', () => { if (Date.now() - shown < AIMED) return; const fn = extraFn; hide(); if (fn) fn(); });
 
 /* ---------- swipe it away ---------- */
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let finger = null, swiped = false; // swiped = the click that follows this swipe is not a tap on Undo
 function place(x, move = false) {
   box.style.transition = move && !calm() ? 'translate .16s ease-out, opacity .16s' : '';

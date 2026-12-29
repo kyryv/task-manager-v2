@@ -9,7 +9,7 @@
 //   Steps start from the time shown (17:05 → 17:20); an empty field starts at the next quarter of an hour.
 // Saved shortly after the last step, on Enter, or on leaving the field. Esc puts an unsaved change back.
 // The editors only ever see a finished value: one `input` + `change` pair, sent when the time is set.
-const pad = (n) => String(n).padStart(2, '0');
+import { fromMin, minuteNow, pad, toMin } from './helpers.js?v=1.0.126';
 const MARK = Symbol('timepick');
 const STEP = 15;          // minutes per step
 const SAVE_AFTER = 450;   // ms after the last step (a finished typed time waits a little longer)
@@ -23,11 +23,13 @@ export function to24(h, ap) {
   if (ap === 'a') return h > 12 ? null : h % 12;
   return h === 0 ? null : h < 12 ? h + 12 : h;
 }
-// Which half of the day, without a zero in front and without am or pm. The same rule as parse.js (startMin, readTime).
-const AFTERNOON = 7; // 1–6
+// Without a zero in front and without am or pm, 1–6 are in the afternoon: "5" is 17:00. The add bar (parse.js) uses this too.
+export const FIRST_MORNING_HOUR = 7;
+export const afterNoon = (m, before = FIRST_MORNING_HOUR) => (m < before * 60 ? m + DAY / 2 : m);
+// Which half of the day an end belongs to depends on its start.
 function halfOfDay(m, start) {
-  if (!start) return m < AFTERNOON * 60 ? m + DAY / 2 : m;
-  const s = +start.slice(0, 2) * 60 + +start.slice(3);
+  if (!start) return afterNoon(m);
+  const s = toMin(start);
   if (m >= DAY / 2 && m < 13 * 60 && s > m) return m - DAY / 2; // 20:00–12 is midnight
   return m < s && m < DAY / 2 && m + DAY / 2 > s ? m + DAY / 2 : m; // 9:00–5 → 17:00, 5:00–6 → 06:00, 22:00–2 → 02:00 (the next day)
 }
@@ -47,7 +49,7 @@ export function parseTime(s, start = '') {
   else return null;
   if (ap) h = to24(h, ap[1].toLowerCase());
   if (h === null || h > 23 || m > 59) return null;
-  return ap || zero ? `${pad(h)}:${pad(m)}` : toHM(halfOfDay(h * 60 + m, start));
+  return ap || zero ? `${pad(h)}:${pad(m)}` : fromMin(halfOfDay(h * 60 + m, start));
 }
 
 // While typing: "930" → 9:30, "230" → 2:30, and with a fourth digit "2300" → 23:00. "173" is no time with one digit for the
@@ -64,11 +66,10 @@ export function formatTyping(s) {
 export const isFull = (s) => /^(\d{1,2}:\d{2}|\d[\d:.]*\s*[ap]\.?m\.?)$/i.test(s) && !/^(1:|2:[0-3])\d*$/.test(s) && !!parseTime(s);
 // One step from "HH:MM" (or from `now` when empty). Stays within the day.
 export function stepTime(v, dir, now = new Date()) {
-  if (!v) { const q = Math.ceil((now.getHours() * 60 + now.getMinutes()) / STEP) * STEP; return toHM(Math.min(q, DAY - STEP)); }
-  const m = +v.slice(0, 2) * 60 + +v.slice(3) + dir * STEP;
-  return m < 0 || m >= DAY ? v : toHM(m);
+  if (!v) { const q = Math.ceil(minuteNow(now) / STEP) * STEP; return fromMin(Math.min(q, DAY - STEP)); }
+  const m = toMin(v) + dir * STEP;
+  return m < 0 || m >= DAY ? v : fromMin(m);
 }
-const toHM = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 
 const field = (n) => (n && n.dataset && n.dataset.tp && !n.disabled ? n : null);
 const active = () => field(document.activeElement);

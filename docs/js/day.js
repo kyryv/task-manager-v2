@@ -2,7 +2,7 @@
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
 import { state, loadPrefs } from './state.js?v=1.0.126';
 import {
-  formatHeading, formatDay, isActive, isOverdue, isDoneToday,
+  formatHeading, formatDay, isActive, isDoneToday,
   progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
 import { folderDisplay } from './folders.js?v=1.0.126';
@@ -10,27 +10,19 @@ import { habitsForDay } from './goals.js?v=1.0.126';
 import { isQuest } from './goals-model.js?v=1.0.126';
 import { hasReminder } from './reminders.js?v=1.0.126';
 import { missedNeed } from './needs.js?v=1.0.126';
-import { needsOn, needCls, needMark, needWords, askIcon } from './needview.js?v=1.0.126';
+import { needsOn, needCls, needMark, needWords, statusIcon } from './needview.js?v=1.0.126';
 import { openEditor } from './editor.js?v=1.0.126';
+import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.126';
+import { folderById, goalsById, taskById } from './lookup.js?v=1.0.126';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const HOUR_PX = 40, LAST_HOUR = 23;
 const FIRST_HOUR = 6; // the usual start; a day with an earlier item starts earlier
 export const firstHour = (grid) => +grid.dataset.first; // the hour at the top of the schedule that is shown
 
-const folderOf = (id) => state.folders.find((f) => f.id === id);
-const taskById = (id) => state.tasks.find((t) => t.id === id);
 
-function statusIcon(t) {
-  if (t.status === 'done') return ['done', 'ok', 'Reopen'];
-  if (isOverdue(t, state.today)) return ['overdue', 'overdue', 'Complete'];
-  if (t.due) return ['deadline', 'soon', 'Complete']; // deadline flags are always yellow (user request)
-  return [askIcon(t) || 'task', 'muted', 'Complete'];
-}
 // data-part: a click on this part of a row or block opens the editor with that part ready to change (panels.js).
 export function folderMark(t) {
-  const f = folderOf(t.cat);
+  const f = folderById(t.cat);
   if (!f) return '';
   const at = t.parent && (taskById(t.parent) || state.events.some((e) => e.id === t.parent && e.status !== 'deleted')) ? '' : ' data-part="folder"'; // a step lives in the folder of its main item
   if (folderDisplay() === 'colour') return `<span class="fbar"${at} style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
@@ -74,16 +66,16 @@ function laterSection(items) {
 // A day without tasks: say what else is planned, and offer the tasks without a day. New tasks come from the bar, which is always there.
 function noTasks(tasks, events, done = 0, later = 0) {
   const sel = state.selected, today = state.today, evs = eventsOn(events, sel);
-  const now = new Date(), hm = fromMin(now.getHours() * 60 + now.getMinutes());
+  const hm = fromMin(minuteNow());
   const left = sel === today ? evs.filter((e) => e.start && (e.end || e.start) > hm) : evs.filter((e) => e.start); // today: what is still to come
   const name = left[0] || (evs.length === 1 && !evs[0].start ? evs[0] : null);
   const text = !evs.length ? (later ? 'No other tasks.' : done ? 'Everything for today is done.' : sel === today ? 'Nothing for today.' : `Nothing planned for ${formatHeading(sel)}.`)
-    : `No ${later ? 'other ' : ''}tasks${done ? ' left' : ''}. ${plural(evs.length, 'event', 'events')}${name ? `${evs.length > 1 ? (sel === today ? ', next' : ', first') : ''}: <b>${esc(name.title)}</b>${name.start ? ' at ' + name.start : ''}` : ''}.`;
-  const goals = new Map(state.goals.map((g) => [g.id, g]));
+    : `No ${later ? 'other ' : ''}tasks${done ? ' left' : ''}. ${plural(evs.length, 'event')}${name ? `${evs.length > 1 ? (sel === today ? ', next' : ', first') : ''}: <b>${esc(name.title)}</b>${name.start ? ' at ' + name.start : ''}` : ''}.`;
+  const goals = goalsById();
   if (!state.loaded) return '';
   const free = withoutDay(tasks, state.tasks, state.events).filter((t) => !isQuest(t, goals)).sort(byTime({}));
   return `<div class="empty dayfree"><p>${text}</p>${free.length
-    ? `<button type="button" class="btn" data-undated aria-expanded="${state.showUndated}">${state.showUndated ? 'Hide tasks without a day' : plural(free.length, 'task', 'tasks') + ' without a day'}</button>` : ''}</div>${
+    ? `<button type="button" class="btn" data-undated aria-expanded="${state.showUndated}">${state.showUndated ? 'Hide tasks without a day' : plural(free.length, 'task') + ' without a day'}</button>` : ''}</div>${
     free.length && state.showUndated ? `<ul class="rows">${free.map((t) => row(t)).join('')}</ul>` : ''}`;
 }
 // The tasks have not arrived: an empty day would look as if everything was lost.
@@ -123,10 +115,7 @@ function lists(tasks, events) {
 }
 
 /* ---------- schedule ---------- */
-const toMin = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
-export const fromMin = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 const MOMENT = 30; // a deadline is a line at its time; the text under it takes the room of half an hour
-const EV_ICON = { online: 'online', offline: 'offline', birthday: 'birthday' };
 function schedule(tasks, events) {
   const sel = state.selected;
   const dayEvents = eventsOn(events, sel);
@@ -137,13 +126,13 @@ function schedule(tasks, events) {
   const first = firstHourOf(items, FIRST_HOUR);
   dayFirst = items.length ? items[0].s : null;
   const hours = [];
-  for (let h = first; h <= LAST_HOUR; h++) hours.push(`<div class="hr" style="top:${(h - first) * HOUR_PX}px"><span>${String(h).padStart(2, '0')}</span></div>`);
+  for (let h = first; h <= LAST_HOUR; h++) hours.push(`<div class="hr" style="top:${(h - first) * HOUR_PX}px"><span>${pad(h)}</span></div>`);
   const blocks = items.map(({ t, ev, s, e, lane, lanes }) => {
     const top = (s - first * 60) / 60 * HOUR_PX, h = Math.max(22, (e - s) / 60 * HOUR_PX - 2);
     if (ev) {
       const n = needsOn(ev, sel), line = h >= 52; // room for a third line
       return `<div class="blk ev${needCls(n)}${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick role="group" aria-label="${esc(ev.title)}, event, ${ev.start}–${endOf(ev)}${n ? ', ' + (n.open ? 'not ready: ' : '') + needWords(n) : ''}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i>${ev.endNext ? '' : '<i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
-        <span class="eic">${icon(EV_ICON[ev.type], 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm"><span data-part="time">${fromMin(s)}–${ev.endNext || fromMin(e)}</span>${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span>${line && n && n.open ? needMark(n) : ''}</span>${line && n && n.open ? '' : needMark(n, { short: true })}${folderMark(ev)}</div>`;
+        <span class="eic">${icon(ev.type, 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm"><span data-part="time">${fromMin(s)}–${ev.endNext || fromMin(e)}</span>${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span>${line && n && n.open ? needMark(n) : ''}</span>${line && n && n.open ? '' : needMark(n, { short: true })}${folderMark(ev)}</div>`;
     }
     const [ic, cls] = statusIcon(t), moment = isMoment(t);
     return `<div class="blk${moment ? ` moment${cls === 'overdue' ? ' late' : ''}` : ''}${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick role="group" aria-label="${esc(t.title)}, in the schedule" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">${moment ? '' : '<i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
@@ -152,14 +141,14 @@ function schedule(tasks, events) {
   }).join('');
   let now = '';
   if (sel === state.today) {
-    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    const m = minuteNow();
     if (m >= first * 60 && m <= LAST_HOUR * 60) now = `<div class="now" style="top:${(m - first * 60) / 60 * HOUR_PX}px" aria-hidden="true"></div>`;
   }
   const hols = loadPrefs().holidays === 'off' ? [] : holidaysOn(sel);
   const holChips = hols.map((h) => `<li class="evchip holiday" title="Czech public holiday">${icon('holiday', 16)}<span class="title">${esc(h.title)}</span></li>`).join('');
   // Events of the evening before that go on after midnight: a line with their end. A click opens them on their own day.
-  const into = eventsInto(events, sel).map((ev) => `<li class="evchip ${ev.type}" data-open-event="${esc(ev.id)}" data-on="${addDays(sel, -1)}" tabindex="0" data-kbclick>${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span><span class="muted small">until ${ev.endNext}</span></li>`).join('');
-  const strip = allDay.length || hols.length || into ? `<ul class="allday">${holChips}${into}${allDay.map((ev) => [ev, needsOn(ev, sel)]).map(([ev, n]) => `<li class="evchip ${ev.type}${needCls(n)}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick>${icon(EV_ICON[ev.type], 16, ev.type)}<span class="title">${esc(ev.title)}</span>${needMark(n)}${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
+  const into = eventsInto(events, sel).map((ev) => `<li class="evchip ${ev.type}" data-open-event="${esc(ev.id)}" data-on="${addDays(sel, -1)}" tabindex="0" data-kbclick>${icon(ev.type, 16, ev.type)}<span class="title">${esc(ev.title)}</span><span class="muted small">until ${ev.endNext}</span></li>`).join('');
+  const strip = allDay.length || hols.length || into ? `<ul class="allday">${holChips}${into}${allDay.map((ev) => [ev, needsOn(ev, sel)]).map(([ev, n]) => `<li class="evchip ${ev.type}${needCls(n)}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick>${icon(ev.type, 16, ev.type)}<span class="title">${esc(ev.title)}</span>${needMark(n)}${ev.type === 'birthday' ? '' : folderMark(ev)}</li>`).join('')}</ul>` : '';
   return `<div class="sched"><h3>${icon('time', 16)}<span>SCHEDULE</span></h3>${strip}
     <div class="tl" data-tl><div class="tl-grid" data-drop="timeline" data-day="${sel}" data-first="${first}" style="height:${(LAST_HOUR - first) * HOUR_PX}px" aria-label="Schedule for ${formatHeading(sel)}">${hours.join('')}<div class="tl-items">${blocks}</div>${now}<div class="tl-drop" hidden></div></div></div></div>`;
 }
@@ -169,7 +158,7 @@ function schedule(tasks, events) {
 // and again whenever it becomes visible after being hidden (sign-in screen, another tab on phones).
 let scrolledFor = '', dayFirst = null; // dayFirst: start of the first item in minutes
 function scrollToStart(tl, sel) {
-  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const nowMin = minuteNow();
   const target = sel === state.today ? nowMin - 60 : dayFirst != null ? dayFirst - 60 : 8 * 60;
   tl.scrollTop = Math.max(0, target / 60 - firstHour(tl.querySelector('.tl-grid'))) * HOUR_PX;
   if (tl.clientHeight > 0) scrolledFor = sel;
@@ -206,7 +195,7 @@ export function renderDay(s, tasks, events = []) {
 
 /* ---------- the deadline counter, in Day and in the header (phones, 1.0.76) ---------- */
 // "2 late · 2 today · 2 next 7 days"; only the parts that are not 0
-const nearText = (n) => (!n.late.length && !n.today.length && !n.next.length ? 'No deadlines soon' : !n.late.length && !n.today.length ? `${plural(n.next.length, 'deadline', 'deadlines')} in the next 7 days`
+const nearText = (n) => (!n.late.length && !n.today.length && !n.next.length ? 'No deadlines soon' : !n.late.length && !n.today.length ? `${plural(n.next.length, 'deadline')} in the next 7 days`
   : [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`].filter(Boolean).join(' · ') + (n.next.length ? `<span class="nx"> · ${n.next.length} next 7 days</span>` : ''));
 // Phones: narrow ones leave out the third part (app.css .dlbtn .np); the list has them all.
 const nearShort = (n) => [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`]
@@ -234,7 +223,7 @@ function dlPop() {
 function paintDl() {
   const p = dlPop();
   p.innerHTML = `<p class="dlhead">${icon('deadline', 16)}Deadlines${dlList.some((t) => t.due <= dlToday) ? ' up to' : ' in'} the next 7 days</p>` + (dlList.length
-    ? `<ul>${dlList.map((t) => { const f = state.folders.find((x) => x.id === t.cat);
+    ? `<ul>${dlList.map((t) => { const f = folderById(t.cat);
         return `<li><button type="button" class="dlrow" data-dl="${esc(t.id)}"><span class="dot" style="background:${esc(f ? f.color : 'var(--accent)')}"></span><span class="t">${esc(t.title)}</span><span class="d ${t.due < dlToday ? 'overdue' : t.due <= addDays(dlToday, 1) ? 'soon' : ''}">${formatDay(t.due, dlToday)}</span></button></li>`; }).join('')}</ul>`
     : `<p class="empty">${wait() || 'Nothing due in the next 7 days.'}</p>`);
 }

@@ -11,8 +11,9 @@ import { icon } from './icons.js?v=1.0.126';
 import { openEditor } from './editor.js?v=1.0.126';
 import { openEventEditor } from './eventeditor.js?v=1.0.126';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.126';
+import { esc, phoneWidth, plural } from './helpers.js?v=1.0.126';
+import { eventById, goalsById, taskById } from './lookup.js?v=1.0.126';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const openedAt = Date.now();
 
 export const defaultBefore = () => { const v = loadPrefs().deadlineReminder; return v === 'off' ? null : v === undefined || v === '' ? 1440 : +v; };
@@ -24,7 +25,7 @@ export const current = () => allReminders(ctx(), Date.now(), { defaultBefore: de
 function itemIcon(x) {
   if (x.kind === 'event') return x.item.type;
   if (x.kind === 'habit') return 'habit';
-  if (isQuest(x.item, new Map(state.goals.map((g) => [g.id, g])))) return 'quest';
+  if (isQuest(x.item, goalsById())) return 'quest';
   return x.item.due ? 'deadline' : 'task';
 }
 const clock = (ms) => fromMs(ms).slice(11);
@@ -118,7 +119,7 @@ function eventDay({ r, st }) {
 }
 function openItem(x) {
   if (x.kind === 'task') {
-    if (isQuest(x.item, new Map(state.goals.map((g) => [g.id, g])))) { set({ openFolder: 'quests' }); openQuestEditor(x.item.id); }
+    if (isQuest(x.item, goalsById())) { set({ openFolder: 'quests' }); openQuestEditor(x.item.id); }
     else openEditor(x.item.id);
   } else if (x.kind === 'event') openEventEditor(x.item.id, eventDay(x));
   else { set({ openFolder: 'habits' }); openHabitEditor(x.item.id); }
@@ -181,7 +182,7 @@ function check() {
     box().querySelector('.rmissed')?.remove();
     const d = document.createElement('div');
     d.className = 'ralert rmissed'; d.setAttribute('role', 'status');
-    d.innerHTML = `${icon('reminder', 16)}<span class="rtxt"><b>${missedNow} missed ${missedNow === 1 ? 'reminder' : 'reminders'}</b><span class="rwhy">while the app was closed</span></span>
+    d.innerHTML = `${icon('reminder', 16)}<span class="rtxt"><b>${plural(missedNow, 'missed reminder')}</b><span class="rwhy">while the app was closed</span></span>
       <span class="racts"><button type="button" class="btn sm2 primary" data-rmissed>Show</button><button type="button" class="btn icon sm" data-rdismiss aria-label="Dismiss">${icon('close', 16)}</button></span>`;
     box().append(d);
   }
@@ -197,7 +198,7 @@ export function reminderChoices(kind, id, draft = null) {
     const r = draft ? draft.r : byId.get(remId('habit', id)), on = !!(r && !r.off && r.time);
     return { opts: [['', 'None'], ['at', 'On planned days at…']], cur: on ? 'at' : '', atVal: on ? r.time : DAY_START, next: '', label: on ? `planned days at ${r.time}` : '' };
   }
-  const item = draft ? draft.item : kind === 'task' ? state.tasks.find((t) => t.id === id) : state.events.find((e) => e.id === id);
+  const item = draft ? draft.item : kind === 'task' ? taskById(id) : eventById(id);
   if (!item) return null;
   const r = draft ? draft.r : kind === 'task' ? taskReminder(item, byId, defaultBefore()) : byId.get(remId('event', id));
   const hasDay = kind === 'event' || !!(item.due || item.date);
@@ -236,7 +237,7 @@ export function initReminders() {
   b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'bellPop');
   // The bell lives in the Folders panel header (Figma); the panel puts it into its #bellSlot on every render.
   // Phones show one panel at a time, so there it lives in the top bar, next to Help.
-  const phone = matchMedia('(max-width: 899px)');
+  const phone = phoneWidth();
   const place = () => {
     if (phone.matches) { bar.before(b); return; }
     const slot = document.getElementById('bellSlot'), head = document.querySelector('#p-folders .phead');

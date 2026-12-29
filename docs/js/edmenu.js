@@ -6,9 +6,12 @@ import { icon } from './icons.js?v=1.0.126';
 import { showToast } from './toast.js?v=1.0.126';
 import { leavesOnEnter } from './focus.js?v=1.0.126';
 import { reminderChoices, chooseReminder } from './reminders.js?v=1.0.126';
+import { esc, fromMin, toMin } from './helpers.js?v=1.0.126';
+import { childrenOf, folderById, taskById } from './lookup.js?v=1.0.126';
+import { parseQuick } from './parse.js?v=1.0.126';
+import { addTask } from './actions.js?v=1.0.126';
 
 const sheet = document.getElementById('editor');
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Every weekday'], ['1w', 'Weekly'], ['2w', 'Every 2 weeks'], ['1m', 'Monthly'], ['1y', 'Yearly']];
 
 /* ---------- the buttons ---------- */
@@ -16,7 +19,7 @@ const REPEATS = [['', 'Does not repeat'], ['1d', 'Daily'], ['1w:1,2,3,4,5', 'Eve
 export const toolBtn = (name, pre = 'ed') => `<button type="button" class="btn icon tool" data-menu="${name}" id="${pre}Tool-${name}" aria-haspopup="menu" aria-expanded="false">${icon(name, 16)}</button>`;
 // The folder at the upper left. `fixed` = a plain label (steps and parts of a quest live in their main item's folder).
 export function folderChip(cat, { none = 'Inbox', noneIcon = 'inbox', fixed = '', pre = 'ed' } = {}) {
-  const f = state.folders.find((x) => x.id === cat);
+  const f = folderById(cat);
   const inner = f ? `<span style="color:${esc(f.color)}">${icon(f.icon || 'folder', 16)}</span>${esc(f.name)}` : `${icon(noneIcon, 16)}${esc(none)}`;
   return fixed ? `<span class="chip" title="${esc(fixed)}">${inner}</span>`
     : `<button type="button" class="chip pickfolder" id="${pre}FolderChip" data-menu="folder" aria-haspopup="menu" aria-expanded="false" title="Change folder">${inner}<span class="caret" aria-hidden="true"></span></button>`;
@@ -38,7 +41,7 @@ export function paintTools(kind, id, repeat = '', { host = sheet, draft } = {}) 
 let menu = null; // { name, anchor, el, spec, host }
 function folderChoices(sel, none, noneIcon) {
   const out = [{ v: '', label: none, ic: icon(noneIcon, 16), color: '', depth: 0 }];
-  const add = (parent, depth) => state.folders.filter((f) => (f.parent || '') === parent).forEach((f) => {
+  const add = (parent, depth) => childrenOf(parent).forEach((f) => {
     out.push({ v: f.id, label: f.name, ic: icon(f.icon || 'folder', 16), color: f.color, depth });
     add(f.id, depth + 1);
   });
@@ -206,9 +209,18 @@ export function endTyping(target, flush) {
   return saved;
 }
 
+/* ---------- "Add a step", in the editors of a task and a quest ---------- */
+// What is typed there becomes a step of `id`: with Enter, "Add", or when the field or the editor is left.
+export function addStep(id) {
+  const el = sheet.querySelector('#edNewStep, #qNewStep'), text = el ? el.value.trim() : '';
+  if (!text || !taskById(id)) return;
+  const p = parseQuick(text, { today: state.today, folders: state.folders });
+  if (!(p.asTask || p).title) return; // only a date: it stays in the field
+  el.value = '';
+  addTask(p.asTask || p, { parent: id, date: '' });
+}
+
 /* ---------- start and end time ---------- */
-const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
-const fromMin = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
 const LAST = 23 * 60 + 59, SHORTEST = 15;
 // cur = { start, minutes } or null. 'start' keeps the length, 'end' changes it. → { start, minutes } | { error }
 export function clockChange(which, v, cur) {

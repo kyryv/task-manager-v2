@@ -7,8 +7,9 @@
 //   time    'HH:MM' — habits: every planned day at this time, unless the day's amount is already reached
 //   off     true = no reminder (also switches off the default deadline reminder for this item)
 // Read state follows the account: everything that fired up to `readUntil` (ms) is read; `snoozeUntil` fires again.
-import { addDays, occursOn } from './model.js?v=1.0.126';
+import { addDays, occursOn, ymd } from './model.js?v=1.0.126';
 import { plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.126';
+import { fromMin, isTime, minuteNow } from './helpers.js?v=1.0.126';
 
 export const DAY_START = '09:00';
 export const BEFORE_OPTIONS = [[0, 'At the time'], [15, '15 minutes before'], [60, '1 hour before'], [180, '3 hours before'], [1440, '1 day before'], [2880, '2 days before'], [10080, '1 week before']];
@@ -26,7 +27,7 @@ export function fireTime(day, time, before) {
 export const LOOKBACK_DAYS = 7;   // missed reminders older than this are dropped
 export const remId = (kind, id) => `${kind[0]}_${id}`;
 const okAt = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) ? s : '');
-const okTime = (s) => (typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : '');
+const okTime = (s) => (isTime(s) ? s : '');
 
 export function normReminder(r, now = Date.now()) {
   const kind = ['task', 'event', 'habit'].includes(r.kind) ? r.kind : 'task';
@@ -40,7 +41,7 @@ export function normReminder(r, now = Date.now()) {
 }
 // Local time 'YYYY-MM-DDTHH:MM' ↔ ms.
 export const toMs = (s) => { const [d, t] = s.split('T'); const [y, m, dd] = d.split('-').map(Number); const [h, mi] = t.split(':').map(Number); return new Date(y, m - 1, dd, h, mi).getTime(); };
-export const fromMs = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+export const fromMs = (ms) => { const d = new Date(ms); return `${ymd(d)}T${fromMin(minuteNow(d))}`; };
 const dayOf = (ms) => fromMs(ms).slice(0, 10);
 
 // The reminder that applies to a task: its own, or the default deadline reminder (`auto`) when it has a deadline.

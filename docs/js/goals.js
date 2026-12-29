@@ -18,26 +18,19 @@ import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaledit
 import { setSetting } from './sync.js?v=1.0.126';
 import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.126';
 import { loadPrefs } from './state.js?v=1.0.126';
+import { esc, plural, TABLE_HEAD } from './helpers.js?v=1.0.126';
+import { folderById, goalById, goalsById, isInside } from './lookup.js?v=1.0.126';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const PACE_IC = { achieved: ['trophy', 'ok'], reached: ['check', 'ok'], ontrack: ['check', 'ok'], behind: ['time', 'soon'], overdue: ['overdue', 'overdue'], nodate: ['quest', 'muted'] };
 const HAB_IC = { auto: ['check', 'ok'], steady: ['check', 'ok'], slipping: ['time', 'soon'], new: ['habit', 'muted'] };
 
-const folderOf = (id) => state.folders.find((f) => f.id === id);
 function fmark(cat) {
-  const f = folderOf(cat); if (!f) return '';
+  const f = folderById(cat); if (!f) return '';
   if (folderDisplay() === 'colour') return `<span class="fbar" style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
   return `<span class="fic" style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
 }
-const goalsById = () => new Map(state.goals.map((g) => [g.id, g]));
-const inFolder = (cat) => {
-  if (!state.folderFilter) return true;
-  let f = folderOf(cat);
-  while (f) { if (f.id === state.folderFilter) return true; f = folderOf(f.parent); }
-  return false;
-};
+const inFolder = (cat) => !state.folderFilter || isInside(cat, state.folderFilter);
 export function questLists(s = state) {
   const gm = goalsById();
   const all = s.tasks.filter((t) => isQuest(t, gm) && inFolder(t.cat)).map((t) => ({ t, g: questGoal(t, gm) }));
@@ -67,7 +60,6 @@ function dotIcon(st) {
   return '<i class="dash"></i>';
 }
 const whead = (ic, title, actions) => `<div class="whead"><span class="here">${icon(ic, 16)}</span><h3>${title}</h3><span class="grow"></span>${actions}</div>`;
-const TABLE_HEAD = '<div class="thead" aria-hidden="true"><span></span><span>Name</span><span>When</span><span>Info</span></div>';
 // One quest = one row (Figma table style), its open steps right under it. A step that is itself a quest
 // (a sub-goal) gets the same row, indented, with its own progress, "+1" and steps.
 function questRow({ t, g }, depth = 0) {
@@ -216,7 +208,7 @@ function openCheckin() {
   const finish = async () => {
     const { addTask } = await import('./actions.js?v=1.0.126');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim() && !(await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' }))) return false; // Cancel in the backup question
-    for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalsById().get(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
+    for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalById(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);
     setSetting('checkin', wk);
     return true;

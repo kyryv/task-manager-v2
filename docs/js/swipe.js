@@ -1,5 +1,6 @@
 // Swipe the calendar with a finger: to the left = next month, to the right = previous month.
 // The buttons ‹ › do the same. A finger that holds an event for 0.35 s drags it instead (dnd.js).
+import { calm } from './helpers.js?v=1.0.126';
 
 // How far and how fast was the swipe? → 1 = next, -1 = previous, 0 = not a swipe, the month stays.
 // A slow swipe must cross a fifth of the width. A quick flick of 30 px is enough.
@@ -10,7 +11,6 @@ export function swipeStep(dx, dy, width, ms) {
   return dx < 0 ? 1 : -1;
 }
 
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // panel = the element that takes the swipe. sheet() = the part that moves with the finger (new after each redraw).
 // go(step) shows the other month. hold(on) stops redraws while the finger moves: they would end the touch.
 export function initSwipe(panel, { sheet, go, hold }) {

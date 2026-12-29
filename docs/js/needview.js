@@ -4,8 +4,9 @@ import { state } from './state.js?v=1.0.126';
 import { formatDay, isOverdue, stepsOf } from './model.js?v=1.0.126';
 import { ASK_KINDS, asksFor, askOf, doneFor, leadOf, leadText, needState, waitsFor } from './needs.js?v=1.0.126';
 import { icon } from './icons.js?v=1.0.126';
+import { esc } from './helpers.js?v=1.0.126';
+import { eventById } from './lookup.js?v=1.0.126';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inOrder = (list) => list.sort((a, b) => a.order - b.order);
 
 /* ---------- is the event ready? ---------- */
@@ -15,7 +16,14 @@ export function needsOn(e, day) { // null = it needs nothing (now)
   return asks.length && asks.length === n.open ? { ...n, no: asks.join(' or ') } : n; // no: only this is missing
 }
 // The icon of a task, if it is there to find a time or a place
-export const askIcon = (t) => { const e = t.parent && state.events.find((x) => x.id === t.parent), k = e && asksFor(e, t); return k === 'time' ? 'time' : k ? 'offline' : ''; };
+export const askIcon = (t) => { const e = t.parent && eventById(t.parent), k = e && asksFor(e, t); return k === 'time' ? 'time' : k ? 'offline' : ''; };
+// How far a task is → [icon, colour, what its button does]. asks = false: without the icon of a missing time or place.
+export function statusIcon(t, asks = true) {
+  if (t.status === 'done') return ['done', 'ok', 'Reopen'];
+  if (isOverdue(t, state.today)) return ['overdue', 'overdue', 'Complete'];
+  if (t.due) return ['deadline', 'soon', 'Complete']; // deadline flags are always yellow (user request)
+  return [(asks && askIcon(t)) || 'task', 'muted', 'Complete'];
+}
 export const needCls = (n) => (!n ? '' : n.state === 'ready' ? ' isready' : n.state === 'late' ? ' notready toolate' : ' notready');
 export const needWords = (n) => (!n ? '' : n.state === 'ready' ? 'Ready' : `${n.no ? `no ${n.no} yet` : `${n.open} to do first`}${n.state === 'late' ? ', late' : ''}`);
 // "🔒 2 to do first"; short: "🔒 2"; ready: a green check
