@@ -434,6 +434,8 @@ const fromThisWindow = () => ({ tasks: state.tasks, categories: state.folders, e
 export async function exportBackup(fromHere = !!refused) {
   for (;;) {
     const { data, missing } = backend && !fromHere ? await backend.readAll() : { data: fromThisWindow(), missing: [] };
+    // Without a connection, a folder list that was never stored looks like an error. This window knows the right one.
+    if (missing.includes('categories') && state.foldersKnown) { data.categories = state.folders; missing.splice(missing.indexOf('categories'), 1); }
     if (missing.length) {
       const names = namesOf(missing), some = !missing.includes('tasks'); // a backup without the tasks is no backup
       const next = await ask({ title: some ? 'The export is not complete' : 'The export did not work',
