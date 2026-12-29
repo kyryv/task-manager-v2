@@ -2,6 +2,7 @@
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
 import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.128';
+import { lostText } from './backup.js?v=1.0.128';
 import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.128';
 import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.128';
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.128';
@@ -269,9 +270,10 @@ const SYNC_HELP = {
   'Saving…': 'Sending your latest change to your account.',
   'Offline · saved here': 'No connection. Changes are kept on this device and sent as soon as you are back online.',
   'Offline': 'No connection. You see the copy saved on this device; changes are sent when you are back online.',
-  'Not saved yet — retrying': 'The last change has not reached your account yet. The app keeps trying every few seconds.',
+  'Not saved yet — retrying': 'A change has not reached your account yet. The app keeps trying.',
+  'Not everything is loaded': 'The database does not give all your lists. The app keeps trying.',
   'Loading…': 'Getting your data.',
-  'Not connected': 'The database does not answer. Reload the app, and check your connection.',
+  'Not connected': 'The database does not answer. The app keeps trying. If it takes long, check your connection and reload the app.',
   'Demo data': 'Example data. Nothing is saved.',
 };
 const SLOW_HELP = {
@@ -291,13 +293,15 @@ function renderSync(s) {
     b.setAttribute('aria-label', `Saving: ${s.sync}`);
   }
   const line = document.getElementById('notSaved'), text = line.querySelector('[role="alert"]');
-  const say = s.refused ? `Not saved. ${refusedText(s.refused)} Keep this window open; the app tries again.` : '';
+  const say = s.refused ? `Not saved. ${refusedText(s.refused)} Keep this window open; the app tries again.` : lostText(s.lost);
   if (line.hidden === !!say) {
     line.hidden = !say;
-    if (say) { text.textContent = say; noteToast(' · not saved yet'); }
+    if (say) text.textContent = say;
+    if (s.refused) noteToast(' · not saved yet');
     document.getElementById('app').style.setProperty('--notsaved', line.offsetHeight + 'px'); // phones: the message lies below this line
   }
-  if (text.textContent !== say) text.textContent = say;
+  if (text.textContent !== say) { text.textContent = say; document.getElementById('app').style.setProperty('--notsaved', line.offsetHeight + 'px'); }
+  line.querySelector('.btn').hidden = !s.refused; // a copy helps only against a change that is not saved
 }
 export function renderFolders(s) {
   renderSync(s);

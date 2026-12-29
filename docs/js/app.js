@@ -15,7 +15,7 @@ import { initTimePicker, notATime } from './timepick.js?v=1.0.128';
 import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.128';
 import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.128';
 import { initEditor, closeEditor, editorOpen, taskTyping } from './editor.js?v=1.0.128';
-import { useBackend, unsaved, saves, saveNow, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, openJournal, applyTheme } from './sync.js?v=1.0.128';
+import { useBackend, unsaved, saves, saveNow, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, receiveLost, openJournal, applyTheme } from './sync.js?v=1.0.128';
 import { initEventEditor, closeEventEditor, eventEditorOpen, eventTyping } from './eventeditor.js?v=1.0.128';
 import { initFolders, inFolder, leaveFolder, moreOpen, closeMore } from './folders.js?v=1.0.128';
 import { initGoals } from './goals.js?v=1.0.128';
@@ -148,7 +148,7 @@ if (new URLSearchParams(location.search).has('demo')) {
   set({ user, foldersKnown: false, loaded: false });
   openJournal(bothChanged);
   show();
-  store.listen(receiveTasks, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes);
+  store.listen(receiveTasks, receiveFolders, receiveTimes, receiveEvents, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, receiveLost);
 }
 
 initLeaving({ editors: [taskTyping, eventTyping, goalTyping], saves, unsaved, saveNow });

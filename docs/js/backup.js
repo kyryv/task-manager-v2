@@ -18,5 +18,10 @@ export function namesOf(missing) {
   const n = missing.map((p) => NAMES[p]);
   return n.length < 2 ? n.join('') : n.length === 2 ? n.join(' and ') : `${n.slice(0, -1).join(', ')}, and ${n.at(-1)}`;
 }
+// The line above the bar for lists that cannot be read at the moment. Settings and notes for other devices are not in `NAMES`.
+export function lostText(lost) {
+  const names = lost.includes('tasks') ? 'your data' : namesOf(PARTS.filter((p) => lost.includes(p)));
+  return names && `${names[0].toUpperCase()}${names.slice(1)} could not be loaded, and may be missing or out of date. The app tries again.`;
+}
 export const fileName = (d) => `tasks-${ymd(d)}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
 export const fileOf = (data, d) => ({ app: 'task-manager', version: 2, exported: d.toISOString(), ...Object.fromEntries(['categories', 'tasks', 'events', 'goals', 'goallog', 'reminders', 'times', 'monthDays'].map((p) => [p, data[p] || []])) });

@@ -9,6 +9,7 @@ import { normReminder } from './reminders-model.js?v=1.0.128';
 import { diff, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.128';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.128';
 import { fileName, fileOf, namesOf } from './backup.js?v=1.0.128';
+import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.128';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 // The four kinds of items. base = the version that the database has, as far as this device knows: { id: item }.
@@ -23,7 +24,7 @@ const goneLogs = new Set();      // log keys to delete for good (with their habi
 let baseTimes = {}, baseDays = {}, timesKnown = false, daysKnown = false, baseLogs = {}; // { taskId: { start, minutes, updated } } and { key: amount } in the database
 let dirtyCats = false, baseCats = null, catsStored = false; // folders changed locally; the list in the database, and is there one
 const dirtySettings = new Set(); // synced settings changed locally
-let timer = 0, saving = false;
+let timer = 0, waitingSince = 0;
 const mine = new Map();          // the last version of an item that was made here: id → updated
 const purged = new Set();        // removed for good here
 const early = new Set();         // tasks added here before the account's own tasks have arrived
@@ -34,10 +35,14 @@ export function useBackend(b) { backend = b; status(); }
 
 /* ---------- what the app says about saving ---------- */
 const SLOW = 8000; // "Saving…" or "Loading…" for longer than this is worth a sign on the phone
-let flying = 0, seen = { fromCache: true, pending: false }, broken = false, refused = '', slowTimer = 0;
+let flying = 0, seen = { fromCache: true, pending: false }, slowTimer = 0;
+const failing = new Map();       // what the database has refused, and why: key of jobs.js → code
+const lost = new Set();          // lists that cannot be read at the moment (watch.js)
+const whyRefused = () => [...failing.values()][0] || '';
 function status() {
   if (!backend) return;
-  const sync = syncText({ online: navigator.onLine, loaded: state.loaded, fromCache: seen.fromCache, busy: flying > 0 || pendingSave() || seen.pending, refused, broken });
+  const refused = whyRefused(), broken = lost.has('tasks');
+  const sync = syncText({ online: navigator.onLine, loaded: state.loaded, fromCache: seen.fromCache, busy: flying > 0 || pendingSave() || seen.pending, refused, broken, lost: lost.size > 0 });
   if (sync === state.sync && refused === state.refused && slowTimer) return;
   if (sync !== state.sync || !slowTimer) {
     clearTimeout(slowTimer);
@@ -45,17 +50,21 @@ function status() {
   }
   set({ sync, refused, ...(sync !== state.sync && { syncSlow: false }) });
 }
-addEventListener('online', status);
+addEventListener('online', () => { status(); if (failing.size) { tries = 0; queue(); } });
 addEventListener('offline', status);
 
 // Merge a server snapshot: keep local versions of anything not yet saved.
-// list = null: the database does not answer any more. An empty list from this device's own memory is not an answer yet.
+// An empty list from this device's own memory is not an answer yet.
 export function receiveTasks(list, info = {}) {
-  if (!list) { broken = true; status(); return; }
-  broken = false;
   seen = { fromCache: !!info.fromCache, pending: !!info.pending };
   if (!state.loaded && (!info.fromCache || list.some((t) => !early.has(t.id)))) set({ loaded: true });
   mergeTasks(list, info);
+  status();
+}
+// A list cannot be read, or can be read again. What this window knows of it stays.
+export function receiveLost(name, is) {
+  if (is) lost.add(name); else lost.delete(name);
+  set({ lost: [...lost] });
   status();
 }
 function mergeTasks(all, info = {}) { receive('tasks', all, info); }
@@ -224,8 +233,9 @@ export function purgeGoals(ids) {
 function queue() {
   if (!backend) return; // demo: memory only
   clearTimeout(timer);
+  waitingSince = waitingSince || Date.now();
   if (Date.now() < hurryUntil) queueMicrotask(flush); // a page that closes runs no more timers
-  else timer = setTimeout(flush, 250);
+  else timer = setTimeout(flush, Math.max(0, Math.min(250, waitingSince + 1000 - Date.now()))); // changes without a break: at least once a second
   status();
 }
 // The app is being hidden or closed: send what waits, and for a moment also what comes, without the pause.
@@ -236,9 +246,10 @@ export function saveNow() {
   if (pendingSave()) { clearTimeout(timer); flush(); }
 }
 const offline = () => !navigator.onLine || seen.fromCache;
-async function flush() {
-  if (saving) { queue(); return; }
+function flush() {
+  clearTimeout(timer); clearTimeout(retry); retry = 0; waitingSince = 0;
   if (!pendingSave()) return;
+  if (offline()) readJournal(); // once for all items: knownAt() works in memory
   const job = { items: [], times: [], logs: [], monthDays: [], folders: null, settings: null, note: null }, now = Date.now(), notes = [];
   KINDS.forEach((kind) => {
     const k = K[kind], byId = new Map(state[kind].map((x) => [x.id, x]));
@@ -283,8 +294,18 @@ async function flush() {
   dirtyTimes.clear(); dirtyLogs.clear(); goneLogs.clear(); dirtyMonthDays.clear(); dirtyCats = false; dirtySettings.clear();
   const told = notes.filter(Boolean);
   if (told.length) job.note = { id: newId(), at: now, items: JSON.stringify(told) };
-  if (!job.items.length && !job.times.length && !job.logs.length && !job.monthDays.length && !job.folders && !(job.settings && Object.keys(job.settings).length)) { status(); return; }
-  saving = true;
+  if (offline()) storeJournal();
+  const jobs = parts(job, (key) => group.get(key) || 0), keys = new Set(jobs.flatMap(keysOf));
+  failing.forEach((_, key) => { if (!keys.has(key)) { failing.delete(key); group.delete(key); } }); // changed back: nothing to send any more
+  jobs.forEach(send);
+  status();
+}
+// One refused item must not hold up the others. When it is not clear which one it is, the two halves of the job travel
+// apart, and so on, until the item is alone: key → number of its group.
+const group = new Map();
+let groups = 0, tries = 0, retry = 0;
+async function send(job) {
+  const keys = keysOf(job);
   // Firestore applies the write to the offline cache at once; the promise waits for the server.
   const done = backend.write(job);
   record((j) => {
@@ -292,22 +313,25 @@ async function flush() {
     job.times.forEach((x) => { j = remember(j, 'times/' + x.id, { t: x.value }, ['t'], x.at); });
     return j;
   });
-  saving = false; flying++;
-  status();
+  flying++;
   try {
     await done;
-    flying--;
-    if (!flying) refused = '';
+    keys.forEach((k) => { failing.delete(k); group.delete(k); });
+    if (!failing.size) tries = 0;
   } catch (e) {
-    flying--;
-    refused = (e && e.code) || 'unknown';
+    const code = (e && e.code) || 'unknown';
     takeBack(job);
-    clearTimeout(retry);
-    retry = setTimeout(queue, 5000);
+    keys.forEach((k) => failing.set(k, code));
+    if (keys.length > 1 && mayBeOne(code)) {
+      const half = Math.ceil(keys.length / 2);
+      groups += 2;
+      keys.forEach((k, i) => group.set(k, i < half ? groups - 1 : groups));
+      queueMicrotask(flush);
+    } else if (!retry) { tries++; retry = setTimeout(queue, pauseAfter(tries)); }
   }
+  flying--;
   status();
 }
-let retry = 0;
 // The database refused all of it. Firestore takes a refused change out of its memory, before or after it says so. So the
 // lists may have lost it: put it back, except what has been changed here since then, and send it again later.
 function takeBack(job) {
@@ -349,7 +373,7 @@ function takeBack(job) {
   if (job.settings) { const p = Object.fromEntries(Object.entries(job.settings).filter(([k]) => !dirtySettings.has(k))); savePrefs(p); applyTheme(); Object.keys(job.settings).forEach((k) => dirtySettings.add(k)); }
   set({ ...Object.fromEntries(KINDS.map((kind) => [kind, [...next[kind].values()]])), times, logs, monthDays, folders });
 }
-export const pendingSave = () => KINDS.some((k) => K[k].dirty.size || K[k].removed.size) || dirtyTimes.size + dirtyMonthDays.size + dirtyLogs.size + goneLogs.size + dirtySettings.size > 0 || dirtyCats || saving;
+export const pendingSave = () => KINDS.some((k) => K[k].dirty.size || K[k].removed.size) || dirtyTimes.size + dirtyMonthDays.size + dirtyLogs.size + goneLogs.size + dirtySettings.size > 0 || dirtyCats;
 
 /* ---------- both devices changed the same field (merge.js) ---------- */
 // The journal of this device, and which version it knew when it first changed an item without a connection. Both stay on
@@ -373,10 +397,8 @@ export function openJournal(tell) { tellClash = tell; readJournal(); }
 // What this device knew of an item before its first change without a connection: { seen: its version, was: { field: mark } }
 function knownAt(kind, id, updated, prior, fields) {
   const key = kind + '/' + id;
-  readJournal();
   if (!knew[key]) knew[key] = { seen: updated, was: {} };
   loud(fields).forEach((f) => { if (knew[key].was[f] === undefined) knew[key].was[f] = mark(prior[f]); });
-  storeJournal();
   return knew[key];
 }
 function dropKnown(kind, waiting) {
@@ -416,7 +438,7 @@ function compare() { // the lists arrive one after the other: look when they are
   }, 300);
 }
 export const saves = () => !!backend;
-export const unsaved = () => !!(backend && (refused || pendingSave()));
+export const unsaved = () => !!(backend && (failing.size || pendingSave()));
 
 /* ---------- backups (backup.js) ---------- */
 function download(name, data) {
@@ -431,7 +453,7 @@ const fromThisWindow = () => ({ tasks: state.tasks, categories: state.folders, e
   goallog: Object.entries(state.logs).map(([id, amount]) => ({ id, goal: id.slice(0, id.lastIndexOf('_')), date: id.slice(id.lastIndexOf('_') + 1), amount })) });
 // fromHere: what this window shows, with the changes that the database has refused. A list that cannot be read is never
 // left out without a question. → true when a file was saved
-export async function exportBackup(fromHere = !!refused) {
+export async function exportBackup(fromHere = failing.size > 0) {
   for (;;) {
     const { data, missing } = backend && !fromHere ? await backend.readAll() : { data: fromThisWindow(), missing: [] };
     // Without a connection, a folder list that was never stored looks like an error. This window knows the right one.

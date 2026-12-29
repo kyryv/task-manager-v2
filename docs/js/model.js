@@ -261,10 +261,11 @@ export function fitChips(widths, room, { more = 0, gap = 0, chosen = -1 } = {}) 
   return show;
 }
 // What the app says about saving. `busy`: a change has not reached the database yet. `refused`: the database did not take it.
-export function syncText({ online = true, loaded = true, fromCache = false, busy = false, refused = '', broken = false } = {}) {
+export function syncText({ online = true, loaded = true, fromCache = false, busy = false, refused = '', broken = false, lost = false } = {}) {
   if (broken) return 'Not connected';
   if (refused) return 'Not saved yet — retrying';
   if (!online) return busy ? 'Offline · saved here' : 'Offline';
+  if (lost) return 'Not everything is loaded';
   if (busy && loaded) return 'Saving…';
   return fromCache || !loaded ? 'Loading…' : 'All saved';
 }
