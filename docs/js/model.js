@@ -321,6 +321,28 @@ export function normCats(items) {
 }
 
 /* ---------- statuses and counts: the one source every panel uses ---------- */
+/* ---------- finding things in a list ---------- */
+// The lists of the store are replaced, never changed in place (state.js says so with `steady`). For those the search by id
+// and by parent is prepared once, when it is needed first. Any other list is searched item by item.
+const ready = new WeakMap(); // list → { byId, kids }, or null = not prepared yet
+export const steady = (list) => { if (list && !ready.has(list)) ready.set(list, null); };
+function indexOf(list) {
+  if (!ready.has(list)) return null;
+  let ix = ready.get(list);
+  if (!ix) {
+    ix = { byId: new Map(), kids: new Map() };
+    list.forEach((x) => {
+      if (!ix.byId.has(x.id)) ix.byId.set(x.id, x);
+      if (x.parent) { const k = ix.kids.get(x.parent); if (k) k.push(x); else ix.kids.set(x.parent, [x]); }
+    });
+    ready.set(list, ix);
+  }
+  return ix;
+}
+export const findIn = (list, id) => { const ix = indexOf(list); return ix ? ix.byId.get(id) : list.find((x) => x.id === id); };
+// Everything whose `parent` is `id`, in the order of the list. Always a new list, so it can be sorted.
+export const kidsOf = (id, list) => { const ix = id && indexOf(list); return ix ? [...(ix.kids.get(id) || [])] : list.filter((x) => x.parent === id); };
+
 export const isActive = (t) => t.status === 'active';
 export const isOverdue = (t, today = todayStr()) => isActive(t) && ((t.date && t.date < today) || (t.due && t.due < today));
 export const isDueToday = (t, today = todayStr()) => isActive(t) && t.due === today && !isOverdue(t, today);
@@ -417,11 +439,11 @@ export function dayCounts(tasks, today = todayStr()) {
 // A requirement (needs.js) shows with its event, until that is over or gone.
 export function isRoot(t, tasks, events = [], today = todayStr()) {
   if (!t.parent) return true;
-  const p = tasks.find((x) => x.id === t.parent), e = !p && events.find((x) => x.id === t.parent);
+  const p = findIn(tasks, t.parent), e = !p && findIn(events, t.parent);
   if (e) return !nextDayOf(e, today);
   return !p || p.status === 'deleted' || (p.status === 'done' && t.status === 'active');
 }
-export const stepsOf = (id, tasks) => tasks.filter((x) => x.parent === id && x.status !== 'deleted' && x.id !== id);
+export const stepsOf = (id, tasks) => kidsOf(id, tasks).filter((x) => x.status !== 'deleted' && x.id !== id);
 export function progressOf(t, tasks) {
   const steps = stepsOf(t.id, tasks);
   return { done: steps.filter((s) => s.status === 'done').length, all: steps.length };
@@ -594,6 +616,12 @@ export function monthGrid(year, month) {
   const lastCell = new Date(year, month + 1, 0 + (7 - ((last.getDay() + 6) % 7)) - 1);
   const out = [];
   for (let d = new Date(start); d <= lastCell; d.setDate(d.getDate() + 1)) out.push(ymd(d));
+  return out;
+}
+// The open tasks by day (plan or deadline), so that a month does not go through all tasks for each of its days.
+export function openByDay(tasks) {
+  const out = new Map(), add = (d, t) => { const l = out.get(d); if (l) l.push(t); else out.set(d, [t]); };
+  tasks.forEach((t) => { if (!isActive(t)) return; if (t.date) add(t.date, t); if (t.due && t.due !== t.date) add(t.due, t); });
   return out;
 }
 // Markers for one calendar day. Past days show only what is still open there (= overdue).

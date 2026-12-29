@@ -19,7 +19,7 @@ import { setSetting } from './sync.js?v=1.0.129';
 import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.129';
 import { loadPrefs } from './state.js?v=1.0.129';
 import { esc, plural, TABLE_HEAD } from './helpers.js?v=1.0.129';
-import { folderById, goalById, goalsById, isInside } from './lookup.js?v=1.0.129';
+import { folderById, goalById, goalsById, isInside, taskById } from './lookup.js?v=1.0.129';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const PACE_IC = { achieved: ['trophy', 'ok'], reached: ['check', 'ok'], ontrack: ['check', 'ok'], behind: ['time', 'soon'], overdue: ['overdue', 'overdue'], nodate: ['quest', 'muted'] };
@@ -43,7 +43,7 @@ export function questLists(s = state) {
   };
 }
 // A quest's weekly action ends when its quest is achieved. If the quest is deleted, the habit stays.
-export const questOpen = (id) => !id || !s0().tasks.some((t) => t.id === id && t.status === 'done');
+export const questOpen = (id) => !id || taskById(id)?.status !== 'done';
 const s0 = () => state;
 export const habitsOf = (s = state, which = 'active') => s.goals.filter((g) => g.type === 'habit' && g.state === which && inFolder(g.cat) && questOpen(g.quest));
 

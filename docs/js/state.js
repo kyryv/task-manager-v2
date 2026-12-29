@@ -1,6 +1,6 @@
 // One in-memory store for the whole app (design rule: one data source for every panel).
 // Panels subscribe and re-render; nothing else holds its own copy of the data.
-import { todayStr } from './model.js?v=1.0.129';
+import { steady, todayStr } from './model.js?v=1.0.129';
 
 const listeners = new Set();
 export const state = {
@@ -32,9 +32,11 @@ export const state = {
   now: Date.now(),       // the clock reminders are checked against (ticks every 20 s)
 };
 
+const LISTS = ['tasks', 'events', 'goals', 'folders', 'reminders']; // replaced as a whole, never changed in place
 let queued = false;
 export function set(patch) {
   Object.assign(state, patch);
+  LISTS.forEach((k) => steady(patch[k]));
   if (queued) return;
   queued = true;
   requestAnimationFrame(() => { queued = false; listeners.forEach((fn) => fn(state)); });
@@ -43,5 +45,13 @@ export function subscribe(fn) { listeners.add(fn); fn(state); return () => liste
 
 // Device-only preferences (panel sizes, tour). Synced settings arrive with Settings in Phase 4.
 const PREFS = 'tm2.prefs';
-export function loadPrefs() { try { return JSON.parse(localStorage.getItem(PREFS) || '{}') || {}; } catch { return {}; } }
+// Another tab can write them too, so the text is read each time; it is only taken apart when it is a new one.
+let prefsText = null, prefs = {};
+export function loadPrefs() {
+  try {
+    const text = localStorage.getItem(PREFS) || '{}';
+    if (text !== prefsText) { prefs = JSON.parse(text) || {}; prefsText = text; }
+    return { ...prefs };
+  } catch { return {}; }
+}
 export function savePrefs(p) { try { localStorage.setItem(PREFS, JSON.stringify({ ...loadPrefs(), ...p })); } catch {} }

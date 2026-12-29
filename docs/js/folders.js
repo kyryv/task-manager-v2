@@ -1,6 +1,7 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
+import { keeper } from './draw.js?v=1.0.129';
 import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.129';
 import { lostText } from './backup.js?v=1.0.129';
 import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.129';
@@ -26,7 +27,18 @@ export const COLORS = [['#8B7CF6', 'violet'], ['#22C3E6', 'cyan'], ['#D8B98A', '
 const PALETTE = COLORS.map((c) => c[0]);
 const PRESET = { work: '#8B7CF6', uni: '#22C3E6', personal: '#D8B98A' };
 
-const openIn = (id) => { const ids = folderIds(id); return state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks, state.events, state.today) && ids.has(t.cat)).length; };
+// How many open tasks each folder has itself, counted once for each new list: { folder: number }
+let counted = {};
+function openCounts() {
+  const { tasks, events, today } = state;
+  if (counted.tasks !== tasks || counted.events !== events || counted.today !== today) {
+    const n = Object.create(null);
+    tasks.forEach((t) => { if (isActive(t) && isRoot(t, tasks, events, today)) n[t.cat] = (n[t.cat] || 0) + 1; });
+    counted = { tasks, events, today, n };
+  }
+  return counted.n;
+}
+const openIn = (id) => { const n = openCounts(); return [...folderIds(id)].reduce((sum, f) => sum + (n[f] || 0), 0); };
 export const folderDisplay = () => loadPrefs().folderDisplay || 'icon';
 
 /* ---------- desktop ---------- */
@@ -39,7 +51,7 @@ function tile(f) {
 // Done / Trash down the right, level with the middle folders; the open window in between (Inbox when none is open).
 const PITCH = 68; // one desktop icon (62) + gap (6)
 function desktop(win) {
-  const inbox = state.tasks.filter((t) => isActive(t) && isRoot(t, state.tasks, state.events, state.today) && !folderById(t.cat)).length;
+  const inbox = Object.entries(openCounts()).reduce((sum, [cat, n]) => sum + (folderById(cat) ? 0 : n), 0);
   const cur = state.openFolder || 'inbox';
   const sysBtn = (id, ic, label, extra = '') => `<button type="button" class="dicon" data-openfolder="${id}" ${extra} style="--fc:var(--accent-text)"${cur === id ? ' aria-current="true"' : ''}><span>${icon(ic, 32)}</span><span class="nm">${label}</span></button>`;
   const left = [
@@ -180,8 +192,8 @@ function eventRow({ e, day }) {
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
-  const inThis = (t) => (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks, state.events, state.today);
-  const all = state.tasks.filter((t) => inThis(t) && t.status !== 'deleted');
+  const inThis = (t) => t.status !== 'deleted' && (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks, state.events, state.today);
+  const all = state.tasks.filter(inThis);
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, goalsById()));
   // Order (user rule): quests → tasks with a date / time, earliest first → tasks without a date in their own order;
   // done ones last. Within the same date the user's drag order decides.
@@ -303,59 +315,79 @@ function renderSync(s) {
   if (text.textContent !== say) { text.textContent = say; document.getElementById('app').style.setProperty('--notsaved', line.offsetHeight + 'px'); }
   line.querySelector('.btn').hidden = !s.refused; // a copy helps only against a change that is not saved
 }
-export function renderFolders(s) {
+const bellBtn = () => document.querySelector('#bellBtn:not(#cmdbar *)'); // on phones it stays in the top bar
+const foldersKeeper = keeper(document.getElementById('p-folders'), (node) => !!(node.nodeType === 1 ? node : node.parentElement)?.closest('#bellBtn')); // the bell has its own number
+// The status in the header changes with every save, so it is written on its own and does not count as new content.
+function paintSync(s) {
+  const n = document.querySelector('#p-folders .phead .sync'); if (!n) return;
+  const html = `${icon(document.getElementById('syncBtn').hidden ? 'cloud' : 'cloudoff', 16)}<span>${esc(s.sync)}</span>`;
+  if (n._html === html && n.title === syncHelp(s)) return;
+  n.title = syncHelp(s); n.innerHTML = n._html = html;
+}
+// → the panel as a part for drawAll() in draw.js, or null while it must not change
+export function foldersPart(s) {
   renderSync(s);
   const el = document.getElementById('p-folders');
-  if (el.querySelector('#importFile:focus')) return; // the file picker is open
+  if (el.querySelector('#importFile:focus')) return null; // the file picker is open
   const keep = el.querySelector('.wrows, .sets')?.scrollTop || 0;
   const keepX = el.querySelector('.places')?.scrollLeft || 0;
   const keepOn = el.querySelector('.places')?.dataset.on;
-  const bell = document.querySelector('#bellBtn:not(#cmdbar *)'); // on phones it stays in the top bar
-  if (bell) bell.remove();
   const o = s.openFolder;
   const win = !o ? folderWindow('inbox') : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : o === 'quests' ? questsWindow(s) : o === 'habits' ? habitsWindow(s) : folderWindow(o);
   const body = desktop(win);
-  el.innerHTML = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
-      <span class="sync" title="${esc(syncHelp(s))}">${icon(document.getElementById('syncBtn').hidden ? 'cloud' : 'cloudoff', 16)}<span>${esc(s.sync)}</span></span><span id="bellSlot"></span>
+  const html = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
+      <span class="sync"></span><span id="bellSlot"></span>
       <button type="button" class="btn icon pmore${PLACES.some(([k]) => k === o) ? ' on' : ''}" data-more aria-haspopup="menu" aria-expanded="${!!more}" aria-label="More: Quests, Habits, Done, Trash and Settings">${icon('more', 20)}</button></div><div class="pbody">${body}</div>`;
-  const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;
-  const pl = el.querySelector('.places');
-  if (pl) {
-    pl.scrollLeft = keepX;
-    const on = pl.querySelector('[aria-pressed="true"]');
-    const moved = pl.dataset.on = on ? on.dataset.openfolder : ''; // only a newly opened place is scrolled into view
-    if (on && moved !== keepOn && (on.offsetLeft < pl.scrollLeft || on.offsetLeft + on.offsetWidth > pl.scrollLeft + pl.clientWidth)) pl.scrollLeft = on.offsetLeft - 8;
-  }
-  if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
-  playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
-  // Folder ⇄ subfolder: the window's texts decode (1.0.76)
-  const was = lastOpen; lastOpen = o;
-  const hb = el.querySelector('.dmid .whead .hereup');
-  if (hb) {
-    const cur = folderById(o);
-    let dest = cur && cur.parent ? cur.parent : null;
-    if (!dest) {
-      const k = topOf(o);
-      // (history is updated just below for this very change, so peek at what it will hold)
-      const h = was !== undefined && !goingBack && topOf(was) !== k ? [...history, topOf(was)] : history;
-      const left = h.filter((x) => x !== k);
-      dest = left.length ? left[left.length - 1] : null;
-    }
-    const df = dest && dest !== 'inbox' ? folderById(dest) : null;
-    if (dest == null) { // nowhere to go back to: the icon is only a sign
-      const sign = Object.assign(document.createElement('span'), { className: 'here', innerHTML: hb.querySelector('.hic').innerHTML });
-      sign.style.color = hb.style.color;
-      hb.replaceWith(sign);
-    } else hb.style.setProperty('--back', dest === 'inbox' ? 'var(--accent-text)' : (df && df.color) || 'var(--text)');
-  }
-  if (was !== undefined && (was || 'inbox') !== (o || 'inbox')) {
-    if (!goingBack && topOf(was) !== topOf(o)) { history.push(topOf(was)); if (history.length > HISTORY_MAX) history.shift(); }
-    goingBack = false;
-  }
-  const nf = folderById(o), pf = folderById(was);
-  if (was !== o && ((nf && nf.parent && nf.parent === was) || (pf && pf.parent && pf.parent === o))) decodeWindow(el);
-  else if (was !== o) stopDecode();
-  else keepDecode(el);
+  let was = lastOpen;
+  if (was !== o) foldersKeeper.drew(null); // another place: always drawn, because the way back and the animation depend on it
+  return { keep: foldersKeeper, html,
+    write() {
+      const bell = bellBtn(); if (bell) bell.remove();
+      el.innerHTML = html;
+      if (bell) { bell.style.display = ''; el.querySelector('#bellSlot').replaceWith(bell); }
+      // Folder ⇄ subfolder: the window's texts decode (1.0.76)
+      was = lastOpen; lastOpen = o;
+      const hb = el.querySelector('.dmid .whead .hereup');
+      if (hb) {
+        const cur = folderById(o);
+        let dest = cur && cur.parent ? cur.parent : null;
+        if (!dest) {
+          const k = topOf(o);
+          // (history is updated just below for this very change, so peek at what it will hold)
+          const h = was !== undefined && !goingBack && topOf(was) !== k ? [...history, topOf(was)] : history;
+          const left = h.filter((x) => x !== k);
+          dest = left.length ? left[left.length - 1] : null;
+        }
+        const df = dest && dest !== 'inbox' ? folderById(dest) : null;
+        if (dest == null) { // nowhere to go back to: the icon is only a sign
+          const sign = Object.assign(document.createElement('span'), { className: 'here', innerHTML: hb.querySelector('.hic').innerHTML });
+          sign.style.color = hb.style.color;
+          hb.replaceWith(sign);
+        } else hb.style.setProperty('--back', dest === 'inbox' ? 'var(--accent-text)' : (df && df.color) || 'var(--text)');
+      }
+      if (was !== undefined && (was || 'inbox') !== (o || 'inbox')) {
+        if (!goingBack && topOf(was) !== topOf(o)) { history.push(topOf(was)); if (history.length > HISTORY_MAX) history.shift(); }
+        goingBack = false;
+      }
+    },
+    place() {
+      const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;
+      const pl = el.querySelector('.places');
+      if (pl) {
+        pl.scrollLeft = keepX;
+        const on = pl.querySelector('[aria-pressed="true"]');
+        const moved = pl.dataset.on = on ? on.dataset.openfolder : ''; // only a newly opened place is scrolled into view
+        if (on && moved !== keepOn && (on.offsetLeft < pl.scrollLeft || on.offsetLeft + on.offsetWidth > pl.scrollLeft + pl.clientWidth)) pl.scrollLeft = on.offsetLeft - 8;
+      }
+    },
+    always() { paintSync(s); },
+    then() {
+      playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
+      const nf = folderById(o), pf = folderById(was);
+      if (was !== o && ((nf && nf.parent && nf.parent === was) || (pf && pf.parent && pf.parent === o))) decodeWindow(el);
+      else if (was !== o) stopDecode();
+      else keepDecode(el);
+    } };
 }
 let lastOpen;
 // Folders you were on, newest last (1.0.76). Back on a top folder or Inbox walks this; it never

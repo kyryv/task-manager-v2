@@ -2,7 +2,7 @@
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
 import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.129';
-import { formatDay } from './model.js?v=1.0.129';
+import { findIn, formatDay } from './model.js?v=1.0.129';
 import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.129';
 import { isQuest, unitFor } from './goals-model.js?v=1.0.129';
 import { setReminder, readReminders } from './actions.js?v=1.0.129';
@@ -224,7 +224,7 @@ function onFieldChange(e) {
 // Does an item have a reminder? (for the bell icon on rows)
 // Rows show the bell only for reminders the user set (the default deadline reminder would put it on every deadline).
 export function hasReminder(kind, item) {
-  const r = state.reminders.find((x) => x.id === remId(kind, item.id));
+  const r = findIn(state.reminders, remId(kind, item.id));
   return !!(r && !r.off && !r.auto);
 }
 

@@ -5,7 +5,7 @@
 //   need<task id> = '2026-12-28'   the event repeats: the date of the event that the task is for now
 // Versions from 1.0.96 on, which do not know these fields, keep them. A field that is lost only makes the date a fixed one.
 // In a repeating event, a task that repeats comes back for the next date after it is done. One that does not is needed once.
-import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsOf } from './model.js?v=1.0.129';
+import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsOf, kidsOf } from './model.js?v=1.0.129';
 import { isDay, plural, short } from './helpers.js?v=1.0.129';
 
 export const NEEDS_MAX = 15; // older versions keep at most 20 fields that they do not know
@@ -51,7 +51,7 @@ export const askKind = (t) => ((t.parent && /^ask(time|place)./.exec(t.id)) || [
 const askTitle = (kind, e) => ASKS[kind].title(short(e.title, 200));
 export const canAsk = (e, kind) => ASKS[kind].fits(e) && !e[ASKS[kind].field];
 // The open task that waits for the time or the place of the event. An answered one is a normal task (another device can be older).
-export const askOf = (e, kind, tasks) => (canAsk(e, kind) ? tasks.find((t) => t.parent === e.id && isActive(t) && askKind(t) === kind) : null) || null;
+export const askOf = (e, kind, tasks) => (canAsk(e, kind) ? kidsOf(e.id, tasks).find((t) => isActive(t) && askKind(t) === kind) : null) || null;
 export const asksFor = (e, t) => { const k = askKind(t); return k && t.parent === e.id && isActive(t) && canAsk(e, k) ? k : ''; };
 // → the task, as new or open again
 export function ask(e, kind, tasks, { order = 0, now = Date.now() }) {

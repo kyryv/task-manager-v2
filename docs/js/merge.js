@@ -14,6 +14,12 @@ const RULES = {
   reminders: { groups: [['before', 'at', 'time', 'off']], inc: [], list: [] },
 };
 
+// The same item with the same content?
+export function sameItem(a, b) {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => k in b && same(a[k], b[k]));
+}
 // What changed from `was` to `now`, or null. `updated` alone is not a change.
 export function diff(kind, was, now) {
   const { groups, inc, list } = RULES[kind];

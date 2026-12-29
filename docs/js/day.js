@@ -1,5 +1,6 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
+import { keeper } from './draw.js?v=1.0.129';
 import { state, loadPrefs } from './state.js?v=1.0.129';
 import {
   formatHeading, formatDay, isActive, isDoneToday,
@@ -13,18 +14,20 @@ import { missedNeed } from './needs.js?v=1.0.129';
 import { needsOn, needCls, needMark, needWords, statusIcon } from './needview.js?v=1.0.129';
 import { openEditor } from './editor.js?v=1.0.129';
 import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.129';
-import { folderById, goalsById, taskById } from './lookup.js?v=1.0.129';
+import { eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.129';
 
 export const HOUR_PX = 40, LAST_HOUR = 23;
 const FIRST_HOUR = 6; // the usual start; a day with an earlier item starts earlier
 export const firstHour = (grid) => +grid.dataset.first; // the hour at the top of the schedule that is shown
 
 
+// The event that needs this task
+const needed = (t) => { const e = eventById(t.parent); return e && e.status !== 'deleted' ? e : null; };
 // data-part: a click on this part of a row or block opens the editor with that part ready to change (panels.js).
 export function folderMark(t) {
   const f = folderById(t.cat);
   if (!f) return '';
-  const at = t.parent && (taskById(t.parent) || state.events.some((e) => e.id === t.parent && e.status !== 'deleted')) ? '' : ' data-part="folder"'; // a step lives in the folder of its main item
+  const at = t.parent && (taskById(t.parent) || needed(t)) ? '' : ' data-part="folder"'; // a step lives in the folder of its main item
   if (folderDisplay() === 'colour') return `<span class="fbar"${at} style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
   return `<span class="fic"${at} style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
 }
@@ -32,7 +35,7 @@ export function folderMark(t) {
 function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {}) {
   const [ic, cls, verb] = calm ? [t.due ? 'deadline' : 'task', t.due ? 'soon' : 'muted', 'Complete'] : statusIcon(t);
   const time = state.times[t.id];
-  const parent = t.parent ? taskById(t.parent) : null, ev = t.parent && !parent ? state.events.find((e) => e.id === t.parent && e.status !== 'deleted') : null; // ev: it is a requirement of this event
+  const parent = t.parent ? taskById(t.parent) : null, ev = t.parent && !parent ? needed(t) : null; // ev: it is a requirement of this event
   const to = skip && t.repeat ? (ev ? missedNeed(ev, t, state.today) : skipMissed(t, state.today, state.monthDays[t.id])) : null;
   const p = progressOf(t, state.tasks);
   const meta = [
@@ -170,13 +173,15 @@ new ResizeObserver(() => {
   if (visible && (!lastVisible || scrolledFor !== state.selected)) scrollToStart(tl, state.selected);
   lastVisible = visible;
 }).observe(document.getElementById('p-day'));
-export function renderDay(s, tasks, events = []) {
+const dayKeeper = keeper(document.getElementById('p-day'));
+// → the panel as a part for drawAll() in draw.js
+export function dayPart(s, tasks, events = []) {
   const el = document.getElementById('p-day');
   const keep = el.querySelector('[data-tl]');
   const prevScroll = keep ? keep.scrollTop : null, prevFirst = keep ? firstHour(keep.querySelector('.tl-grid')) : 0;
   const listScroll = el.querySelector('.daylist')?.scrollTop || 0;
   const near = deadlinesNear(tasks, s.today);
-  el.innerHTML = `<div class="phead">
+  const html = `<div class="phead">
       <h2 id="h-day">${formatHeading(s.selected)}</h2>
       <div class="navgrp"><button type="button" class="btn" data-act="day-today">Today</button>
         <button type="button" class="btn icon" data-act="day-prev" aria-label="Previous day">${icon('left', 16)}</button>
@@ -185,12 +190,16 @@ export function renderDay(s, tasks, events = []) {
       <button type="button" class="chip dl7" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlPop" aria-label="${nearName(near)}" title="Show these deadlines">${icon('deadline', 16)}<span>${nearText(near)}</span></button>
     </div>
     <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${waiting()}${lists(tasks, events)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
-  renderDlBtn(near, s.today);
-  el.querySelector('.daylist').scrollTop = listScroll;
-  const tl = el.querySelector('[data-tl]');
-  if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll + (prevFirst - firstHour(tl.querySelector('.tl-grid'))) * HOUR_PX; // the same hours stay in view
-  else scrollToStart(tl, s.selected);
-  lastVisible = tl.clientHeight > 0;
+  return { keep: dayKeeper, html,
+    write() { el.innerHTML = html; },
+    place() {
+      el.querySelector('.daylist').scrollTop = listScroll;
+      const tl = el.querySelector('[data-tl]');
+      if (prevScroll != null && scrolledFor === s.selected) tl.scrollTop = prevScroll + (prevFirst - firstHour(tl.querySelector('.tl-grid'))) * HOUR_PX; // the same hours stay in view
+      else scrollToStart(tl, s.selected);
+      lastVisible = tl.clientHeight > 0;
+    },
+    always() { renderDlBtn(near, s.today); } };
 }
 
 /* ---------- the deadline counter, in Day and in the header (phones, 1.0.76) ---------- */
@@ -201,12 +210,13 @@ const nearText = (n) => (!n.late.length && !n.today.length && !n.next.length ? '
 const nearShort = (n) => [n.late.length && `<b class="overdue">${n.late.length} late</b>`, n.today.length && `${n.today.length} today`, n.next.length && `${n.next.length} next 7 days`]
   .filter(Boolean).map((x, i) => `<span class="np">${i ? '&nbsp;· ' : ''}${x}</span>`).join('') || (state.loaded ? 'No deadlines soon' : /^(Offline|Not)/.test(state.sync) ? 'Not loaded' : 'Loading…');
 const nearName = (n) => `Deadlines: ${n.late.length} late, ${n.today.length} today, ${n.next.length} in the next 7 days`;
-let dlList = [], dlToday = '';
+let dlList = [], dlToday = '', dlHtml = '';
 function renderDlBtn(near, today) {
   const list = [...near.late, ...near.today, ...near.next];
   const b = document.getElementById('dlBtn'); if (!b) return;
   dlList = list.slice().sort((a, x) => a.due.localeCompare(x.due) || a.title.localeCompare(x.title)); dlToday = today;
-  b.innerHTML = `${icon('deadline', 16)}<span>${nearShort(near)}</span>`;
+  const html = `${icon('deadline', 16)}<span>${nearShort(near)}</span>`;
+  if (html !== dlHtml) { b.innerHTML = html; dlHtml = html; }
   b.setAttribute('aria-label', nearName(near));
   b.classList.toggle('none', !list.length);
   if (!dlPop().hidden) paintDl();

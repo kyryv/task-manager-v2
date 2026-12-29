@@ -1,14 +1,18 @@
 // Finds things in the store by their id, and the rules for folders inside folders. It reads the store and changes nothing.
 import { state } from './state.js?v=1.0.129';
+import { findIn } from './model.js?v=1.0.129';
 
 /* ---------- by id (undefined = there is none) ---------- */
-const byId = (list, id) => list.find((x) => x.id === id);
-export const taskById = (id) => byId(state.tasks, id);
-export const eventById = (id) => byId(state.events, id);
-export const goalById = (id) => byId(state.goals, id);
-export const folderById = (id) => byId(state.folders, id);
+export const taskById = (id) => findIn(state.tasks, id);
+export const eventById = (id) => findIn(state.events, id);
+export const goalById = (id) => findIn(state.goals, id);
+export const folderById = (id) => findIn(state.folders, id);
 // All goals as a map, for the questions in goals-model.js (isQuest, questGoal …)
-export const goalsById = () => new Map(state.goals.map((g) => [g.id, g]));
+let goalsMap = new Map(), mapOf = null; // made again when the list of goals is a new one
+export function goalsById() {
+  if (mapOf !== state.goals) { goalsMap = new Map(state.goals.map((g) => [g.id, g])); mapOf = state.goals; }
+  return goalsMap;
+}
 
 /* ---------- folders inside folders ---------- */
 export const MAX_DEPTH = 2; // 0 = top level → 3 levels

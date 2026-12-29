@@ -1,4 +1,5 @@
 // One bar for adding and searching (Ctrl+K). Enter adds the typed task (preview first); arrows pick a match instead.
+import { keeper } from './draw.js?v=1.0.129';
 import { state, set } from './state.js?v=1.0.129';
 import { formatHeading, formatDay, newItemDay, typedDay, endOf, timeSpan, fitChips } from './model.js?v=1.0.129';
 import { icon } from './icons.js?v=1.0.129';
@@ -47,7 +48,7 @@ const input = document.getElementById('cmd');
 const box = document.getElementById('cmdBox');
 const pop = document.getElementById('cmdPop');
 const list = document.getElementById('cmdList');
-const chips = document.getElementById('cmdChips');
+const chips = document.getElementById('cmdChips'), chipsKeeper = keeper(chips);
 const hint = pop.querySelector('.pophint');
 const legend = document.getElementById('legend');
 
@@ -233,8 +234,8 @@ function clear() {
 function foldBar() { if (input.value || document.activeElement === input) return; bar.classList.remove('open'); openBtn.setAttribute('aria-expanded', 'false'); }
 
 export function renderBar(s) {
-  chips.innerHTML = `<button type="button" class="chip" data-nodate aria-pressed="${!noDate}" title="New tasks get this day. Click for no date.">${noDate ? 'no date' : 'for ' + formatHeading(newItemDay(s.selected, s.today))}</button>` +
-    '';
+  const html = `<button type="button" class="chip" data-nodate aria-pressed="${!noDate}" title="New tasks get this day. Click for no date.">${noDate ? 'no date' : 'for ' + formatHeading(newItemDay(s.selected, s.today))}</button>`;
+  if (!chipsKeeper.same(html)) { chips.innerHTML = html; chipsKeeper.drew(html); }
   const top = s.folders.filter((x) => !x.parent);
   roots = top.map((x) => ({ id: x.id, html: `<button type="button" class="chip" data-folder="${esc(x.id)}" data-drop="folder" data-folder-id="${esc(x.id)}" title="${esc(x.name)}" aria-pressed="${s.folderFilter === x.id}"><span style="color:${esc(x.color)}">${icon(x.icon, 16)}</span><span class="fn">${esc(x.name)}</span></button>` }));
   fitFolders();

@@ -6,7 +6,7 @@ import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.129';
 import { norm, normEvent, normCats, newId, recordsOf, syncText } from './model.js?v=1.0.129';
 import { normGoal, round2 } from './goals-model.js?v=1.0.129';
 import { normReminder } from './reminders-model.js?v=1.0.129';
-import { diff, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.129';
+import { diff, sameItem, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.129';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.129';
 import { fileName, fileOf, namesOf } from './backup.js?v=1.0.129';
 import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.129';
@@ -93,7 +93,9 @@ function receive(kind, all, { odd = new Map(), parts = {}, pendingIds = new Set(
   k.dirty.forEach((id) => { if (!got.has(id) && local.has(id)) out.push(local.get(id)); });
   k.base = base; k.odd = new Map(odd); k.waiting = new Set(pendingIds);
   dropKnown(kind, k.waiting);
-  set({ [kind]: out });
+  // Most answers bring nothing new: they only confirm a change made here. Then the list stays, and nothing is drawn again.
+  const next = out.map((x) => { const l = local.get(x.id); return l && sameItem(l, x) ? l : x; }), now = state[kind];
+  if (next.length !== now.length || next.some((x, i) => x !== now[i])) set({ [kind]: next });
   compare();
 }
 // `known`: the list is the account's own. false = nothing stored here and no answer yet, so the list is only a stand-in.

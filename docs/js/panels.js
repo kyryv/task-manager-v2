@@ -1,14 +1,15 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
+import { drawAll, keeper } from './draw.js?v=1.0.129';
 import { state, set, loadPrefs } from './state.js?v=1.0.129';
 import { keepingFocus } from './focus.js?v=1.0.129';
 import {
-  formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayMarkers, weekProgress,
+  formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayMarkers, openByDay, weekProgress,
 } from './model.js?v=1.0.129';
 import { icon } from './icons.js?v=1.0.129';
 import { needsOn, needCls, needWords } from './needview.js?v=1.0.129';
-import { renderDay } from './day.js?v=1.0.129';
-import { renderFolders } from './folders.js?v=1.0.129';
+import { dayPart } from './day.js?v=1.0.129';
+import { foldersPart } from './folders.js?v=1.0.129';
 import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.129';
 import { openEditor } from './editor.js?v=1.0.129';
 import { wasDragging, hold } from './dnd.js?v=1.0.129';
@@ -46,7 +47,8 @@ export function selectDay(d) {
 }
 
 /* ---------- Calendar ---------- */
-function renderCalendar(s) {
+const calendarKeeper = keeper(document.getElementById('p-calendar'));
+function calendarPart(s) {
   const el = document.getElementById('p-calendar');
   const tasks = visibleTasks(s);
   const events = visibleEvents(s);
@@ -54,13 +56,14 @@ function renderCalendar(s) {
   const { y, m } = s.month || { y: sel.getFullYear(), m: sel.getMonth() };
   const days = monthGrid(y, m);
   const stop = days.includes(s.selected) ? s.selected : days.find((d) => parseD(d).getMonth() === m); // Tab stops here, the arrow keys do the rest
+  const openOn = openByDay(tasks), noHolidays = loadPrefs().holidays === 'off';
   const cells = days.map((d) => {
     const dt = parseD(d);
     const other = dt.getMonth() !== m;
     const wd = (dt.getDay() + 6) % 7;
-    const mk = dayMarkers(tasks, d, s.today);
+    const mk = dayMarkers(openOn.get(d) || [], d, s.today);
     const cls = ['day', other && 'other', !other && d < s.today && 'past', !other && wd > 4 && d >= s.today && 'weekend',
-      d === s.today && 'today', d === s.selected && 'sel', !other && holidaysOn(d).length && loadPrefs().holidays !== 'off' && 'holiday'].filter(Boolean).join(' ');
+      d === s.today && 'today', d === s.selected && 'sel', !other && !noHolidays && holidaysOn(d).length && 'holiday'].filter(Boolean).join(' ');
     const marks = [];
     const words = [];
     if (mk) {
@@ -69,7 +72,7 @@ function renderCalendar(s) {
       if (mk.deadlines) { marks.push(`<span class="soon">${icon('deadline', 12)}${mk.deadlines}</span>`); words.push(plural(mk.deadlines, 'deadline')); }
     }
     const evs = eventsOn(events, d);
-    const hols = loadPrefs().holidays === 'off' ? [] : holidaysOn(d);
+    const hols = noHolidays ? [] : holidaysOn(d);
     if (hols.length) words.unshift(hols.map((h) => h.title).join(', '));
     const marked = evs.map((ev) => [ev, needsOn(ev, d)]), shut = marked.filter(([, n]) => n && n.open); // not ready: something must be done first
     if (evs.length) words.push(plural(evs.length, 'event') + (shut.length ? `, ${shut.length} not ready` : ''));
@@ -82,7 +85,7 @@ function renderCalendar(s) {
       <span class="num">${dt.getDate()}</span>${marks.length ? `<span class="mk">${marks.join('')}</span>` : ''}${chips ? `<span class="evs${items > 2 ? ' many' : ''}">${chips}</span>` : ''}</button>`;
   }).join('');
   const wk = weekProgress(tasks, s.today);
-  el.innerHTML = `<div class="phead">
+  const html = `<div class="phead">
       <h2 id="h-calendar">${MONTH_NAMES[m]} ${y}</h2>${navButtons('cal')}${s.loaded && (wk.done || wk.left) ? `<p class="wkprog" title="Tasks finished since Monday, and open tasks up to Sunday (late ones too)">This week: <b>${wk.done} done</b> · ${wk.left} left</p>` : ''}<span class="grow"></span>
       <button type="button" class="btn" data-act="new-event" title="Add an event on ${formatHeading(s.selected)}">${icon('plus', 16)}Event</button>
     </div>
@@ -90,11 +93,19 @@ function renderCalendar(s) {
       <div class="wk" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div class="days" role="group" aria-label="Days. The arrow keys move between them." style="grid-template-rows:repeat(${days.length / 7},1fr)">${cells}</div>
     </div>`;
+  return { keep: calendarKeeper, html, write() { el.innerHTML = html; } };
 }
 
-export function renderPanels(s) { keepingFocus(() => { renderDay(s, visibleTasks(s), visibleEvents(s)); renderCalendar(s); renderFolders(s); sayKeys(); }); focusDay(); keepHamster(); }
+export function renderPanels(s) {
+  keepingFocus(() => {
+    const parts = [dayPart(s, visibleTasks(s), visibleEvents(s)), calendarPart(s), foldersPart(s)].filter(Boolean);
+    parts.forEach((p) => { const { write } = p; p.write = () => { write(); sayKeys(); }; });
+    drawAll(parts);
+  });
+  focusDay(); keepHamster();
+}
 // A row is a list item that also reacts to keys: screen readers say so.
-const sayKeys = () => document.querySelectorAll('#grid [data-kbclick]').forEach((x) => x.setAttribute('aria-description', 'Enter opens, up and down arrows move'));
+const sayKeys = () => document.querySelectorAll('#grid [data-kbclick]:not([aria-description])').forEach((x) => x.setAttribute('aria-description', 'Enter opens, up and down arrows move'));
 
 // Arrow keys in the calendar: ← → a day, ↑ ↓ a week, Home and End the week, Page Up and Page Down the month.
 function calendarKey(e) {
