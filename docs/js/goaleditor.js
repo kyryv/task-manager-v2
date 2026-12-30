@@ -3,26 +3,26 @@
 //   then the side sheet for the rest (steps, done-when, deadline, folder, Focus, reminder).
 //   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
 // Both save as you go, like the task and event editors.
-import { toggleWithHamster } from './hamster.js?v=1.0.130';
-import { state, subscribe } from './state.js?v=1.0.130';
+import { toggleWithHamster } from './hamster.js?v=1.0.131';
+import { state, subscribe } from './state.js?v=1.0.131';
 import {
   startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, toggleDone, remove, update, folderMsg, FOCUS_MAX, restore, restoreHabit, deletedElsewhere, askRestore, sayGone,
-} from './actions.js?v=1.0.130';
-import { formatDay, addDays, stepsOf } from './model.js?v=1.0.130';
-import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './goals-model.js?v=1.0.130';
-import { icon } from './icons.js?v=1.0.130';
-import { remember, giveBack } from './focus.js?v=1.0.130';
-import { showToast } from './toast.js?v=1.0.130';
-import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.130';
-import { saveTime } from './timepick.js?v=1.0.130';
-import { defaultBefore } from './reminders.js?v=1.0.130';
-import { taskReminder } from './reminders-model.js?v=1.0.130';
-import { habitChart, habitStats } from './goals.js?v=1.0.130';
-import { openWindow, closeWindow } from './ui.js?v=1.0.130';
-import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.130';
-import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.130';
-import { chooseRadio, esc, radios, short } from './helpers.js?v=1.0.130';
-import { goalById, goalsById, taskById } from './lookup.js?v=1.0.130';
+} from './actions.js?v=1.0.131';
+import { formatDay, addDays, stepsOf } from './model.js?v=1.0.131';
+import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './goals-model.js?v=1.0.131';
+import { icon } from './icons.js?v=1.0.131';
+import { remember, giveBack } from './focus.js?v=1.0.131';
+import { showToast } from './toast.js?v=1.0.131';
+import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.131';
+import { saveTime } from './timepick.js?v=1.0.131';
+import { defaultBefore } from './reminders.js?v=1.0.131';
+import { taskReminder } from './reminders-model.js?v=1.0.131';
+import { habitChart, habitStats } from './goals.js?v=1.0.131';
+import { openWindow, closeWindow } from './ui.js?v=1.0.131';
+import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.131';
+import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.131';
+import { chooseRadio, esc, radios, short } from './helpers.js?v=1.0.131';
+import { goalById, goalsById, taskById } from './lookup.js?v=1.0.131';
 
 const sheet = document.getElementById('editor');
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
@@ -235,7 +235,7 @@ export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = stat
     saving = false;
     if (!id) return; // Cancel in the backup question: the text stays
     closeWindow(d);
-    const { set } = await import('./state.js?v=1.0.130'); set({ openFolder: 'quests' }); openQuestEditor(id);
+    const { set } = await import('./state.js?v=1.0.131'); set({ openFolder: 'quests' }); openQuestEditor(id);
   };
   d.onclick = (e) => {
     if (opt.click(e)) return;
@@ -277,7 +277,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
     saving = false;
     if (!id) return;
     closeWindow(d);
-    const { set } = await import('./state.js?v=1.0.130'); set({ openFolder: 'habits' });
+    const { set } = await import('./state.js?v=1.0.131'); set({ openFolder: 'habits' });
   };
   d.onclick = (e) => {
     if (opt.click(e)) return;

@@ -2,7 +2,7 @@
 // texts scramble and then settle letter by letter, left to right (1.0.76).
 // Vanilla take on the "DecryptedText" idea: each letter keeps its own width
 // (a hidden copy of the real letter), so nothing in the layout moves.
-import { calm, esc } from './helpers.js?v=1.0.130';
+import { calm, esc } from './helpers.js?v=1.0.131';
 
 export const DECODE = {
   lead: 40,          // ms every letter is scrambled before the first one settles

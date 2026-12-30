@@ -1,11 +1,11 @@
 // 2×2 grid: draggable borders (and the corner knob), double-click to reset, arrow keys when focused,
 // sizes remembered per device, maximise one panel, and bottom tabs on phones.
-import { loadPrefs, savePrefs } from './state.js?v=1.0.130';
-import { showToast } from './toast.js?v=1.0.130';
-import { history } from './undo.js?v=1.0.130';
-import { icon } from './icons.js?v=1.0.130';
-import { dayShare } from './model.js?v=1.0.130';
-import { calm } from './helpers.js?v=1.0.130';
+import { loadPrefs, savePrefs } from './state.js?v=1.0.131';
+import { showToast } from './toast.js?v=1.0.131';
+import { history } from './undo.js?v=1.0.131';
+import { icon } from './icons.js?v=1.0.131';
+import { dayShare } from './model.js?v=1.0.131';
+import { calm } from './helpers.js?v=1.0.131';
 
 const grid = document.getElementById('grid');
 const MIN_W = 320, MIN_H = 240, GAP = 12;

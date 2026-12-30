@@ -26,4 +26,4 @@ export function drawAll(parts) {
   parts.forEach((p) => p.keep.drew(p.html)); // what was done up to here is part of the drawing
   changed.forEach((p) => p.then?.());
 }
-// ?v=1.0.130 (sw.js checks it)
+// ?v=1.0.131 (sw.js checks it)

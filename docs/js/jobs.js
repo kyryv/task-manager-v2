@@ -44,4 +44,4 @@ export const mayBeOne = (code) => !/permission-denied|unauthenticated|resource-e
 // How long to wait before the same change is sent again, after `n` refusals in a row.
 const AGAIN = [5, 15, 60, 120];
 export const pauseAfter = (n) => AGAIN[Math.min(n, AGAIN.length) - 1] * 1000;
-// ?v=1.0.130 (sw.js checks it)
+// ?v=1.0.131 (sw.js checks it)

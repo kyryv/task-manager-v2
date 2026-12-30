@@ -89,4 +89,4 @@ export function deskIcon(name, { dashed = false } = {}) {
   return `<svg class="ic" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`
     + `<path d="${FOLDER_OUTLINE}"${dashed ? ' stroke-dasharray="2.6 2.4"' : ''}/>${inner ? `<g transform="translate(11.2 13.6) scale(0.6)" stroke-width="2.5">${inner}</g>` : ''}</svg>`;
 }
-// ?v=1.0.130 (sw.js checks it)
+// ?v=1.0.131 (sw.js checks it)
