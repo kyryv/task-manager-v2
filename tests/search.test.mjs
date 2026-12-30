@@ -42,3 +42,16 @@ test('open items first, then the best match, then the date', () => {
   ];
   assert.deepEqual(list.sort(byFit).map((x) => x.n), ['full', 'soon', 'later', 'no date', 'new done', 'old done']);
 });
+test('several texts with the same label are searched like one, and a second search gives the same answer', () => {
+  const more = [['notes', 'Café near the station'], ['notes', undefined], ['notes', 'why: rest']];
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(matchItem('cafe rest', 'Holiday', more), { rank: 0, where: 'notes' });
+    assert.deepEqual(matchItem('holiday cafe', 'Holiday', more), { rank: 0, where: 'notes' });
+    assert.equal(matchItem('cafe work', 'Holiday', more), null);
+  }
+  assert.equal(rank('cafe', 'Café'), 4); // a text that was prepared before as a note
+});
+test('more texts than are kept: still found', () => {
+  for (let i = 0; i < 20050; i++) matchItem('x', 'Title ' + i);
+  assert.equal(rank('title 3', 'Title 3'), 4); assert.equal(rank('title 20049', 'Title 20049'), 4);
+});

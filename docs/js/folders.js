@@ -16,6 +16,7 @@ import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './g
 import { showToast, noteToast } from './toast.js?v=1.0.132';
 import { startTour, account } from './help.js?v=1.0.132';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.132';
+import { sayKeys } from './focus.js?v=1.0.132';
 import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.132';
 import { biteFolder, playShark } from './shark.js?v=1.0.132';
 import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.132';
@@ -220,11 +221,27 @@ function folderWindow(id) {
     <p class="wsum">${sum}</p>
     ${body ? `${TABLE_HEAD}<ul class="tbl wrows">${body}</ul>` : `<p class="empty">${wait || (f ? 'This folder is empty.' : 'Nothing without a folder.')}</p>`}</div>`;
 }
+// Done shows the newest tasks. The first rows are drawn at once, the others when the list is scrolled near its end.
+const DONE_MAX = 200, DONE_STEP = 40;
+let doneRows = DONE_STEP;
+const doneTasks = () => state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, goalsById())).sort((a, b) => b.closedAt - a.closedAt).slice(0, DONE_MAX);
+const doneRow = (t) => taskRow(t, 0, { when: t.closedAt ? 'done ' + formatDay(ymd(new Date(t.closedAt)), state.today) : 'done' });
+function moreDone() {
+  const ul = document.querySelector('#p-folders [data-donelist]');
+  if (!ul || !ul.clientHeight || ul.children.length < doneRows) return; // all of them are there
+  const near = () => ul.scrollHeight - ul.scrollTop - ul.clientHeight < ul.clientHeight + 300;
+  if (!near()) return;
+  const list = doneTasks();
+  if (ul.children.length >= list.length) return;
+  while (ul.children.length < list.length && near()) ul.insertAdjacentHTML('beforeend', list.slice(ul.children.length, ul.children.length + DONE_STEP).map(doneRow).join(''));
+  doneRows = Math.max(doneRows, ul.children.length);
+  sayKeys();
+}
 function doneWindow() {
-  const list = state.tasks.filter((t) => t.status === 'done' && !isTrophy(t, goalsById())).sort((a, b) => b.closedAt - a.closedAt).slice(0, 200);
+  const list = doneTasks();
   return `<div class="win" data-drop="done">${head('Done', 'checkbox', '')}
     <div class="wbar"><span class="wsum">${list.length ? `${plural(list.length, 'task')}, newest first` : 'Nothing done yet.'}</span></div>
-    <ul class="rows wrows">${list.map((t) => taskRow(t, 0, { when: t.closedAt ? 'done ' + formatDay(ymd(new Date(t.closedAt)), state.today) : 'done' })).join('')}</ul></div>`;
+    <ul class="rows wrows" data-donelist>${list.slice(0, doneRows).map(doneRow).join('')}</ul></div>`;
 }
 function trashWindow() {
   const items = [
@@ -333,6 +350,7 @@ export function foldersPart(s) {
   const keepX = el.querySelector('.places')?.scrollLeft || 0;
   const keepOn = el.querySelector('.places')?.dataset.on;
   const o = s.openFolder;
+  if (lastOpen !== o) doneRows = DONE_STEP;
   const win = !o ? folderWindow('inbox') : o === 'done' ? doneWindow() : o === 'trash' ? trashWindow() : o === 'settings' ? settingsWindow() : o === 'quests' ? questsWindow(s) : o === 'habits' ? habitsWindow(s) : folderWindow(o);
   const body = desktop(win);
   const html = `<div class="phead"><h2 id="h-folders">Folders</h2><span class="grow"></span>
@@ -372,6 +390,7 @@ export function foldersPart(s) {
     },
     place() {
       const w = el.querySelector('.wrows, .sets'); if (w) w.scrollTop = keep;
+      if (o === 'done') moreDone(); // a very high screen
       const pl = el.querySelector('.places');
       if (pl) {
         pl.scrollLeft = keepX;
@@ -613,6 +632,8 @@ async function importFile(file) {
 }
 
 export function initFolders() {
+  document.getElementById('p-folders').addEventListener('scroll', moreDone, { capture: true, passive: true }); // the list scrolls, not the panel
+  addEventListener('resize', moreDone);
   addEventListener('resize', () => { const h = document.getElementById('notSaved').offsetHeight; if (h) document.getElementById('app').style.setProperty('--notsaved', h + 'px'); });
   document.getElementById('syncBtn').addEventListener('click', () => showToast(`${state.sync}. ${syncHelp(state)}`));
   document.querySelector('#notSaved .btn').addEventListener('click', async () => { await exportBackup(true); showToast('Copy saved as a file. It contains what this window shows.'); });

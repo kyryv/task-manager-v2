@@ -2,7 +2,7 @@
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
 import { drawAll, keeper } from './draw.js?v=1.0.132';
 import { state, set, loadPrefs } from './state.js?v=1.0.132';
-import { keepingFocus } from './focus.js?v=1.0.132';
+import { keepingFocus, sayKeys } from './focus.js?v=1.0.132';
 import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayMarkers, openByDay, weekProgress,
 } from './model.js?v=1.0.132';
@@ -104,8 +104,6 @@ export function renderPanels(s) {
   });
   focusDay(); keepHamster();
 }
-// A row is a list item that also reacts to keys: screen readers say so.
-const sayKeys = () => document.querySelectorAll('#grid [data-kbclick]:not([aria-description])').forEach((x) => x.setAttribute('aria-description', 'Enter opens, up and down arrows move'));
 
 // Arrow keys in the calendar: ← → a day, ↑ ↓ a week, Home and End the week, Page Up and Page Down the month.
 function calendarKey(e) {

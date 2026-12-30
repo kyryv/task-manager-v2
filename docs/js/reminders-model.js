@@ -7,7 +7,7 @@
 //   time    'HH:MM' — habits: every planned day at this time, unless the day's amount is already reached
 //   off     true = no reminder (also switches off the default deadline reminder for this item)
 // Read state follows the account: everything that fired up to `readUntil` (ms) is read; `snoozeUntil` fires again.
-import { addDays, occursOn, ymd } from './model.js?v=1.0.132';
+import { addDays, findIn, occursOn, ymd } from './model.js?v=1.0.132';
 import { plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.132';
 import { fromMin, isTime, minuteNow } from './helpers.js?v=1.0.132';
 
@@ -62,7 +62,7 @@ export function fireTimes(r, ctx, from, to) {
   const out = [];
   const push = (ms) => { if (ms >= from && ms <= to) out.push(ms); };
   if (r.kind === 'task') {
-    const t = ctx.tasks.find((x) => x.id === r.target);
+    const t = findIn(ctx.tasks, r.target);
     if (!t || t.status !== 'active') return [];
     if (r.at) push(toMs(r.at));
     else if (r.before !== null) {
@@ -71,7 +71,7 @@ export function fireTimes(r, ctx, from, to) {
       push(fireTime(day, time, r.before));
     }
   } else if (r.kind === 'event') {
-    const e = ctx.events.find((x) => x.id === r.target);
+    const e = findIn(ctx.events, r.target);
     if (!e || e.status === 'deleted') return [];
     if (r.at) push(toMs(r.at));
     else if (r.before !== null) {
@@ -82,7 +82,7 @@ export function fireTimes(r, ctx, from, to) {
       }
     }
   } else if (r.kind === 'habit') {
-    const h = ctx.goals.find((x) => x.id === r.target);
+    const h = findIn(ctx.goals, r.target);
     if (!h || h.state !== 'active' || !r.time) return [];
     for (let d = dayOf(from); d <= dayOf(to); d = addDays(d, 1)) {
       if ((h.start && d < h.start) || !plannedOn(h, d)) continue;
@@ -118,8 +118,8 @@ export function allReminders(ctx, now, { defaultBefore = 1440, since = 0 } = {})
   });
   ctx.reminders.forEach((r) => {
     if (r.off || r.kind === 'task') return;
-    const item = r.kind === 'event' ? ctx.events.find((e) => e.id === r.target && e.status !== 'deleted') : ctx.goals.find((g) => g.id === r.target && g.state === 'active');
-    if (item) list.push({ r, item, kind: r.kind, st: status(r, ctx, now, 0) });
+    const item = findIn(r.kind === 'event' ? ctx.events : ctx.goals, r.target);
+    if (item && (r.kind === 'event' ? item.status !== 'deleted' : item.state === 'active')) list.push({ r, item, kind: r.kind, st: status(r, ctx, now, 0) });
   });
   return list;
 }

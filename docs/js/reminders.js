@@ -68,9 +68,8 @@ function itemRow(x, mode) {
       <button type="button" class="btn sm2" data-rsnooze="tomorrow" title="Remind me again tomorrow at ${DAY_START}">Tomorrow</button>
       <button type="button" class="btn icon sm" data-rread aria-label="Mark “${esc(x.item.title)}” as read">${icon('check', 16)}</button>` : ''}</span></li>`;
 }
-function renderBell() {
+function renderBell(L = lists()) {
   const b = bellBtn(); if (!b) return;
-  const L = lists();
   const n = L.unread.length;
   b.innerHTML = `${icon('reminder', 16)}<span class="lbl">Reminders</span>${n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}`;
   b.setAttribute('aria-label', n ? `Reminders, ${n} unread` : 'Reminders');
@@ -133,7 +132,7 @@ function act(e) {
   else if (b.hasAttribute('data-rallread')) { readReminders(lists().unread.map((y) => y.r)); clearAlerts(); }
   else if (b.dataset.rtab) { tab = b.dataset.rtab; renderBell(); }
   else if (b.hasAttribute('data-rclose')) toggleBell(false);
-  else if (b.hasAttribute('data-rnotify')) Notification.requestPermission().then(renderBell);
+  else if (b.hasAttribute('data-rnotify')) Notification.requestPermission().then(() => renderBell());
   else if (b.hasAttribute('data-rmissed')) { clearAlerts(); tab = 'unread'; toggleBell(true); }
   else return false;
   return true;
@@ -154,8 +153,8 @@ function alertCard(x) {
   return div.firstElementChild;
 }
 function check() {
-  renderBell();
-  const unread = lists().unread;
+  const all = lists(), { unread } = all;
+  renderBell(all);
   // A card disappears once its reminder is read anywhere (another device, the bell, Mark all read).
   const open = new Set(unread.map((x) => x.r.id));
   box().querySelectorAll('.rcard[data-rem]').forEach((n) => { if (!open.has(n.dataset.rem)) n.remove(); });

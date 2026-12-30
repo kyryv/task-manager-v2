@@ -80,14 +80,11 @@ const MAX_MATCHES = 12;
 // Items that fit the text, the best first. `full`: the text is the full title of an item that is still open.
 function findItems(text) {
   const goals = goalsById(), found = [];
-  const add = (hit, closed, day, option, meta) => {
-    if (!hit) return;
-    const where = hit.where && `<span class="where">in ${esc(hit.where)}</span>`;
-    found.push({ ...option, rank: hit.rank, closed, day, full: hit.rank === 4 && !closed, html: `${option.icon}<span class="t">${esc(option.title)}</span><span class="m">${where}${meta}</span>` });
-  };
+  // look() → [icon, the text on the right]: only made for the few items that are shown
+  const add = (hit, closed, day, option, look) => { if (hit) found.push({ hit, closed, day, option, look, rank: hit.rank, full: hit.rank === 4 && !closed }); };
   for (const g of state.goals) {
     if (g.type !== 'habit' || g.state === 'deleted') continue;
-    add(matchItem(text, g.title), g.state !== 'active', '', { kind: 'habit', goal: g, title: g.title, icon: `<span class="muted">${icon('habit', 16)}</span>` }, `<span>${g.target} ${esc(unitFor(g.target, g.unit))} a ${g.per}</span>`);
+    add(matchItem(text, g.title), g.state !== 'active', '', { kind: 'habit', goal: g, title: g.title }, () => [`<span class="muted">${icon('habit', 16)}</span>`, `<span>${g.target} ${esc(unitFor(g.target, g.unit))} a ${g.per}</span>`]);
   }
   for (const e of state.events) {
     const hit = e.status !== 'deleted' && matchItem(text, e.title, [['the place', e.place], ['notes', e.desc], ['the link', e.link]]);
@@ -95,15 +92,18 @@ function findItems(text) {
     let when = e.date < state.today ? state.today : e.date;
     for (let i = 0; i < 400 && !occursOn(e, when); i++) when = addDays(when, 1);
     const past = !occursOn(e, when); if (past) when = e.date;
-    add(hit, past, when, { kind: 'event', event: e, on: when, title: e.title, icon: `<span class="muted">${icon(e.type, 16)}</span>` }, `<span>${formatDay(when, state.today)}${e.start ? ' ' + e.start : ''}</span>`);
+    add(hit, past, when, { kind: 'event', event: e, on: when, title: e.title }, () => [`<span class="muted">${icon(e.type, 16)}</span>`, `<span>${formatDay(when, state.today)}${e.start ? ' ' + e.start : ''}</span>`]);
   }
   for (const t of state.tasks) {
     if (t.status === 'deleted') continue;
-    const g = goals.get(t.id), f = folderById(t.cat), when = t.due || t.date;
-    add(matchItem(text, t.title, [['notes', [t.desc, g && g.doneWhen, g && g.why, g && g.obstacle, g && g.plan].filter(Boolean).join(' ')]]), t.status === 'done', when, { kind: 'task', task: t, title: t.title, icon: taskIcon(t) },
-      `${f ? `<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>` : ''}${when ? `<span>${formatDay(when, state.today)}</span>` : ''}`);
+    const g = goals.get(t.id), when = t.due || t.date;
+    add(matchItem(text, t.title, (g ? [t.desc, g.doneWhen, g.why, g.obstacle, g.plan] : [t.desc]).map((text) => ['notes', text])), t.status === 'done', when, { kind: 'task', task: t, title: t.title }, () => { const f = folderById(t.cat); return [taskIcon(t),
+      `${f ? `<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>` : ''}${when ? `<span>${formatDay(when, state.today)}</span>` : ''}`]; });
   }
-  return found.sort((a, b) => b.full - a.full || byFit(a, b)).slice(0, MAX_MATCHES);
+  return found.sort((a, b) => b.full - a.full || byFit(a, b)).slice(0, MAX_MATCHES).map(({ hit, option, look, full }) => {
+    const [ic, meta] = look(), where = hit.where && `<span class="where">in ${esc(hit.where)}</span>`;
+    return { ...option, full, html: `${ic}<span class="t">${esc(option.title)}</span><span class="m">${where}${meta}</span>` };
+  });
 }
 // Several pasted lines: one item for each line, or all of them as one item.
 let pasted = null; // { value: the text in the field, lines }

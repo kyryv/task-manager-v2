@@ -57,6 +57,8 @@ export function keepingFocus(draw) {
 // Enter in an editor: does it leave this field? Notes keep it for a new line, and boxes, lists and buttons have their own use for it.
 const OWN_ENTER = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color', 'range'];
 export const leavesOnEnter = ({ tagName, type = '', title = false }) => (tagName === 'TEXTAREA' ? title : tagName === 'INPUT' && !OWN_ENTER.includes(type));
+// A row is a list item that also reacts to keys: screen readers say so.
+export const sayKeys = () => document.querySelectorAll('#grid [data-kbclick]:not([aria-description])').forEach((x) => x.setAttribute('aria-description', 'Enter opens, up and down arrows move'));
 // Up and down between the rows of a panel.
 export function nextRow(el, step) {
   const row = el.closest?.(ROW), panel = panelOf(row); if (!panel) return false;

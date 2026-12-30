@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { norm, normEvent } from '../docs/js/model.js';
+import { norm, normEvent, steady } from '../docs/js/model.js';
 import { normGoal, logKey } from '../docs/js/goals-model.js';
 import { normReminder, fireTimes, status, allReminders, toMs, fromMs, taskReminder } from '../docs/js/reminders-model.js';
 
@@ -91,4 +91,18 @@ test('no reminder on a day that a series leaves out, or after its last day', () 
   const e = normEvent({ id: 'e', title: 'Lecture', date: '2026-12-01', start: '09:00', repeat: '1w', skip: ['2026-12-15'], until: '2026-12-22' });
   const r = normReminder({ id: 'e_e', kind: 'event', target: 'e', before: 1440 }), ctx = { tasks: [], events: [e], goals: [], times: {}, logs: {} };
   assert.deepEqual(fireTimes(r, ctx, at('2026-12-05T00:00'), at('2027-01-31T00:00')), [at('2026-12-07T09:00'), at('2026-12-21T09:00')]);
+});
+
+test('the prepared lists of the store give the same reminders as plain ones, without deleted items', () => {
+  const now = at('2026-12-15T10:00');
+  const lists = () => ({
+    tasks: [norm({ id: 'a', title: 'A', due: '2026-12-16' }), norm({ id: 'b', title: 'B', due: '2026-12-16', status: 'done' })],
+    events: [normEvent({ id: 'e', title: 'E', date: '2026-12-15', start: '12:00', end: '13:00' }), normEvent({ id: 'x', title: 'X', date: '2026-12-15', start: '12:00', end: '13:00', status: 'deleted' })],
+    goals: [normGoal({ id: 'h', type: 'habit', title: 'H', target: 1, per: 'day' }), normGoal({ id: 'p', type: 'habit', title: 'P', target: 1, per: 'day', state: 'paused' })],
+    reminders: [['event', 'e'], ['event', 'x'], ['event', 'gone']].map(([kind, target]) => normReminder({ kind, target, before: 60, created: 1 })).concat(['h', 'p'].map((target) => normReminder({ kind: 'habit', target, time: '09:30', created: 1 }))),
+  });
+  const made = lists(), plain = allReminders(ctx(structuredClone(made)), now); ['tasks', 'events', 'goals'].forEach((k) => steady(made[k]));
+  assert.deepEqual(plain.map((x) => x.item.id), ['a', 'e', 'h']);
+  const seen = (list) => list.map((x) => [x.r.id, x.kind, x.item.title, x.st]);
+  assert.deepEqual(seen(allReminders(ctx(made), now)), seen(plain));
 });
