@@ -21,3 +21,4 @@ export function sortSpot(units, from, y) {
   });
   return { idx, ...spot };
 }
+// ?v=1.0.130 (sw.js checks it)

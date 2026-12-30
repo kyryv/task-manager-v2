@@ -16,3 +16,4 @@ export function initLeaving({ editors, saves, unsaved, saveNow, win = window, do
     save();
   });
 }
+// ?v=1.0.130 (sw.js checks it)

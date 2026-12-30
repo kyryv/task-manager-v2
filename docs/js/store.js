@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence, arrayUnion, arrayRemove, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { firebaseConfig } from '../firebase-config.js';
+import { firebaseConfig } from '../firebase-config.js?v=1.0.130';
 import { normGoal, round2 } from './goals-model.js?v=1.0.130';
 import { collect } from './backup.js?v=1.0.130';
 import { watch } from './watch.js?v=1.0.130';

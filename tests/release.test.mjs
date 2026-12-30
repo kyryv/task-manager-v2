@@ -19,6 +19,13 @@ test('every module is cached for offline use', () => {
   const files = readdirSync('docs/js').filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3));
   assert.deepEqual([...list].sort(), files.sort());
 });
+test('every script and style has the version in its text: sw.js keeps no file without it', () => {
+  const files = [...readdirSync('docs/js').map((f) => 'js/' + f), ...readdirSync('docs/css').map((f) => 'css/' + f), 'firebase-config.js', 'index.html'].filter((f) => /\.(js|css|html)$/.test(f));
+  for (const f of files) {
+    const marks = [...readFileSync('docs/' + f, 'utf8').matchAll(/\?v=([\d.]+)/g)].map((m) => m[1]);
+    assert.ok(marks.length && marks.every((v) => v === version), f);
+  }
+});
 test('the manifest is valid and its icons exist', () => {
   const m = JSON.parse(readFileSync('docs/manifest.webmanifest', 'utf8'));
   assert.equal(m.display, 'standalone');

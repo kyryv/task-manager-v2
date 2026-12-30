@@ -148,3 +148,4 @@ export function joinNotes(newer, older, max = 5000) {
   const text = more.length ? `${newer.trimEnd()}${newer.trim() ? '\n' : ''}${more.join('\n')}` : newer;
   return text.length > max ? null : text;
 }
+// ?v=1.0.130 (sw.js checks it)

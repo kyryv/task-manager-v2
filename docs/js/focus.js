@@ -64,3 +64,4 @@ export function nextRow(el, step) {
   if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest' }); }
   return true;
 }
+// ?v=1.0.130 (sw.js checks it)

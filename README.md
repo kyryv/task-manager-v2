@@ -61,7 +61,7 @@ Google sign-in does not work on localhost, so use the demo.
 |---|---|
 | `docs/js/` | The app. Rules without page code: `model.js`, `goals-model.js`, `reminders-model.js`, `parse.js`, `merge.js` (two devices) |
 | `docs/css/` | `tokens.css` (colors, sizes) and `app.css` |
-| `docs/sw.js` | Offline cache. Its `VERSION` must equal every `?v=` in `docs/` |
+| `docs/sw.js` | Fast and offline start. Its `VERSION` must equal every `?v=` in `docs/`, and every script and style needs one |
 | `firestore.rules` | Access rules. Publish changes in the Firebase console |
 | `tests/` | Automatic tests |
 

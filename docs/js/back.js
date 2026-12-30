@@ -57,3 +57,4 @@ export function initBack(list) {
   }, true);
   later();
 }
+// ?v=1.0.130 (sw.js checks it)

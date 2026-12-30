@@ -36,6 +36,7 @@ export function initUpdate({ beforeReload, unsaved }) {
     // Wait before the first look: what the editors save when they close is not in the list at once.
     for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (!unsaved()) break; }
     btn.disabled = false; btn.textContent = 'Reload'; // the browser asks first if something is still not saved
+    navigator.serviceWorker?.controller?.postMessage('newest'); // sw.js: do not give up on a slow connection
     location.reload();
   });
   setInterval(() => look(true), HOUR);
@@ -53,3 +54,4 @@ export function initUpdate({ beforeReload, unsaved }) {
   // Also after a normal reload, when this page is already the new one: look() compares the versions.
   navigator.serviceWorker.addEventListener('controllerchange', () => look(true));
 }
+// ?v=1.0.130 (sw.js checks it)
