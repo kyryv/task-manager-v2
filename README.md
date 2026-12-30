@@ -14,7 +14,7 @@ A one-screen dashboard for tasks, deadlines, events, quests and habits. It runs 
 - **Quests:** goals that you finish once, with steps or a number (12 / 20 clients). Up to 3 in Focus, and a Trophy shelf.
 - **Habits:** an amount per day or per week, with a chart.
 - **Events:** online, offline and birthdays.
-- **Repeating tasks, reminders, drag and drop, and Undo** (5 seconds, or `Ctrl+Z`).
+- **Repeating tasks, reminders, drag and drop, and Undo** (8 seconds, or `Ctrl+Z`).
 
 Reminders work only while the app is open. Missed ones show when you come back.
 

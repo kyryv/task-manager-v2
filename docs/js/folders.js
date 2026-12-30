@@ -1,10 +1,10 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
-// Every change here has Undo (message for 5 s, or Ctrl+Z), except "Delete forever", which asks first.
+// Every change here has Undo (message for 8 s, or Ctrl+Z), except "Delete forever", which asks first.
 import { keeper } from './draw.js?v=1.0.131';
 import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.131';
 import { lostText } from './backup.js?v=1.0.131';
-import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, applyTheme } from './sync.js?v=1.0.131';
+import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, importSettings, applyTheme } from './sync.js?v=1.0.131';
 import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.131';
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.131';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.131';
@@ -305,7 +305,7 @@ function renderSync(s) {
     b.setAttribute('aria-label', `Saving: ${s.sync}`);
   }
   const line = document.getElementById('notSaved'), text = line.querySelector('[role="alert"]');
-  const say = s.refused ? `Not saved. ${refusedText(s.refused)} Keep this window open; the app tries again.` : lostText(s.lost);
+  const say = s.refused ? `Not saved. ${refusedText(s.refused, s.refusedOf)} Keep this window open; the app tries again.` : lostText(s.lost);
   if (line.hidden === !!say) {
     line.hidden = !say;
     if (say) text.textContent = say;
@@ -598,13 +598,16 @@ async function importFile(file) {
   }
   let data;
   try { data = JSON.parse(await file.text()); } catch { data = null; }
-  const rep = data && importData(data, PALETTE);
+  const rep = data && await importData(data, PALETTE);
   if (!rep) { await ask({ title: 'Not a backup file', text: 'Use a .json file made with Export in version 1 or version 2.', buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null }); return; }
+  if (rep.cancelled) { showToast('Nothing was imported'); return; }
+  const settings = importSettings(data.settings);
   const lines = [`${plural(rep.inFile, 'task')} in the file: ${rep.added} added, ${rep.skipped} already in your list, ${rep.rejected.length} rejected.`];
   const part = (n, had, one, many) => { if (n || had) lines.push(`${plural(n + had, one, many)} in the file: ${n} added, ${had} already there.`); };
   part(rep.events, rep.hadEvents, 'event', 'events');
   part(rep.folders, rep.hadFolders, 'folder', 'folders');
   part(rep.goals, rep.hadGoals, 'habit or quest detail', 'habits and quest details');
+  if (settings) lines.push(`${plural(settings, 'setting')} added.`);
   if (rep.rejected.length) lines.push('Rejected: ' + rep.rejected.slice(0, 6).join('; ') + (rep.rejected.length > 6 ? ` …and ${rep.rejected.length - 6} more` : ''));
   await ask({ title: `Import report · ${file.name}`, text: lines.join('\n'), buttons: [{ label: 'OK', value: 1, kind: 'primary' }], cancel: null });
 }

@@ -69,5 +69,5 @@ test('backups use v1’s export format (v1 can import them)', () => {
   const task = norm({ id: 'a', title: 'Essay' }), folders = normCats(null);
   const file = fileOf({ tasks: [task], categories: folders, events: [], goals: [] }, new Date());
   assert.deepEqual([file.app, file.version, file.categories, file.tasks], ['task-manager', 2, folders, [task]]);
-  assert.match(readFileSync('docs/js/sync.js', 'utf8'), /download\(fileName\(d\), fileOf\(data, d\)\)/); // and that is what the app saves
+  assert.match(readFileSync('docs/js/sync.js', 'utf8'), /download\(fileName\(d\), fileOf\(data, d, loadPrefs\(\)\)\)/); // and that is what the app saves
 });

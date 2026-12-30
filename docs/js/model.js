@@ -269,12 +269,13 @@ export function syncText({ online = true, loaded = true, fromCache = false, busy
   if (busy && loaded) return 'Saving…';
   return fromCache || !loaded ? 'Loading…' : 'All saved';
 }
-// Why the database refused a change, for a code of Firestore.
-export function refusedText(code) {
+// Why the database refused a change, for a code of Firestore. `names`: which items, if known.
+export function refusedText(code, names = []) {
+  const what = names.length < 3 ? names.join(' and ') : `${names[0]} and ${names.length - 1} other items`;
   if (/permission-denied|unauthenticated/.test(code)) return 'Your account may not save at the moment.';
   if (/resource-exhausted/.test(code)) return 'The database has reached its limit for today.';
-  if (/invalid-argument/.test(code)) return 'The database cannot store one of the changes.';
-  return 'The database did not accept the last change.';
+  if (/invalid-argument/.test(code)) return what ? `The database cannot store your change to ${what}.` : 'The database cannot store one of the changes.';
+  return what ? `The database did not accept your change to ${what}.` : 'The database did not accept the last change.';
 }
 // Day while the tasks have not arrived yet, or '' when they are there.
 export function waitText({ loaded = true, sync = '', slow = false } = {}) {

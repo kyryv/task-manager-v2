@@ -13,6 +13,7 @@ export const state = {
   sync: 'Loading…',
   syncSlow: false,       // saving or loading takes long
   refused: '',           // the database refused the last change: its code
+  refusedOf: [],         // and the names of the items, when it is clear which ones
   lost: [],              // lists that cannot be read at the moment (names of backup.js)
   today: todayStr(),
   selected: todayStr(),  // the date Day and Calendar share

@@ -605,7 +605,8 @@ export function restoreEvent(id) {
 }
 // Import a backup (v1 or v2 export). Same rules as v1: the same id is the same item, so it is skipped
 // (importing twice never duplicates); unknown folders are created. Returns a report, or null.
-export function importData(data, palette) {
+// `cancelled`: the question about a backup was cancelled, so nothing was added.
+export async function importData(data, palette) {
   const list = Array.isArray(data) ? data : data && data.tasks;
   if (!Array.isArray(list)) return null;
   const have = new Set(state.tasks.map((t) => t.id));
@@ -648,9 +649,9 @@ export function importData(data, palette) {
   const report = { hadFolders: cats, hadEvents: (Array.isArray(data.events) ? data.events : []).filter((e) => e && haveEv.has(String(e.id))).length, hadGoals: (Array.isArray(data.goals) ? data.goals : []).filter((g) => g && haveGoal.has(String(g.id))).length,
     inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
   if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(logs).length) return report;
-  change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, monthDays, reminders }),
+  const done = await change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, monthDays, reminders }),
     `Imported ${plural(tasks.length, 'task')}${events.length ? ` · ${plural(events.length, 'event')}` : ''}${newFolders ? ` · ${plural(newFolders, 'folder')}` : ''}`);
-  return report;
+  return done ? report : { ...report, cancelled: true };
 }
 
 /* ---------- goals ---------- */

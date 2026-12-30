@@ -11,7 +11,7 @@ globalThis.document = { documentElement: { dataset: {} }, getElementById: () => 
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
 const V = '?v=' + /VERSION = '([\d.]+)'/.exec(readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8'))[1]; // the same modules as sync.js uses
 const load = (name) => import(`../docs/js/${name}.js${V}`);
-const { state, loadPrefs } = await load('state');
+const { state, loadPrefs, savePrefs } = await load('state');
 const { norm } = await load('model');
 const sync = await load('sync');
 const { initLeaving } = await load('leaving');
@@ -130,8 +130,18 @@ test('the names of the missing lists as a sentence', () => {
   assert.equal(namesOf(['events', 'goals']), 'events and goals');
   assert.equal(namesOf(['categories', 'events', 'times']), 'folders, events, and times of tasks');
 });
+test('settings in a file: only the choices of the Settings window, and only values that exist', () => {
+  assert.deepEqual(fileOf({}, new Date(0), { holidays: 'off', deadlineReminder: '0', remindersSince: '5', checkin: '2026-12-28', 'backupAsked.u': true, folderDisplay: 'x' }).settings, { holidays: 'off', deadlineReminder: '0' });
+  assert.deepEqual(fileOf({}, new Date(0)).settings, {});
+});
+test('settings from a file add what was never chosen, and change nothing', async () => {
+  savePrefs({ holidays: 'off', letterKeys: undefined, folderDisplay: undefined, deadlineReminder: undefined });
+  assert.equal(sync.importSettings({ holidays: 'on', letterKeys: 'off', folderDisplay: 7, theme: 'dark' }), 1);
+  assert.deepEqual([loadPrefs().holidays, loadPrefs().letterKeys, loadPrefs().folderDisplay], ['off', 'off', undefined]);
+  for (const bad of [undefined, null, 'x', [], 5]) assert.equal(sync.importSettings(bad), 0);
+});
 test('the file has the format of version 1, with every list', () => {
   const f = fileOf({ tasks: [1] }, new Date(0));
-  assert.deepEqual(Object.keys(f), ['app', 'version', 'exported', 'categories', 'tasks', 'events', 'goals', 'goallog', 'reminders', 'times', 'monthDays']);
+  assert.deepEqual(Object.keys(f), ['app', 'version', 'exported', 'categories', 'tasks', 'events', 'goals', 'goallog', 'reminders', 'times', 'monthDays', 'settings']);
   assert.deepEqual([f.app, f.version, f.tasks, f.events], ['task-manager', 2, [1], []]);
 });

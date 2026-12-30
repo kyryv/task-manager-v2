@@ -124,7 +124,7 @@ function readTime(m, isRange, before, after, clear, half) {
   const plain = a.min !== null && b.min !== null && !a.ap && !b.ap && start === typedMin(a); // "15:00-14:00" is taken as it is
   if (end <= start && !plain && !b.ap) {
     if (b.h < 12 && end + 720 > start) end += 720; // "11-1", "9:30-1"
-    else if (b.h === 12 && start > 720) end = 0;   // "8pm-12" is midnight
+    else if (b.h === 12 && start > 720) end -= 720; // "8pm-12" is midnight, "8pm-12:30" half an hour later
   }
   if (end > start) return { start, minutes: end - start, range: true };
   if (!a.full && !b.full && start < EVENING) return null; // "3-1" is a score, "22-2" is a night

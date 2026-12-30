@@ -312,7 +312,11 @@ test('what the app says about saving', () => {
   assert.equal(syncText({ online: false, fromCache: true, busy: true }), 'Offline · saved here');
   assert.equal(syncText({ refused: 'permission-denied', busy: true }), 'Not saved yet — retrying', 'never “All saved” or “Saving…” after a refusal');
   assert.equal(syncText({ refused: 'x', broken: true }), 'Not connected');
-  for (const code of ['permission-denied', 'resource-exhausted', 'invalid-argument', 'unknown', '']) assert.match(refusedText(code), /^[A-Z].*\.$/);
+  for (const code of ['permission-denied', 'resource-exhausted', 'invalid-argument', 'unknown', '']) { assert.match(refusedText(code), /^[A-Z].*\.$/); assert.match(refusedText(code, ['“Essay”']), /^[A-Z].*\.$/); }
+  assert.equal(refusedText('invalid-argument', ['“Essay”']), 'The database cannot store your change to “Essay”.');
+  assert.equal(refusedText('unknown', ['“Essay”', 'your folders']), 'The database did not accept your change to “Essay” and your folders.');
+  assert.match(refusedText('unknown', ['“A”', '“B”', '“C”']), /“A” and 2 other items\.$/);
+  assert.equal(refusedText('permission-denied', ['“Essay”']), refusedText('permission-denied'));
 });
 
 test('an empty day before the tasks have arrived says so', () => {

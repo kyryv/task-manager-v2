@@ -119,6 +119,9 @@ function lists(tasks, events) {
 
 /* ---------- schedule ---------- */
 const MOMENT = 30; // a deadline is a line at its time; the text under it takes the room of half an hour
+// Many items at the same time: there is no room for the whole name, so the mouse shows it.
+const MANY = 3;
+const tip = (title, s, e, lanes) => esc(title) + (lanes > MANY ? ` · ${fromMin(s)}–${fromMin(e)}` : '');
 function schedule(tasks, events) {
   const sel = state.selected;
   const dayEvents = eventsOn(events, sel);
@@ -134,11 +137,11 @@ function schedule(tasks, events) {
     const top = (s - first * 60) / 60 * HOUR_PX, h = Math.max(22, (e - s) / 60 * HOUR_PX - 2);
     if (ev) {
       const n = needsOn(ev, sel), line = h >= 52; // room for a third line
-      return `<div class="blk ev${needCls(n)}${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick role="group" aria-label="${esc(ev.title)}, event, ${ev.start}–${endOf(ev)}${n ? ', ' + (n.open ? 'not ready: ' : '') + needWords(n) : ''}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${esc(ev.title)}"><i class="rz top" data-rz="top" aria-hidden="true"></i>${ev.endNext ? '' : '<i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
+      return `<div class="blk ev${lanes > MANY ? ' many' : ''}${needCls(n)}${h < 38 ? ' short' : ''}" data-drag-event="${esc(ev.id)}" data-open-event="${esc(ev.id)}" data-on="${sel}" tabindex="0" data-kbclick role="group" aria-label="${esc(ev.title)}, event, ${ev.start}–${endOf(ev)}${n ? ', ' + (n.open ? 'not ready: ' : '') + needWords(n) : ''}" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)" title="${tip(ev.title, s, e, lanes)}"><i class="rz top" data-rz="top" aria-hidden="true"></i>${ev.endNext ? '' : '<i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
         <span class="eic">${icon(ev.type, 16, ev.type)}</span><span class="bt"><span class="title">${esc(ev.title)}</span><span class="bm"><span data-part="time">${fromMin(s)}–${ev.endNext || fromMin(e)}</span>${ev.type === 'online' ? ' · online' : ev.place ? ' · ' + esc(ev.place) : ''}</span>${line && n && n.open ? needMark(n) : ''}</span>${line && n && n.open ? '' : needMark(n, { short: true })}${folderMark(ev)}</div>`;
     }
     const [ic, cls] = statusIcon(t), moment = isMoment(t);
-    return `<div class="blk${moment ? ` moment${cls === 'overdue' ? ' late' : ''}` : ''}${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}" data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick role="group" aria-label="${esc(t.title)}, in the schedule" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">${moment ? '' : '<i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
+    return `<div class="blk${lanes > MANY ? ' many' : ''}${moment ? ` moment${cls === 'overdue' ? ' late' : ''}` : ''}${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}"${lanes > MANY ? ` title="${tip(t.title, s, e, lanes)}"` : ''} data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick role="group" aria-label="${esc(t.title)}, in the schedule" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">${moment ? '' : '<i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
       <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon(ic, 16)}</button>
       <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm"><span data-part="time">${moment ? 'due ' : ''}${fromMin(s)}${moment ? '' : '–' + fromMin(e)}</span></span></span>${folderMark(t)}</div>`;
   }).join('');

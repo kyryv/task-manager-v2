@@ -99,6 +99,7 @@ test('one bad item among 16: the others are saved, the bad one stays and is not 
   assert.ok(jobs.length <= 12, `${jobs.length} tries`);
   assert.equal(state.tasks.find((t) => t.id === 'n5').desc, 'new');
   assert.equal(state.refused, 'invalid-argument');
+  assert.deepEqual(state.refusedOf, ['“T n5”'], 'the line can say which one');
   assert.equal(sync.unsaved(), true);
   jobs.length = 0;
   sync.apply({ tasks: [{ ...list[3], desc: 'newer', updated: 3 }] }); // it does not travel with the bad one
@@ -108,7 +109,17 @@ test('one bad item among 16: the others are saved, the bad one stays and is not 
   answer = () => Promise.resolve();
   sync.apply({ tasks: [{ ...list[5], desc: 'good', updated: 4 }] });
   await wait(300);
-  assert.deepEqual([state.refused, sync.unsaved()], ['', false]);
+  assert.deepEqual([state.refused, state.refusedOf, sync.unsaved()], ['', [], false]);
+});
+test('a single refused change is named at once, also a deleted item and the settings', async () => {
+  await start([task('s1', { title: 'A very long title of a task that does not fit in one line' }), task('s2')]);
+  answer = () => no('unknown');
+  sync.apply({ tasks: [task('s1', { ...state.tasks[0], desc: 'x', updated: 5 })] }); await wait(300);
+  assert.equal(state.refusedOf.length, 1); assert.match(state.refusedOf[0], /^“A very long .*…”$/);
+  sync.purge([state.tasks.find((t) => t.id === 's2')]); sync.setSetting('holidays', 'off'); await wait(600);
+  assert.ok(state.refusedOf.includes('a deleted item') && state.refusedOf.includes('your settings'), state.refusedOf.join());
+  answer = () => Promise.resolve(); on.online.forEach((f) => f()); await wait(400);
+  assert.deepEqual([state.refusedOf, sync.unsaved()], [[], false]);
 });
 test('no permission: the job is not cut, and it goes when the connection comes back', async () => {
   const list = Array.from({ length: 8 }, (_, i) => task('p' + i));
@@ -117,6 +128,7 @@ test('no permission: the job is not cut, and it goes when the connection comes b
   sync.apply({ tasks: list.map((t) => ({ ...t, desc: 'new', updated: 2 })) });
   await wait(400);
   assert.equal(jobs.length, 1);
+  assert.deepEqual(state.refusedOf, []); // it is not about one item
   answer = () => Promise.resolve();
   on.online.forEach((f) => f());
   await wait(400);

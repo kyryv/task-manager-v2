@@ -8,8 +8,9 @@ import { normGoal, round2 } from './goals-model.js?v=1.0.131';
 import { normReminder } from './reminders-model.js?v=1.0.131';
 import { diff, sameItem, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.131';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.131';
-import { fileName, fileOf, namesOf } from './backup.js?v=1.0.131';
+import { choicesOf, fileName, fileOf, namesOf } from './backup.js?v=1.0.131';
 import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.131';
+import { short } from './helpers.js?v=1.0.131';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 // The four kinds of items. base = the version that the database has, as far as this device knows: { id: item }.
@@ -36,19 +37,25 @@ export function useBackend(b) { backend = b; status(); }
 /* ---------- what the app says about saving ---------- */
 const SLOW = 8000; // "Saving…" or "Loading…" for longer than this is worth a sign on the phone
 let flying = 0, seen = { fromCache: true, pending: false }, slowTimer = 0;
-const failing = new Map();       // what the database has refused, and why: key of jobs.js → code
+const failing = new Map();       // what the database has refused, and why: key of jobs.js → { code, alone: it was refused on its own }
 const lost = new Set();          // lists that cannot be read at the moment (watch.js)
-const whyRefused = () => [...failing.values()][0] || '';
+const whyRefused = () => ([...failing.values()][0] || { code: '' }).code;
+// The names of the refused changes, once it is clear which ones they are: “Essay”, your folders …
+const refusedNames = () => [...failing].filter(([, f]) => f.alone && f.code === whyRefused()).map(([key]) => {
+  if (key[0] === '*') return key === '*note' ? '' : 'your ' + key.slice(1);
+  const x = ['tasks', 'events', 'goals'].map((kind) => state[kind].find((i) => i.id === key && i.title)).find(Boolean);
+  return x ? `“${short(x.title)}”` : 'a deleted item';
+}).filter(Boolean);
 function status() {
   if (!backend) return;
-  const refused = whyRefused(), broken = lost.has('tasks');
+  const refused = whyRefused(), refusedOf = refusedNames(), broken = lost.has('tasks');
   const sync = syncText({ online: navigator.onLine, loaded: state.loaded, fromCache: seen.fromCache, busy: flying > 0 || pendingSave() || seen.pending, refused, broken, lost: lost.size > 0 });
-  if (sync === state.sync && refused === state.refused && slowTimer) return;
+  if (sync === state.sync && refused === state.refused && refusedOf.join() === state.refusedOf.join() && slowTimer) return;
   if (sync !== state.sync || !slowTimer) {
     clearTimeout(slowTimer);
     slowTimer = setTimeout(() => { if (/^(Saving|Loading)/.test(state.sync)) set({ syncSlow: true }); }, SLOW);
   }
-  set({ sync, refused, ...(sync !== state.sync && { syncSlow: false }) });
+  set({ sync, refused, refusedOf, ...(sync !== state.sync && { syncSlow: false }) });
 }
 addEventListener('online', () => { status(); if (failing.size) { tries = 0; queue(); } });
 addEventListener('offline', status);
@@ -120,6 +127,12 @@ export function setSetting(key, value) {
   dirtySettings.add(key);
   set({});
   queue();
+}
+// Settings of a backup file. Like everything in an import, they only add what is not there yet. → how many
+export function importSettings(from) {
+  const have = loadPrefs(), add = Object.entries(choicesOf(from)).filter(([k]) => have[k] === undefined);
+  add.forEach(([k, v]) => setSetting(k, v));
+  return add.length;
 }
 // obj = null: nothing is stored. `sure`: the database says so, and not only this device's own memory.
 export function receiveSettings(obj, sure = false) {
@@ -323,7 +336,7 @@ async function send(job) {
   } catch (e) {
     const code = (e && e.code) || 'unknown';
     takeBack(job);
-    keys.forEach((k) => failing.set(k, code));
+    keys.forEach((k) => failing.set(k, { code, alone: keys.length === 1 && mayBeOne(code) }));
     if (keys.length > 1 && mayBeOne(code)) {
       const half = Math.ceil(keys.length / 2);
       groups += 2;
@@ -469,7 +482,7 @@ export async function exportBackup(fromHere = failing.size > 0) {
       if (next !== 'save') return false;
     }
     const d = new Date();
-    download(fileName(d), fileOf(data, d));
+    download(fileName(d), fileOf(data, d, loadPrefs()));
     return true;
   }
 }
