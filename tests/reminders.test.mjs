@@ -68,6 +68,26 @@ test('unread, read, snooze, missed window', () => {
   assert.equal(list[0].st.unread, 0);
 });
 
+test('the default deadline reminder fires, once, also after it was read and stored', () => {
+  const made = (created, over) => norm({ id: 'a', title: 'Essay', due: '2026-12-16', created: at(created), ...over });
+  const first = (t, now, reminders = []) => allReminders(ctx({ tasks: [t], reminders }), at(now), { since: at('2026-12-01T00:00') })[0];
+  const t = made('2026-12-10T12:00');
+  assert.equal(first(t, '2026-12-15T08:59').st.unread, 0);
+  assert.equal(fromMs(first(t, '2026-12-15T08:59').st.next), '2026-12-15T09:00');
+  const x = first(t, '2026-12-15T09:01');
+  assert.equal(fromMs(x.st.unread), '2026-12-15T09:00'); assert.equal(x.r.auto, true);
+  assert.equal(first(t, '2026-12-23T09:01').st.unread, 0, 'dropped after a week');
+  // read (readReminders in actions.js), stored, and loaded again
+  const load = (r) => normReminder(JSON.parse(JSON.stringify(r)));
+  const stored = load({ ...x.r, readUntil: at('2026-12-15T09:05'), updated: at('2026-12-15T09:05') });
+  assert.equal(first(t, '2026-12-15T09:06', [stored]).st.unread, 0);
+  assert.equal(fromMs(first(made('2026-12-10T12:00', { due: '2026-12-23' }), '2026-12-22T10:00', [stored]).st.unread), '2026-12-22T09:00', 'the next date fires again');
+  const snoozed = load({ ...stored, snoozeUntil: at('2026-12-15T09:15') });
+  assert.equal(fromMs(first(t, '2026-12-15T09:16', [snoozed]).st.unread), '2026-12-15T09:15');
+  // a task made after the moment: no message at once
+  assert.equal(first(made('2026-12-15T15:00'), '2026-12-15T15:01').st.unread, 0);
+});
+
 test('a stored default reminder keeps its read state and follows the current default', () => {
   const t = norm({ id: 'a', title: 'Pay', due: '2026-12-20' });
   const stored = normReminder({ kind: 'task', target: 'a', before: 1440, auto: true, readUntil: 5 });

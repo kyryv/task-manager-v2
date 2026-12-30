@@ -52,7 +52,9 @@ export function taskReminder(t, byId, defaultBefore) {
   // the default reminder (its read state may be stored): follows the current default and needs a deadline
   if (own && own.auto) return t.due && defaultBefore !== null && defaultBefore !== undefined ? { ...own, before: defaultBefore, at: '' } : null;
   if (!t.due || defaultBefore === null || defaultBefore === undefined) return null;
-  return normReminder({ id: remId('task', t.id), kind: 'task', target: t.id, before: defaultBefore, auto: true, created: 0 });
+  // It counts from the moment the task was made: like every new rule, it does not fire for moments before that. (It must be a
+  // real time: normReminder turns 0 into now, and then it would never fire.)
+  return normReminder({ id: remId('task', t.id), kind: 'task', target: t.id, before: defaultBefore, auto: true, created: t.created });
 }
 
 // Every moment the reminder fires between `from` and `to` (ms), oldest first.
