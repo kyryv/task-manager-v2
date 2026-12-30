@@ -40,4 +40,4 @@ export function findPlaces(query) {
 // Items: { closed, rank, day }; day is '' without a date.
 export const byFit = (a, b) => a.closed - b.closed || b.rank - a.rank
   || (a.closed ? (b.day || '0').localeCompare(a.day || '0') : (a.day || '9').localeCompare(b.day || '9'));
-// ?v=1.0.131 (sw.js checks it)
+// ?v=1.0.132 (sw.js checks it)

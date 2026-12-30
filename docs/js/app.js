@@ -1,30 +1,30 @@
 // Task Manager v2 — app start. Phase 3: events (online, offline, birthdays) on top of Phase 2 (tasks).
 // Open with ?demo to try it on the example data from the Figma plan without signing in.
-import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.131';
-import { todayStr, addDays, dayChange } from './model.js?v=1.0.131';
-import { icon } from './icons.js?v=1.0.131';
-import { initLayout, maximise, isMaximised, focusPanel, awayFromDay, showTab } from './layout.js?v=1.0.131';
-import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.131';
-import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar, keepBarText, foldersOpen, closeFolders } from './cmdbar.js?v=1.0.131';
-import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.131';
-import { showToast } from './toast.js?v=1.0.131';
-import { nextRow } from './focus.js?v=1.0.131';
-import { undoLast, bothChanged } from './actions.js?v=1.0.131';
-import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.131';
-import { initTimePicker, notATime } from './timepick.js?v=1.0.131';
-import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.131';
-import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.131';
-import { initEditor, closeEditor, editorOpen, taskTyping } from './editor.js?v=1.0.131';
-import { useBackend, unsaved, saves, saveNow, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, receiveLost, openJournal, applyTheme } from './sync.js?v=1.0.131';
-import { initEventEditor, closeEventEditor, eventEditorOpen, eventTyping } from './eventeditor.js?v=1.0.131';
-import { initFolders, inFolder, leaveFolder, moreOpen, closeMore } from './folders.js?v=1.0.131';
-import { initGoals } from './goals.js?v=1.0.131';
-import { deadlinesOpen, closeDeadlines } from './day.js?v=1.0.131';
-import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.131';
-import { initGoalEditor, goalEditorOpen, closeGoalEditor, goalTyping } from './goaleditor.js?v=1.0.131';
-import { initBack } from './back.js?v=1.0.131';
-import { initLeaving } from './leaving.js?v=1.0.131';
-import { initUpdate } from './update.js?v=1.0.131';
+import { state, set, subscribe , loadPrefs, savePrefs } from './state.js?v=1.0.132';
+import { todayStr, addDays, dayChange } from './model.js?v=1.0.132';
+import { icon } from './icons.js?v=1.0.132';
+import { initLayout, maximise, isMaximised, focusPanel, awayFromDay, showTab } from './layout.js?v=1.0.132';
+import { initPanels, renderPanels, selectDay } from './panels.js?v=1.0.132';
+import { initBar, renderBar, focusBar, listOpen, closeList, barOpen, leaveBar, keepBarText, foldersOpen, closeFolders } from './cmdbar.js?v=1.0.132';
+import { toggleHelp, helpOpen, maybeStartTour, tourOpen, endTour, setAccount } from './help.js?v=1.0.132';
+import { showToast } from './toast.js?v=1.0.132';
+import { nextRow } from './focus.js?v=1.0.132';
+import { undoLast, bothChanged } from './actions.js?v=1.0.132';
+import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initAutoGrow, initSheetGrow } from './ui.js?v=1.0.132';
+import { initTimePicker, notATime } from './timepick.js?v=1.0.132';
+import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.132';
+import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.132';
+import { initEditor, closeEditor, editorOpen, taskTyping } from './editor.js?v=1.0.132';
+import { useBackend, unsaved, saves, saveNow, receiveTasks, receiveTimes, receiveEvents, receiveFolders, receiveSettings, receiveGoals, receiveLogs, receiveReminders, receiveMonthDays, receiveNotes, receiveLost, openJournal, applyTheme } from './sync.js?v=1.0.132';
+import { initEventEditor, closeEventEditor, eventEditorOpen, eventTyping } from './eventeditor.js?v=1.0.132';
+import { initFolders, inFolder, leaveFolder, moreOpen, closeMore } from './folders.js?v=1.0.132';
+import { initGoals } from './goals.js?v=1.0.132';
+import { deadlinesOpen, closeDeadlines } from './day.js?v=1.0.132';
+import { initReminders, bellOpen, toggleBell } from './reminders.js?v=1.0.132';
+import { initGoalEditor, goalEditorOpen, closeGoalEditor, goalTyping } from './goaleditor.js?v=1.0.132';
+import { initBack } from './back.js?v=1.0.132';
+import { initLeaving } from './leaving.js?v=1.0.132';
+import { initUpdate } from './update.js?v=1.0.132';
 
 document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = icon(n.dataset.icon, 16); });
 
@@ -129,13 +129,13 @@ window.addEventListener('focus', wake);
 function show() { document.getElementById('app').hidden = false; initBack(BACK); maybeStartTour(); }
 
 if (new URLSearchParams(location.search).has('demo')) {
-  const { demoData } = await import('./demo.js?v=1.0.131');
+  const { demoData } = await import('./demo.js?v=1.0.132');
   const { tasks, folders, events, goals, logs, reminders } = demoData();
   setAccount('Demo — example data, nothing is saved', null);
   set({ demo: true, tasks, folders, events, goals, logs, reminders, sync: 'Demo data', times: { d7: { start: '17:00', minutes: 60 }, d14: { start: '10:00', minutes: 30 } } });
   show();
 } else {
-  const store = await import('./store.js?v=1.0.131').catch(() => { // the first start without a connection: nothing is stored on this device yet
+  const store = await import('./store.js?v=1.0.132').catch(() => { // the first start without a connection: nothing is stored on this device yet
     const again = document.getElementById('gateRetry');
     document.getElementById('gate').hidden = again.hidden = false;
     document.getElementById('gateMsg').textContent = 'No connection. The app could not be loaded completely.';

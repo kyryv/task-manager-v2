@@ -54,4 +54,4 @@ export function initUpdate({ beforeReload, unsaved }) {
   // Also after a normal reload, when this page is already the new one: look() compares the versions.
   navigator.serviceWorker.addEventListener('controllerchange', () => look(true));
 }
-// ?v=1.0.131 (sw.js checks it)
+// ?v=1.0.132 (sw.js checks it)
