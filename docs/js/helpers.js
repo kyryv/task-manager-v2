@@ -36,4 +36,4 @@ export const radios = (label, choices) => `<div class="seg" role="radiogroup" ar
 export function chooseRadio(button) {
   button.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]').forEach((b) => { const on = b === button; b.setAttribute('aria-checked', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
 }
-// ?v=1.0.132 (sw.js checks it)
+// ?v=1.0.133 (sw.js checks it)

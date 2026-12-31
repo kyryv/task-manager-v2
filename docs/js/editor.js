@@ -1,18 +1,18 @@
 // Task editor (side sheet, mockup D). Saves as you go; × takes the changes back, "Close" keeps them. Steps are full tasks linked by `parent` (v1 format).
-import { state, set, subscribe } from './state.js?v=1.0.132';
-import { startEdits, keepEdits, discardEdits, update, updateTime, remove, setDay, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, repeatNeed, needRepeat, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.132';
-import { formatDay, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.132';
-import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.132';
-import { stepRows } from './needview.js?v=1.0.132';
-import { icon } from './icons.js?v=1.0.132';
-import { showToast } from './toast.js?v=1.0.132';
-import { halfTyped, saveTime } from './timepick.js?v=1.0.132';
-import { isQuest, isSubQuest } from './goals-model.js?v=1.0.132';
-import { toggleWithHamster } from './hamster.js?v=1.0.132';
-import { remember, giveBack } from './focus.js?v=1.0.132';
-import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.132';
-import { addMinutes, esc, radios, short } from './helpers.js?v=1.0.132';
-import { goalsById, taskById } from './lookup.js?v=1.0.132';
+import { state, set, subscribe } from './state.js?v=1.0.133';
+import { startEdits, keepEdits, discardEdits, update, updateTime, remove, setDay, repeatMsg, folderMsg, makeStep, placeStep, moveToFolder, repeatNeed, needRepeat, restore, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.133';
+import { formatDay, stepsOf, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.133';
+import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.133';
+import { stepRows } from './needview.js?v=1.0.133';
+import { icon } from './icons.js?v=1.0.133';
+import { showToast } from './toast.js?v=1.0.133';
+import { halfTyped, saveTime } from './timepick.js?v=1.0.133';
+import { isQuest, isSubQuest } from './goals-model.js?v=1.0.133';
+import { toggleWithHamster } from './hamster.js?v=1.0.133';
+import { remember, giveBack } from './focus.js?v=1.0.133';
+import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.133';
+import { addMinutes, esc, radios, short } from './helpers.js?v=1.0.133';
+import { goalsById, taskById } from './lookup.js?v=1.0.133';
 
 const sheet = document.getElementById('editor');
 const eventOf = (t) => (t.parent && !taskById(t.parent) ? state.events.find((e) => e.id === t.parent && e.status !== 'deleted') : null); // the task is a requirement of this event

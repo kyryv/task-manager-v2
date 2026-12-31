@@ -9,13 +9,13 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence, arrayUnion, arrayRemove, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { firebaseConfig } from '../firebase-config.js?v=1.0.132';
-import { normGoal, round2 } from './goals-model.js?v=1.0.132';
-import { collect } from './backup.js?v=1.0.132';
-import { watch } from './watch.js?v=1.0.132';
-import { oddKeys, isPart } from './merge.js?v=1.0.132';
-import { normReminder } from './reminders-model.js?v=1.0.132';
-import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.132';
+import { firebaseConfig } from '../firebase-config.js?v=1.0.133';
+import { normGoal, round2 } from './goals-model.js?v=1.0.133';
+import { collect } from './backup.js?v=1.0.133';
+import { watch } from './watch.js?v=1.0.133';
+import { oddKeys, isPart } from './merge.js?v=1.0.133';
+import { normReminder } from './reminders-model.js?v=1.0.133';
+import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.133';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.

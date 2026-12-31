@@ -1357,4 +1357,4 @@ button.chip.dl7:hover { border-color: var(--accent); }
   .day:has(.mk > span + span) .evs .evmore.short { display: none; }
   .day:has(.mk > span + span):has(.evmore.short)::after { content: ''; position: absolute; right: 4px; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-text); }
 }
-/* ?v=1.0.132 (sw.js checks it) */
+/* ?v=1.0.133 (sw.js checks it) */

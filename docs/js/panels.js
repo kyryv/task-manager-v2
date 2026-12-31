@@ -1,25 +1,25 @@
 // The four panels. Phase 1 = the shell: headers, the shared selected date, the calendar grid,
 // the folders desktop and the Goals switch. Lists and editing arrive in later phases.
-import { drawAll, keeper } from './draw.js?v=1.0.132';
-import { state, set, loadPrefs } from './state.js?v=1.0.132';
-import { keepingFocus, sayKeys } from './focus.js?v=1.0.132';
+import { drawAll, keeper } from './draw.js?v=1.0.133';
+import { state, set, loadPrefs } from './state.js?v=1.0.133';
+import { keepingFocus, sayKeys } from './focus.js?v=1.0.133';
 import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayMarkers, openByDay, weekProgress,
-} from './model.js?v=1.0.132';
-import { icon } from './icons.js?v=1.0.132';
-import { needsOn, needCls, needWords } from './needview.js?v=1.0.132';
-import { dayPart } from './day.js?v=1.0.132';
-import { foldersPart } from './folders.js?v=1.0.132';
-import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.132';
-import { openEditor } from './editor.js?v=1.0.132';
-import { wasDragging, hold } from './dnd.js?v=1.0.132';
-import { showTab } from './layout.js?v=1.0.132';
-import { initSwipe } from './swipe.js?v=1.0.132';
-import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.132';
-import { moveToToday, skipToNow } from './actions.js?v=1.0.132';
-import { HOUR_PX, firstHour } from './day.js?v=1.0.132';
-import { calm, esc, fromMin, plural } from './helpers.js?v=1.0.132';
-import { folderIds } from './lookup.js?v=1.0.132';
+} from './model.js?v=1.0.133';
+import { icon } from './icons.js?v=1.0.133';
+import { needsOn, needCls, needWords } from './needview.js?v=1.0.133';
+import { dayPart } from './day.js?v=1.0.133';
+import { foldersPart } from './folders.js?v=1.0.133';
+import { toggleWithHamster, keepHamster } from './hamster.js?v=1.0.133';
+import { openEditor } from './editor.js?v=1.0.133';
+import { wasDragging, hold } from './dnd.js?v=1.0.133';
+import { showTab } from './layout.js?v=1.0.133';
+import { initSwipe } from './swipe.js?v=1.0.133';
+import { openEventEditor, newEvent } from './eventeditor.js?v=1.0.133';
+import { moveToToday, skipToNow } from './actions.js?v=1.0.133';
+import { HOUR_PX, firstHour } from './day.js?v=1.0.133';
+import { calm, esc, fromMin, plural } from './helpers.js?v=1.0.133';
+import { folderIds } from './lookup.js?v=1.0.133';
 
 
 // Events in the chosen folder (birthdays have no folder: shown only when no folder is chosen).

@@ -1,20 +1,20 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { keeper } from './draw.js?v=1.0.132';
-import { state, loadPrefs } from './state.js?v=1.0.132';
+import { keeper } from './draw.js?v=1.0.133';
+import { state, loadPrefs } from './state.js?v=1.0.133';
 import {
   formatHeading, formatDay, isActive, isDoneToday,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.132';
-import { icon } from './icons.js?v=1.0.132';
-import { folderDisplay } from './folders.js?v=1.0.132';
-import { habitsForDay } from './goals.js?v=1.0.132';
-import { isQuest } from './goals-model.js?v=1.0.132';
-import { hasReminder } from './reminders.js?v=1.0.132';
-import { missedNeed } from './needs.js?v=1.0.132';
-import { needsOn, needCls, needMark, needWords, statusIcon } from './needview.js?v=1.0.132';
-import { openEditor } from './editor.js?v=1.0.132';
-import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.132';
-import { eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.132';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.133';
+import { icon } from './icons.js?v=1.0.133';
+import { folderDisplay } from './folders.js?v=1.0.133';
+import { habitsForDay } from './goals.js?v=1.0.133';
+import { isQuest } from './goals-model.js?v=1.0.133';
+import { hasReminder } from './reminders.js?v=1.0.133';
+import { missedNeed } from './needs.js?v=1.0.133';
+import { needsOn, needCls, needMark, needWords, statusIcon } from './needview.js?v=1.0.133';
+import { openEditor } from './editor.js?v=1.0.133';
+import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.133';
+import { eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.133';
 
 export const HOUR_PX = 40, LAST_HOUR = 23;
 const FIRST_HOUR = 6; // the usual start; a day with an earlier item starts earlier
