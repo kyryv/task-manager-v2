@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { norm, normEvent, occursOn, eventsOn, isSeries, laterRepeats, weekProgress, advance, addDays, nextDayOf, comingEvents, recordsOf, seriesText, changedEvent } from '../docs/js/model.js';
+import { norm, normEvent, occursOn, eventsOn, isSeries, laterRepeats, weekProgress, advance, addDays, nextDayOf, comingEvents, seriesText, changedEvent } from '../docs/js/model.js';
+import { recordsOf } from '../docs/js/kinds.js';
 import { parseQuick } from '../docs/js/parse.js';
 
 const today = '2026-12-14';

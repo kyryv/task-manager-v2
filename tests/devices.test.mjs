@@ -105,6 +105,40 @@ test('the same field on two devices without a connection: the newer one counts, 
   assert.deepEqual(told.sort(), ['t', 'title']);
 });
 
+const MAPS = [['times', 'tasktimes', { start: '08:00', minutes: 30 }, { start: '09:00', minutes: 30 }], ['monthDays', 'taskdays', { day: 30, at: '2026-11-30' }, { day: 31, at: '2026-11-30' }], ['logs', 'goallog', 3, 5]];
+for (const [kind, where, one, next] of MAPS) {
+  const id = kind === 'logs' ? 'h_2026-12-15' : 'a', value = (w) => { const d = w.server.all(where)[id]; if (!d) return null; const { updated, goal, date, ...v } = d; return kind === 'logs' ? v.amount : v; };
+  test(`${kind}: changed again while the save before is on its way and then refused: the new value stays`, async () => {
+    const [w, pc, phone] = await two(); pc.client.slow = 1;
+    pc.sync.apply({ tasks: [T({ id: 'a' })] }); await w.run(LONG);
+    w.server.refuse = (ops) => (ops.some((o) => o.path.includes(`/${where}/`)) ? 'invalid-argument' : '');
+    pc.sync.apply({ [kind]: { [id]: one } }); await w.run(252); // sent, and no answer yet
+    pc.sync.apply({ [kind]: { [id]: next } }); await w.run(100); // the refusal is here, the new value waits
+    assert.deepEqual(pc.state[kind][id], next); assert.equal(value(w), null);
+    w.server.refuse = () => ''; await w.run(130000);
+    assert.deepEqual([value(w), pc.state[kind][id], phone.state[kind][id]], [next, next, next]);
+  });
+  test(`${kind}: deleted for good, and the database refuses it: it stays away here, and goes later`, async () => {
+    const [w, pc, phone] = await two();
+    pc.sync.apply({ tasks: [T({ id: 'a' })], goals: [{ id: 'h', type: 'habit', title: 'H', created: 1, updated: 1 }], [kind]: { [id]: one } }); await w.run(LONG);
+    w.server.refuse = (ops) => (ops.some((o) => o.path.includes(`/${where}/`)) ? 'invalid-argument' : '');
+    if (kind === 'logs') pc.sync.purgeGoals(['h']); else pc.sync.purge(['a']);
+    await w.run(3000);
+    assert.deepEqual([pc.state[kind], value(w)], [{}, one]);
+    w.server.refuse = () => ''; await w.run(130000);
+    assert.deepEqual([value(w), phone.state[kind]], [null, {}]);
+  });
+}
+test('deleted for good and brought back at once: all of it is in the database', async () => {
+  const [w, pc, phone] = await two();
+  const all = { tasks: [T({ id: 'a' })], times: { a: { start: '08:00', minutes: 30 } }, monthDays: { a: { day: 31, at: '2026-11-30' } }, logs: { 'a_2026-12-15': 4 }, events: [{ id: 'e', title: 'E', date: '2026-12-18', created: 1, updated: 1 }],
+    goals: [{ id: 'a', type: 'quest', created: 1, updated: 1 }], reminders: [{ kind: 'task', target: 'a', before: 15, created: 1, updated: 1 }] };
+  pc.sync.apply(all); await w.run(LONG); const before = shown(pc);
+  pc.sync.purge(['a']); pc.sync.purgeEvents(['e']); pc.sync.apply(all); await w.run(LONG);
+  assert.deepEqual(shown(pc), before); same(pc, phone);
+  assert.deepEqual(['tasks', 'events', 'goals', 'reminders', 'tasktimes', 'taskdays', 'goallog'].map((c) => Object.keys(w.server.all(c)).length), [1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(w.server.all('goallog')['a_2026-12-15'].amount, 4);
+});
 // A known fault (SAVE-15): the first of two waiting saves is refused because of something else in it, and the second is stored.
 // Then the app sends the first title again, over the second one.
 test('a title that was changed twice without a connection keeps the newer text, even if the first save is refused', { todo: 'SAVE-15' }, async () => {

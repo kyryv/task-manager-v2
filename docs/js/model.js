@@ -588,19 +588,6 @@ export const comingEvents = (events, cat, today = todayStr()) => events.filter((
   .filter((x) => x.day).sort((x, y) => (x.day + x.e.start).localeCompare(y.day + y.e.start) || x.e.title.localeCompare(y.e.title));
 
 /* ---------- "Delete forever" ---------- */
-// What else is stored for these items and goes with them: ids of times, amounts, reminders and quest details.
-// kind: 'task' | 'event' | 'habit'. A quest is a task with a goal document of the same id; steps are items of their own.
-export function recordsOf(kind, ids, st) {
-  const own = new Set(ids);
-  return {
-    times: kind === 'task' ? Object.keys(st.times).filter((id) => own.has(id)) : [],
-    monthDays: kind === 'task' ? Object.keys(st.monthDays || {}).filter((id) => own.has(id)) : [],
-    logs: kind === 'event' ? [] : Object.keys(st.logs).filter((k) => own.has(k.slice(0, k.lastIndexOf('_')))),
-    reminders: st.reminders.filter((r) => r.kind === kind && own.has(r.target)).map((r) => r.id),
-    goals: kind === 'task' ? st.goals.filter((g) => g.type === 'quest' && own.has(g.id)).map((g) => g.id) : [],
-  };
-}
-
 // Events on a day: all-day first, then by start time.
 export function eventsOn(events, day) {
   return events.filter((e) => occursOn(e, day))

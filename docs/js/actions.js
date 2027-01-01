@@ -9,6 +9,7 @@ import { parseNeed } from './parse.js?v=1.0.133';
 import { joinNotes } from './merge.js?v=1.0.133';
 import { showToast } from './toast.js?v=1.0.133';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.133';
+import { VALUES, MAPS, forEachOf } from './kinds.js?v=1.0.133';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.133';
 import { normGoal, newQuestGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.133';
 import { normReminder } from './reminders-model.js?v=1.0.133';
@@ -28,27 +29,24 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
   const res = make();
   if (!res) return null;
   if (res.folders && !foldersReady()) return null;
-  const { tasks = [], times = {}, monthDays = {}, added = [], events = [], addedEvents = [], folders = null, goals = [], goalsWere = [], logs = {}, reminders = [] } = res;
+  const { tasks = [], added = [], events = [], addedEvents = [], folders = null, goals = [], goalsWere = [], reminders = [] } = res;
   const remsBefore = reminders.map((r) => state.reminders.find((x) => x.id === r.id) || normReminder({ ...r, off: true }));
   // Undoing a new habit removes it; it must not turn up in the Trash.
   const newHabits = goals.filter((g) => g.type === 'habit' && !state.goals.some((x) => x.id === g.id)).map((g) => g.id);
   const goalsBefore = goals.filter((g) => !newHabits.includes(g.id)).map((g) => state.goals.find((x) => x.id === g.id) || goalsWere.find((x) => x.id === g.id) || normGoal({ ...g, state: 'deleted' }));
-  const logsBefore = Object.fromEntries(Object.keys(logs).map((k) => [k, state.logs[k] || 0]));
   const before = tasks.filter((t) => !added.includes(t.id)).map((t) => taskById(t.id)).filter(Boolean);
-  const timesBefore = Object.fromEntries(Object.keys(times).map((id) => [id, state.times[id] || null]));
-  const monthDaysBefore = Object.fromEntries(Object.keys(monthDays).map((id) => [id, state.monthDays[id] || null]));
+  const valuesBefore = forEachOf(MAPS, (kind) => Object.fromEntries(Object.keys(res[kind] || {}).map((id) => [id, state[kind][id] || VALUES[kind].none])));
   const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => eventById(e.id) || normEvent({ ...e, status: 'deleted' }));
   const foldersBefore = folders ? state.folders.map((f) => ({ ...f })) : null;
   if (folders) setFolders(folders);
-  apply({ tasks, times, monthDays, events, goals, logs, reminders });
+  apply(res);
   // Pairs of [before, after] per item; at Undo each one is compared with the item as it is then.
   const pairs = (list, all) => list.map((b) => [b, all.find((x) => x.id === b.id)]).filter(([, a]) => a);
-  const both = (was, all, none) => Object.fromEntries(Object.entries(was).map(([k, v]) => [k, [v, all[k] || none]]));
   const pick = (ids, all) => ids.map((id) => all.find((x) => x.id === id)).filter(Boolean);
   const step = history.push({
     label, key, pause,
     tasks: pairs(before, state.tasks), events: pairs(eventsBefore, state.events), goals: pairs(goalsBefore, state.goals), reminders: pairs(remsBefore, state.reminders),
-    times: both(timesBefore, state.times, null), monthDays: both(monthDaysBefore, state.monthDays, null), logs: both(logsBefore, state.logs, 0),
+    ...forEachOf(MAPS, (kind) => Object.fromEntries(Object.entries(valuesBefore[kind]).map(([id, v]) => [id, [v, state[kind][id] || VALUES[kind].none]]))),
     folders: folders ? [foldersBefore, state.folders.map((f) => ({ ...f }))] : null,
     added: { tasks: pick(added, state.tasks), events: pick(addedEvents, state.events), goals: pick(newHabits, state.goals) },
   });
@@ -634,22 +632,22 @@ export async function importData(data, palette) {
     .map((e) => normEvent({ ...e, id: String(e.id) }));
   const haveGoal = new Set(state.goals.map((g) => g.id));
   const goals = (Array.isArray(data.goals) ? data.goals : []).filter((g) => g && g.id != null && !String(g.id).includes('/') && !haveGoal.has(String(g.id))).map((g) => normGoal({ ...g, id: String(g.id) }));
-  const logs = {};
-  (Array.isArray(data.goallog) ? data.goallog : []).forEach((l) => { const k = l && (l.id || (l.goal && l.date && logKey(l.goal, l.date))); if (k && !String(k).includes('/') && !state.logs[k] && round2(+l.amount) > 0) logs[k] = round2(+l.amount); });
-  // Times of day and reminders of the items that are added now (nothing of an item you already have is changed).
+  // Times of day, reminders … of the items that are added now (nothing of an item you already have is changed). Amounts
+  // of a day that has none yet are added for all.
   const fresh = new Set([...tasks, ...events, ...goals].map((x) => x.id));
-  const times = {};
-  (Array.isArray(data.times) ? data.times : []).forEach((x) => { if (x && fresh.has(String(x.id)) && isTime(x.start)) times[String(x.id)] = { start: x.start, minutes: Math.max(15, +x.minutes || 60) }; });
-  const monthDays = {};
-  (Array.isArray(data.monthDays) ? data.monthDays : []).forEach((x) => { const v = normMonthDay(x); if (v && fresh.has(String(x.id))) monthDays[String(x.id)] = v; });
+  const values = forEachOf(MAPS, (kind) => {
+    const { part, adds, fromFile } = VALUES[kind], all = Array.isArray(data[part]) ? data[part] : [];
+    return Object.fromEntries(all.filter(Boolean).map((x) => [String(x.id || (x.goal && x.date ? logKey(x.goal, x.date) : '')), fromFile(x)])
+      .filter(([id, v]) => id && v && !id.includes('/') && (adds ? !state[kind][id] : fresh.has(id))));
+  });
   const haveRem = new Set(state.reminders.map((r) => r.id));
   const reminders = (Array.isArray(data.reminders) ? data.reminders : []).filter((r) => r && r.id != null && !String(r.id).includes('/') && fresh.has(String(r.target)) && !haveRem.has(String(r.id))).map((r) => normReminder(r));
   const newFolders = folders.length - state.folders.length;
   const cats = (Array.isArray(data.categories) ? data.categories : []).filter((c) => c && state.folders.some((f) => f.id === String(c.id))).length;
   const report = { hadFolders: cats, hadEvents: (Array.isArray(data.events) ? data.events : []).filter((e) => e && haveEv.has(String(e.id))).length, hadGoals: (Array.isArray(data.goals) ? data.goals : []).filter((g) => g && haveGoal.has(String(g.id))).length,
     inFile: list.length, added: tasks.length, skipped, rejected, events: events.length, folders: newFolders, goals: goals.length };
-  if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(logs).length) return report;
-  const done = await change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, logs, times, monthDays, reminders }),
+  if (!tasks.length && !events.length && !newFolders && !goals.length && !Object.keys(values.logs).length) return report;
+  const done = await change(() => ({ tasks, added: tasks.map((t) => t.id), events, addedEvents: events.map((e) => e.id), folders: newFolders ? folders : null, goals, ...values, reminders }),
     `Imported ${plural(tasks.length, 'task')}${events.length ? ` · ${plural(events.length, 'event')}` : ''}${newFolders ? ` · ${plural(newFolders, 'folder')}` : ''}`);
   return done ? report : { ...report, cancelled: true };
 }

@@ -2,6 +2,7 @@
 import { pad } from './helpers.js?v=1.0.133';
 import { ymd } from './model.js?v=1.0.133';
 
+// The parts of the file in their order: the folders, and every kind of data (kinds.js, tested in saving.test.mjs).
 const NAMES = { tasks: 'tasks', categories: 'folders', events: 'events', goals: 'goals', goallog: 'amounts of goals', reminders: 'reminders', times: 'times of tasks', monthDays: 'days of monthly tasks' };
 export const PARTS = Object.keys(NAMES);
 
@@ -27,4 +28,4 @@ export const fileName = (d) => `tasks-${ymd(d)}_${pad(d.getHours())}${pad(d.getM
 // The choices of the Settings window, and what each of them can be.
 const CHOICES = { folderDisplay: ['icon', 'colour'], holidays: ['on', 'off'], letterKeys: ['on', 'off'], deadlineReminder: ['off', '0', '1440'] };
 export const choicesOf = (prefs) => Object.fromEntries(Object.entries(CHOICES).filter(([k, all]) => prefs && all.includes(prefs[k])).map(([k]) => [k, prefs[k]]));
-export const fileOf = (data, d, prefs) => ({ app: 'task-manager', version: 2, exported: d.toISOString(), ...Object.fromEntries(['categories', 'tasks', 'events', 'goals', 'goallog', 'reminders', 'times', 'monthDays'].map((p) => [p, data[p] || []])), settings: choicesOf(prefs) });
+export const fileOf = (data, d, prefs) => ({ app: 'task-manager', version: 2, exported: d.toISOString(), ...Object.fromEntries([...new Set(['categories', ...PARTS])].map((p) => [p, data[p] || []])), settings: choicesOf(prefs) });

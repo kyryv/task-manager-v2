@@ -3,9 +3,9 @@
 // top of what arrives from the database.
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
 import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.133';
-import { norm, normEvent, normCats, newId, recordsOf, syncText } from './model.js?v=1.0.133';
-import { normGoal, round2 } from './goals-model.js?v=1.0.133';
-import { normReminder } from './reminders-model.js?v=1.0.133';
+import { normCats, newId, syncText } from './model.js?v=1.0.133';
+import { round2 } from './goals-model.js?v=1.0.133';
+import { ITEMS, VALUES, LISTS, MAPS, forEachOf, recordsOf, withValue } from './kinds.js?v=1.0.133';
 import { diff, sameItem, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.133';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.133';
 import { choicesOf, fileName, fileOf, namesOf } from './backup.js?v=1.0.133';
@@ -13,16 +13,13 @@ import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.133';
 import { short } from './helpers.js?v=1.0.133';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
-// The four kinds of items. base = the version that the database has, as far as this device knows: { id: item }.
-// odd = { id: fields that the next patch must write too }. bare = ids of old records without a date of creation. waiting = ids with a change that the database does not have yet.
-const list = (normalise) => ({ norm: normalise, dirty: new Set(), removed: new Set(), base: new Map(), odd: new Map(), bare: new Set(), waiting: new Set() });
-const K = { tasks: list(norm), events: list(normEvent), goals: list(normGoal), reminders: list(normReminder) };
-const KINDS = Object.keys(K);
-const dirtyTimes = new Set();    // task ids whose time of day changed
-const dirtyMonthDays = new Set(); // task ids whose day of the month changed (model.js meantDay)
-const dirtyLogs = new Set();     // log keys changed locally
-const goneLogs = new Set();      // log keys to delete for good (with their habit or quest)
-let baseTimes = {}, baseDays = {}, timesKnown = false, daysKnown = false, baseLogs = {}; // { taskId: { start, minutes, updated } } and { key: amount } in the database
+// What waits to be saved, for each kind of data (kinds.js). dirty = ids that changed here, removed = ids to delete for good,
+// base = the version that the database has, as far as this device knows.
+// Items: odd = { id: fields that the next patch must write too }. bare = ids of old records without a date of creation.
+// waiting = ids with a change that the database does not have yet.
+const K = forEachOf(LISTS, () => ({ dirty: new Set(), removed: new Set(), base: new Map(), odd: new Map(), bare: new Set(), waiting: new Set() }));
+// Values: known = the account's own values have arrived.
+const V = forEachOf(MAPS, () => ({ dirty: new Set(), removed: new Set(), base: {}, known: false }));
 let dirtyCats = false, baseCats = null, catsStored = false; // folders changed locally; the list in the database, and is there one
 const dirtySettings = new Set(); // synced settings changed locally
 let timer = 0, waitingSince = 0;
@@ -43,7 +40,7 @@ const whyRefused = () => ([...failing.values()][0] || { code: '' }).code;
 // The names of the refused changes, once it is clear which ones they are: “Essay”, your folders …
 const refusedNames = () => [...failing].filter(([, f]) => f.alone && f.code === whyRefused()).map(([key]) => {
   if (key[0] === '*') return key === '*note' ? '' : 'your ' + key.slice(1);
-  const x = ['tasks', 'events', 'goals'].map((kind) => state[kind].find((i) => i.id === key && i.title)).find(Boolean);
+  const x = LISTS.map((kind) => state[kind].find((i) => i.id === key && i.title)).find(Boolean);
   return x ? `“${short(x.title)}”` : 'a deleted item';
 }).filter(Boolean);
 function status() {
@@ -65,7 +62,7 @@ addEventListener('offline', status);
 export function receiveTasks(list, info = {}) {
   seen = { fromCache: !!info.fromCache, pending: !!info.pending };
   if (!state.loaded && (!info.fromCache || list.some((t) => !early.has(t.id)))) set({ loaded: true });
-  mergeTasks(list, info);
+  receive('tasks', list, info);
   status();
 }
 // A list cannot be read, or can be read again. What this window knows of it stays.
@@ -74,19 +71,18 @@ export function receiveLost(name, is) {
   set({ lost: [...lost] });
   status();
 }
-function mergeTasks(all, info = {}) { receive('tasks', all, info); }
 // info.odd: see `odd` above. info.parts: { id: record that may be only a patch }. info.pendingIds: ids with an own change on its way
-function receive(kind, all, { odd = new Map(), parts = {}, pendingIds = new Set() } = {}) {
-  const k = K[kind], local = new Map(state[kind].map((x) => [x.id, x])), base = new Map(), out = [], got = new Set();
+export function receive(kind, all, { odd = new Map(), parts = {}, pendingIds = new Set() } = {}) {
+  const k = K[kind], { norm } = ITEMS[kind], local = new Map(state[kind].map((x) => [x.id, x])), base = new Map(), out = [], got = new Set();
   // Deleted for good on another device while it was changed here: the change wins, and the item is saved again as a whole.
   Object.entries(parts).forEach(([id, raw]) => {
     const known = local.get(id) || k.base.get(id);
     if (known && !k.bare.has(id)) {
       if (k.removed.has(id)) return;
-      out.push(k.norm({ ...known, ...raw, id })); got.add(id); k.dirty.add(id);
+      out.push(norm({ ...known, ...raw, id })); got.add(id); k.dirty.add(id);
       queue();
     } else if (canShow(kind, raw)) { // a very old record
-      const x = k.norm({ ...raw, id });
+      const x = norm({ ...raw, id });
       all = [...all, x]; k.bare.add(id); odd.set(id, oddKeys(raw, x));
     }
   });
@@ -95,7 +91,7 @@ function receive(kind, all, { odd = new Map(), parts = {}, pendingIds = new Set(
     if (k.removed.has(x.id)) return;
     got.add(x.id);
     const mineNow = k.dirty.has(x.id) && local.get(x.id), was = k.base.get(x.id);
-    out.push(!mineNow ? x : was ? k.norm(rebase(kind, was, mineNow, x)) : mineNow);
+    out.push(!mineNow ? x : was ? norm(rebase(kind, was, mineNow, x)) : mineNow);
   });
   k.dirty.forEach((id) => { if (!got.has(id) && local.has(id)) out.push(local.get(id)); });
   k.base = base; k.odd = new Map(odd); k.waiting = new Set(pendingIds);
@@ -145,105 +141,70 @@ export function receiveSettings(obj, sure = false) {
 }
 // Replace the folder list (v1's categories document; v2 adds parent + icon, which v1 keeps).
 export function setFolders(list) { dirtyCats = true; set({ folders: normCats(list) }); queue(); }
-export const receiveEvents = (all, info) => receive('events', all, info);
-export const receiveGoals = (all, info) => receive('goals', all, info);
-export const receiveReminders = (all, info) => receive('reminders', all, info);
-export function receiveLogs(map) {
-  const out = {};
-  Object.entries(map).forEach(([k, n]) => { if (n > 0 && !goneLogs.has(k)) out[k] = n; });
-  dirtyLogs.forEach((k) => { const n = Math.max(0, round2((map[k] || 0) + (state.logs[k] || 0) - (baseLogs[k] || 0))); if (n) out[k] = n; else delete out[k]; });
-  baseLogs = map;
-  set({ logs: out });
+// The values of one kind, as the database has them: { id: value }. A change made here goes on top.
+export function receiveValues(kind, map, pendingIds = new Set()) {
+  const v = V[kind], { adds, plain, told } = VALUES[kind], out = {}, was = v.base;
+  v.base = map; v.known = true;
+  if (told) dropKnown(kind, pendingIds);
+  Object.entries(map).forEach(([id, x]) => { if (!v.removed.has(id) && !(adds && x < 0)) out[id] = plain(x); });
+  v.dirty.forEach((id) => {
+    const x = adds ? Math.max(0, round2((map[id] || 0) + (state[kind][id] || 0) - (was[id] || 0))) : state[kind][id];
+    if (x) out[id] = x; else delete out[id];
+  });
+  set({ [kind]: out });
+  if (told) compare();
 }
-const plainTime = (v) => (v ? { start: v.start, minutes: v.minutes } : null);
-export function receiveTimes(map, pendingIds = new Set()) {
-  baseTimes = map; timesKnown = true;
-  dropKnown('times', pendingIds);
-  const out = Object.fromEntries(Object.entries(map).map(([id, v]) => [id, plainTime(v)]));
-  dirtyTimes.forEach((id) => { if (state.times[id]) out[id] = state.times[id]; else delete out[id]; });
-  set({ times: out });
-  compare();
-}
+// What store.js calls with everything that arrives.
+export const receivers = {
+  items: (kind, all, info) => (kind === 'tasks' ? receiveTasks(all, info) : receive(kind, all, info)),
+  values: receiveValues, folders: receiveFolders, settings: receiveSettings, notes: receiveNotes, lost: receiveLost,
+};
 
-export function receiveMonthDays(map) {
-  baseDays = map; daysKnown = true;
-  const out = { ...map };
-  dirtyMonthDays.forEach((id) => { if (state.monthDays[id]) out[id] = state.monthDays[id]; else delete out[id]; });
-  set({ monthDays: out });
-}
-
-// Apply new versions of tasks (and times) locally and queue them for saving.
-export function apply({ tasks = [], times = {}, monthDays = {}, events = [], goals = [], logs = {}, reminders = [] } = {}) {
-  if (reminders.length) {
-    const byId = new Map(state.reminders.map((r) => [r.id, r]));
-    reminders.forEach((r) => { const n = normReminder(r); byId.set(n.id, n); K.reminders.dirty.add(n.id); K.reminders.removed.delete(n.id); });
-    state.reminders = [...byId.values()];
-  }
-  if (goals.length) {
-    const byId = new Map(state.goals.map((g) => [g.id, g]));
-    goals.forEach((g) => { const n = normGoal(g); byId.set(n.id, n); mine.set(n.id, n.updated); purged.delete(n.id); K.goals.dirty.add(n.id); K.goals.removed.delete(n.id); });
-    state.goals = [...byId.values()];
-  }
-  const lkeys = Object.keys(logs);
-  if (lkeys.length) {
-    const next = { ...state.logs };
-    lkeys.forEach((k) => { if (+logs[k] > 0) next[k] = +logs[k]; else delete next[k]; dirtyLogs.add(k); goneLogs.delete(k); });
-    state.logs = next;
-  }
-  if (events.length) {
-    const byId = new Map(state.events.map((e) => [e.id, e]));
-    events.forEach((e) => { const n = normEvent(e); byId.set(n.id, n); mine.set(n.id, n.updated); purged.delete(n.id); K.events.dirty.add(n.id); K.events.removed.delete(n.id); });
-    state.events = [...byId.values()];
-  }
-  if (tasks.length) {
-    const byId = new Map(state.tasks.map((t) => [t.id, t]));
-    tasks.forEach((t) => { const n = norm(t); byId.set(n.id, n); mine.set(n.id, n.updated); purged.delete(n.id); if (!state.loaded) early.add(n.id); K.tasks.dirty.add(n.id); K.tasks.removed.delete(n.id); });
-    state.tasks = [...byId.values()];
-  }
-  const tkeys = Object.keys(times);
-  if (tkeys.length) {
-    const next = { ...state.times };
-    tkeys.forEach((id) => { if (times[id]) next[id] = times[id]; else delete next[id]; dirtyTimes.add(id); });
-    state.times = next;
-  }
-  const mkeys = Object.keys(monthDays);
-  if (mkeys.length) {
-    const next = { ...state.monthDays };
-    mkeys.forEach((id) => { if (monthDays[id]) next[id] = monthDays[id]; else delete next[id]; dirtyMonthDays.add(id); });
-    state.monthDays = next;
-  }
-  set({ tasks: state.tasks, times: state.times, monthDays: state.monthDays, events: state.events, goals: state.goals, logs: state.logs, reminders: state.reminders });
+// Apply new versions of items and values locally and queue them for saving: { tasks: [items], times: { id: value or null }, … }
+export function apply(changes = {}) {
+  const next = {};
+  LISTS.forEach((kind) => {
+    const k = K[kind], list = changes[kind] || [], byId = new Map(state[kind].map((x) => [x.id, x]));
+    list.forEach((x) => {
+      const n = ITEMS[kind].norm(x);
+      byId.set(n.id, n); mine.set(n.id, n.updated); purged.delete(n.id);
+      if (kind === 'tasks' && !state.loaded) early.add(n.id);
+      k.dirty.add(n.id); k.removed.delete(n.id);
+    });
+    next[kind] = list.length ? [...byId.values()] : state[kind];
+  });
+  MAPS.forEach((kind) => {
+    const v = V[kind], ids = Object.keys(changes[kind] || {});
+    next[kind] = ids.length ? { ...state[kind] } : state[kind];
+    ids.forEach((id) => {
+      const x = VALUES[kind].adds ? Math.max(0, +changes[kind][id] || 0) : changes[kind][id];
+      if (x) next[kind][id] = x; else delete next[kind][id];
+      v.dirty.add(id); v.removed.delete(id);
+    });
+  });
+  set(next);
   queue();
 }
-// The records of items that are removed for good go too: time, amounts, reminder, quest details. → the new store lists
-function dropRecords(kind, ids) {
-  const r = recordsOf(kind, ids, state), times = { ...state.times }, logs = { ...state.logs }, monthDays = { ...state.monthDays };
-  r.monthDays.forEach((id) => { delete monthDays[id]; dirtyMonthDays.add(id); });
-  r.times.forEach((id) => { delete times[id]; dirtyTimes.add(id); });
-  r.logs.forEach((k) => { delete logs[k]; dirtyLogs.delete(k); goneLogs.add(k); });
-  r.reminders.forEach((id) => { K.reminders.dirty.delete(id); K.reminders.removed.add(id); });
-  r.goals.forEach((id) => { K.goals.dirty.delete(id); K.goals.removed.add(id); });
-  return { times, logs, monthDays, reminders: state.reminders.filter((x) => !r.reminders.includes(x.id)), goals: state.goals.filter((g) => !r.goals.includes(g.id)) };
-}
-// Remove tasks completely (undo of adding, Trash → Delete forever).
-export function purge(ids) {
-  ids.forEach((id) => { K.tasks.dirty.delete(id); K.tasks.removed.add(id); purged.add(id); });
-  set({ tasks: state.tasks.filter((t) => !ids.includes(t.id)), ...dropRecords('task', ids) });
+// Remove items completely (undo of adding, Trash → Delete forever). Their records go too: time, amounts, reminder, quest details.
+function remove(kind, ids) {
+  const r = recordsOf(ITEMS[kind].word, ids, state), next = {};
+  ids.forEach((id) => purged.add(id));
+  LISTS.forEach((x) => {
+    const gone = x === kind ? ids : r[x] || [];
+    gone.forEach((id) => { K[x].dirty.delete(id); K[x].removed.add(id); });
+    if (gone.length) next[x] = state[x].filter((i) => !gone.includes(i.id));
+  });
+  MAPS.forEach((x) => {
+    if (!r[x].length) return;
+    next[x] = { ...state[x] };
+    r[x].forEach((id) => { delete next[x][id]; if (VALUES[x].adds) { V[x].dirty.delete(id); V[x].removed.add(id); } else V[x].dirty.add(id); });
+  });
+  set(next);
   queue();
 }
-
-export function purgeEvents(ids) {
-  ids.forEach((id) => { K.events.dirty.delete(id); K.events.removed.add(id); purged.add(id); });
-  set({ events: state.events.filter((e) => !ids.includes(e.id)), ...dropRecords('event', ids) });
-  queue();
-}
-
-// Habits, with their daily amounts and reminder.
-export function purgeGoals(ids) {
-  ids.forEach((id) => { K.goals.dirty.delete(id); K.goals.removed.add(id); purged.add(id); });
-  set({ ...dropRecords('habit', ids), goals: state.goals.filter((g) => !ids.includes(g.id)) });
-  queue();
-}
+export const purge = (ids) => remove('tasks', ids);
+export const purgeEvents = (ids) => remove('events', ids);
+export const purgeGoals = (ids) => remove('goals', ids); // habits
 
 function queue() {
   if (!backend) return; // demo: memory only
@@ -265,8 +226,8 @@ function flush() {
   clearTimeout(timer); clearTimeout(retry); retry = 0; waitingSince = 0;
   if (!pendingSave()) return;
   if (offline()) readJournal(); // once for all items: knownAt() works in memory
-  const job = { items: [], times: [], logs: [], monthDays: [], folders: null, settings: null, note: null }, now = Date.now(), notes = [];
-  KINDS.forEach((kind) => {
+  const job = { items: [], values: [], folders: null, settings: null, note: null }, now = Date.now(), notes = [];
+  LISTS.forEach((kind) => {
     const k = K[kind], byId = new Map(state[kind].map((x) => [x.id, x]));
     k.removed.forEach((id) => { job.items.push({ kind, id, remove: true }); k.base.delete(id); });
     k.dirty.forEach((id) => {
@@ -279,26 +240,21 @@ function flush() {
     });
     k.dirty.clear(); k.removed.clear();
   });
-  dirtyTimes.forEach((id) => {
-    const value = state.times[id] || null, prior = baseTimes[id] || null, sent = job.items.find((x) => x.kind === 'tasks' && x.id === id);
-    const t = sent ? sent.prior : K.tasks.base.get(id); // no version before this one: a new task, which no other device knows
-    if (timesKnown && JSON.stringify(value && plainTime(value)) === JSON.stringify(plainTime(prior))) return; // not changed, or changed back: another device may have set it meanwhile
-    job.times.push({ id, value, prior, at: now });
-    if (offline() && t) notes.push(noteFor('times', id, { t: value }, ['t'], now, knownAt('times', id, Math.max(prior ? prior.updated : 0, knew['tasks/' + id] ? knew['tasks/' + id].seen : t.updated), { t: plainTime(prior) }, ['t'])));
-    if (value) baseTimes = { ...baseTimes, [id]: { ...value, updated: now } }; else { const { [id]: _, ...rest } = baseTimes; baseTimes = rest; }
-  });
-  dirtyLogs.forEach((k) => {
-    const prior = baseLogs[k] || 0, amount = state.logs[k] || 0;
-    if (amount === prior) return;
-    job.logs.push({ key: k, prior, amount, whole: prior < 0 }); // an impossible amount: write the right one
-    baseLogs = { ...baseLogs, [k]: amount };
-  });
-  goneLogs.forEach((k) => { job.logs.push({ key: k, prior: baseLogs[k] || 0, remove: true }); const { [k]: _, ...rest } = baseLogs; baseLogs = rest; });
-  dirtyMonthDays.forEach((id) => {
-    const v = state.monthDays[id] || null, was = baseDays[id] || null;
-    if (daysKnown && (v && was ? v.day === was.day && v.at === was.at : v === was)) return;
-    job.monthDays.push([id, v, was]);
-    if (v) baseDays = { ...baseDays, [id]: v }; else { const { [id]: _, ...rest } = baseDays; baseDays = rest; }
+  MAPS.forEach((kind) => {
+    const v = V[kind], { adds, none, same, plain, told } = VALUES[kind];
+    v.dirty.forEach((id) => {
+      const value = state[kind][id] || none, prior = v.base[id] || none;
+      if ((adds || v.known) && same(value, prior)) return; // not changed, or changed back: another device may have set it meanwhile
+      job.values.push({ kind, id, value, prior, at: now, ...(adds && { add: round2(value - prior), whole: prior < 0 }) }); // an impossible amount: write the right one
+      if (told && offline()) {
+        const sent = job.items.find((x) => x.kind === 'tasks' && x.id === id), t = sent ? sent.prior : K.tasks.base.get(id), key = knew['tasks/' + id];
+        // no version before this one: a new task, which no other device knows
+        if (t) notes.push(noteFor(kind, id, { t: value }, ['t'], now, knownAt(kind, id, Math.max(prior ? prior.updated : 0, key ? key.seen : t.updated), { t: plain(prior) }, ['t'])));
+      }
+      v.base = withValue(v.base, id, value && !adds ? { ...value, updated: now } : value);
+    });
+    v.removed.forEach((id) => { job.values.push({ kind, id, prior: v.base[id] || none, at: now, remove: true }); v.base = withValue(v.base, id, none); });
+    v.dirty.clear(); v.removed.clear();
   });
   if (dirtyCats) {
     const all = state.folders.map((f) => ({ ...f })), fresh = catsStored && baseCats ? addedFolders(baseCats, all) : null;
@@ -306,9 +262,9 @@ function flush() {
     baseCats = all; catsStored = true;
   }
   if (dirtySettings.size) { const prefs = loadPrefs(); job.settings = Object.fromEntries([...dirtySettings].filter((k) => SYNCED.includes(k) && prefs[k]).map((k) => [k, prefs[k]])); }
-  dirtyTimes.clear(); dirtyLogs.clear(); goneLogs.clear(); dirtyMonthDays.clear(); dirtyCats = false; dirtySettings.clear();
-  const told = notes.filter(Boolean);
-  if (told.length) job.note = { id: newId(), at: now, items: JSON.stringify(told) };
+  dirtyCats = false; dirtySettings.clear();
+  const news = notes.filter(Boolean);
+  if (news.length) job.note = { id: newId(), at: now, items: JSON.stringify(news) };
   if (offline()) storeJournal();
   const jobs = parts(job, (key) => group.get(key) || 0), keys = new Set(jobs.flatMap(keysOf));
   failing.forEach((_, key) => { if (!keys.has(key)) { failing.delete(key); group.delete(key); } }); // changed back: nothing to send any more
@@ -319,13 +275,14 @@ function flush() {
 // apart, and so on, until the item is alone: key → number of its group.
 const group = new Map();
 let groups = 0, tries = 0, retry = 0;
+const told = (job) => job.values.filter((x) => VALUES[x.kind].told);
 async function send(job) {
   const keys = keysOf(job);
   // Firestore applies the write to the offline cache at once; the promise waits for the server.
   const done = backend.write(job);
   record((j) => {
     job.items.forEach((x) => { if (x.patch) j = remember(j, x.kind + '/' + x.id, x.item, fieldsOf(x.patch), x.item.updated); });
-    job.times.forEach((x) => { j = remember(j, 'times/' + x.id, { t: x.value }, ['t'], x.at); });
+    told(job).forEach((x) => { j = remember(j, x.kind + '/' + x.id, { t: x.value }, ['t'], x.at); });
     return j;
   });
   flying++;
@@ -352,10 +309,10 @@ async function send(job) {
 function takeBack(job) {
   record((j) => {
     job.items.forEach((x) => { if (x.patch) j = forget(j, x.kind + '/' + x.id, fieldsOf(x.patch)); });
-    job.times.forEach((x) => { j = forget(j, 'times/' + x.id, ['t']); });
+    told(job).forEach((x) => { j = forget(j, x.kind + '/' + x.id, ['t']); });
     return j;
   });
-  const next = Object.fromEntries(KINDS.map((kind) => [kind, new Map(state[kind].map((x) => [x.id, x]))]));
+  const next = forEachOf(LISTS, (kind) => new Map(state[kind].map((x) => [x.id, x]))), values = forEachOf(MAPS, (kind) => state[kind]);
   job.items.forEach((x) => {
     const k = K[x.kind], cur = next[x.kind].get(x.id), base = k.base.get(x.id);
     if (x.remove) { if (!k.dirty.has(x.id)) { next[x.kind].delete(x.id); k.removed.add(x.id); } return; }
@@ -365,19 +322,19 @@ function takeBack(job) {
     if (x.odd) k.odd.set(x.id, x.odd);
     if (k.removed.has(x.id)) return;
     const b = k.base.get(x.id);
-    next[x.kind].set(x.id, !cur ? x.item : b && x.patch ? k.norm({ ...putBack(cur, b, x.item, x.patch), updated: Math.max(cur.updated, x.item.updated) }) : cur);
+    next[x.kind].set(x.id, !cur ? x.item : b && x.patch ? ITEMS[x.kind].norm({ ...putBack(cur, b, x.item, x.patch), updated: Math.max(cur.updated, x.item.updated) }) : cur);
     k.dirty.add(x.id);
   });
-  const times = { ...state.times }, logs = { ...state.logs }, monthDays = { ...state.monthDays };
-  const back = (all, key, v) => { if (v) all[key] = v; else delete all[key]; };
-  job.times.forEach((x) => { back(baseTimes = { ...baseTimes }, x.id, x.prior); if (!dirtyTimes.has(x.id)) back(times, x.id, x.value); dirtyTimes.add(x.id); });
-  job.logs.forEach((x) => {
-    if (x.remove) { if (!dirtyLogs.has(x.key)) { delete logs[x.key]; goneLogs.add(x.key); } return; }
-    if ((baseLogs[x.key] || 0) === x.amount) baseLogs = { ...baseLogs, [x.key]: x.prior };
-    if (!dirtyLogs.has(x.key) && (logs[x.key] || 0) === (baseLogs[x.key] || 0)) back(logs, x.key, round2((baseLogs[x.key] || 0) + x.amount - x.prior));
-    dirtyLogs.add(x.key);
+  job.values.forEach((x) => {
+    const v = V[x.kind], { adds, same } = VALUES[x.kind], now = values[x.kind][x.id], put = (value) => { values[x.kind] = withValue(values[x.kind], x.id, value); };
+    if (x.remove) { if (!v.dirty.has(x.id)) { put(null); v.removed.add(x.id); } return; }
+    if (!adds) { v.base = withValue(v.base, x.id, x.prior); if (!v.dirty.has(x.id)) put(x.value); }
+    else {
+      if (same(v.base[x.id], x.value)) v.base = withValue(v.base, x.id, x.prior);
+      if (!v.dirty.has(x.id) && same(now, v.base[x.id])) put(round2((v.base[x.id] || 0) + x.value - x.prior));
+    }
+    v.dirty.add(x.id);
   });
-  job.monthDays.forEach(([id, v, was]) => { back(baseDays = { ...baseDays }, id, was); if (!dirtyMonthDays.has(id)) back(monthDays, id, v); dirtyMonthDays.add(id); });
   let folders = state.folders;
   if (job.folders) {
     const { all, prior, stored } = job.folders;
@@ -386,9 +343,9 @@ function takeBack(job) {
     dirtyCats = true;
   }
   if (job.settings) { const p = Object.fromEntries(Object.entries(job.settings).filter(([k]) => !dirtySettings.has(k))); savePrefs(p); applyTheme(); Object.keys(job.settings).forEach((k) => dirtySettings.add(k)); }
-  set({ ...Object.fromEntries(KINDS.map((kind) => [kind, [...next[kind].values()]])), times, logs, monthDays, folders });
+  set({ ...forEachOf(LISTS, (kind) => [...next[kind].values()]), ...values, folders });
 }
-export const pendingSave = () => KINDS.some((k) => K[k].dirty.size || K[k].removed.size) || dirtyTimes.size + dirtyMonthDays.size + dirtyLogs.size + goneLogs.size + dirtySettings.size > 0 || dirtyCats;
+export const pendingSave = () => [...Object.values(K), ...Object.values(V)].some((k) => k.dirty.size || k.removed.size) || dirtySettings.size > 0 || dirtyCats;
 
 /* ---------- both devices changed the same field (merge.js) ---------- */
 // The journal of this device, and which version it knew when it first changed an item without a connection. Both stay on
@@ -425,7 +382,7 @@ function dropKnown(kind, waiting) {
 }
 export function receiveNotes(all) {
   const old = Date.now() - DAYS_KEPT * 864e5;
-  notesHere = all.filter((n) => n.at > old).flatMap((n) => { try { return JSON.parse(n.items); } catch { return []; } }).filter((n) => n && n.f && (K[n.k] || n.k === 'times'));
+  notesHere = all.filter((n) => n.at > old).flatMap((n) => { try { return JSON.parse(n.items); } catch { return []; } }).filter((n) => n && n.f && (K[n.k] || (VALUES[n.k] && VALUES[n.k].told)));
   const stale = all.filter((n) => !(n.at > old)).map((n) => n.id);
   if (stale.length && backend && navigator.onLine) backend.dropNotes(stale).catch(() => {});
   compare();
@@ -438,9 +395,9 @@ function compare() { // the lists arrive one after the other: look when they are
     if (seen.fromCache) return;
     const found = [];
     notesHere.forEach((n) => {
-      const key = n.k + '/' + n.id, waits = n.k === 'times' ? dirtyTimes.has(n.id) : K[n.k].dirty.has(n.id) || K[n.k].waiting.has(n.id);
+      const key = n.k + '/' + n.id, waits = V[n.k] ? V[n.k].dirty.has(n.id) : K[n.k].dirty.has(n.id) || K[n.k].waiting.has(n.id);
       if (!journal[key] || waits) return;
-      const cur = n.k === 'times' ? { t: state.times[n.id] || null } : state[n.k].find((x) => x.id === n.id);
+      const cur = V[n.k] ? { t: state[n.k][n.id] || null } : state[n.k].find((x) => x.id === n.id);
       const fields = clashes(journal[key], n, cur);
       if (!fields.length) return;
       const same = found.find((x) => x.kind === n.k && x.id === n.id);
@@ -462,10 +419,8 @@ function download(name, data) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-const fromThisWindow = () => ({ tasks: state.tasks, categories: state.folders, events: state.events, goals: state.goals, reminders: state.reminders,
-  times: Object.entries(state.times).map(([id, v]) => ({ id, start: v.start, minutes: v.minutes })),
-  monthDays: Object.entries(state.monthDays).map(([id, v]) => ({ id, ...v })),
-  goallog: Object.entries(state.logs).map(([id, amount]) => ({ id, goal: id.slice(0, id.lastIndexOf('_')), date: id.slice(id.lastIndexOf('_') + 1), amount })) });
+const fromThisWindow = () => ({ categories: state.folders, ...forEachOf(LISTS, (kind) => state[kind]),
+  ...Object.fromEntries(MAPS.map((kind) => [VALUES[kind].part, Object.entries(state[kind]).map(([id, v]) => ({ id, ...VALUES[kind].write(v, id) }))])) });
 // fromHere: what this window shows, with the changes that the database has refused. A list that cannot be read is never
 // left out without a question. → true when a file was saved
 export async function exportBackup(fromHere = failing.size > 0) {

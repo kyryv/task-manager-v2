@@ -1,15 +1,15 @@
-// What is sent to the database in one piece (pure: no screen, no saving). A job is { items, times, logs, monthDays, folders,
+// What is sent to the database in one piece (pure: no screen, no saving). A job is { items, values, folders,
 // settings, note }, see flush() in sync.js. The database takes or refuses a job as a whole, so a job must not be too
 // large, and an item that is refused must not hold up the others.
+import { VALUES } from './kinds.js?v=1.0.133';
+
 export const MAX = 450; // Firestore allows 500 writes in one batch
 
 // The records of a job as small jobs of one record: [{ key, size, job }]. What belongs to one item has the same key: its
 // time, amounts and reminder.
 const LISTS = {
   items: { key: (x) => (x.kind === 'reminders' ? x.id.replace(/^[a-z]_/, '') : x.id), size: (x) => (x.patch ? 1 + ['inc', 'add', 'drop'].reduce((n, k) => n + Object.keys(x.patch[k]).length, 0) : 1) },
-  times: { key: (x) => x.id, size: () => 1 },
-  logs: { key: (x) => x.key.slice(0, x.key.lastIndexOf('_')), size: () => 2 },
-  monthDays: { key: ([id]) => id, size: () => 1 },
+  values: { key: (x) => VALUES[x.kind].owner(x.id), size: (x) => (VALUES[x.kind].adds ? 2 : 1) },
 };
 const ONE = ['folders', 'settings', 'note'];
 function records(job) {
@@ -18,7 +18,7 @@ function records(job) {
   return out;
 }
 function build(list) {
-  const job = { items: [], times: [], logs: [], monthDays: [], folders: null, settings: null, note: null };
+  const job = { items: [], values: [], folders: null, settings: null, note: null };
   list.forEach(({ list: name, x }) => { if (ONE.includes(name)) job[name] = x; else job[name].push(x); });
   return job;
 }
@@ -44,4 +44,3 @@ export const mayBeOne = (code) => !/permission-denied|unauthenticated|resource-e
 // How long to wait before the same change is sent again, after `n` refusals in a row.
 const AGAIN = [5, 15, 60, 120];
 export const pauseAfter = (n) => AGAIN[Math.min(n, AGAIN.length) - 1] * 1000;
-// ?v=1.0.133 (sw.js checks it)

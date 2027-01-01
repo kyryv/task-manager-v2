@@ -63,9 +63,9 @@ export class Server {
 }
 // What the library keeps on a device: the last known records, and the jobs that the server does not have yet.
 class Client {
-  cache = new Map(); waiting = []; listeners = new Set(); online = true; synced = false; sending = false; broken = new Set();
+  cache = new Map(); waiting = []; listeners = new Set(); online = true; synced = false; slow = 40; sending = false; broken = new Set();
   constructor(server, clock, rnd) { Object.assign(this, { server, clock, rnd }); server.clients.add(this); }
-  later(f) { this.clock.add(f, 5 + Math.floor(this.rnd() * 40)); }
+  later(f) { this.clock.add(f, 5 + Math.floor(this.rnd() * this.slow)); }
   view() { return this.waiting.reduce((docs, job) => put(docs, job.ops), new Map(this.cache)); }
   pull() { if (!this.online) return; this.cache = new Map([...this.server.docs].map(([p, d]) => [p, copy(d)])); this.synced = true; this.emit(); }
   connect(on) { this.online = on; this.synced = false; if (on) { this.later(() => this.pull()); this.send(); } else this.emit(); }

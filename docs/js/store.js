@@ -10,12 +10,11 @@ import {
   writeBatch, getDoc, getDocs, getDocsFromServer, terminate, clearIndexedDbPersistence, arrayUnion, arrayRemove, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js?v=1.0.133';
-import { normGoal, round2 } from './goals-model.js?v=1.0.133';
 import { collect } from './backup.js?v=1.0.133';
 import { watch } from './watch.js?v=1.0.133';
 import { oddKeys, isPart } from './merge.js?v=1.0.133';
-import { normReminder } from './reminders-model.js?v=1.0.133';
-import { norm, normCats, normEvent, normMonthDay } from './model.js?v=1.0.133';
+import { ITEMS, VALUES, LISTS, MAPS, forEachOf } from './kinds.js?v=1.0.133';
+import { normCats } from './model.js?v=1.0.133';
 
 // These two keys describe the offline cache, which v1 and v2 share on the same site.
 // They are deliberately the same as v1's, so switching accounts in either app wipes the cache once.
@@ -115,36 +114,38 @@ async function checkAccess(u) {
 }
 
 /* ---------- data ---------- */
-const tasksCol = () => collection(db, 'users', current.uid, 'tasks');
-const catsDoc = () => doc(db, 'users', current.uid, 'meta', 'categories');
-const timesCol = () => collection(db, 'users', current.uid, 'tasktimes'); // v2 only: a task's time of day
-const eventsCol = () => collection(db, 'users', current.uid, 'events');   // v2 only
-const goalsCol = () => collection(db, 'users', current.uid, 'goals');     // v2 only: quests' details, habits
-const logsCol = () => collection(db, 'users', current.uid, 'goallog');    // v2 only: daily amounts
-const remsCol = () => collection(db, 'users', current.uid, 'reminders');  // v2 only: reminders + read state
-const monthDaysCol = () => collection(db, 'users', current.uid, 'taskdays'); // v2 only: the day of the month a monthly task is meant for
-const notesCol = () => collection(db, 'users', current.uid, 'latenotes'); // v2 only: "changed without a connection", for the other devices (merge.js)
-const settingsDoc = () => doc(db, 'users', current.uid, 'meta', 'v2prefs'); // v2 only: settings that follow the account
+// Version 1 reads the tasks and the folders. Everything else is v2 only.
+const mine = (...path) => ['users', current.uid, ...path];
+const col = (kind) => collection(db, ...mine((ITEMS[kind] || VALUES[kind]).col));
+const record = (kind, id) => doc(col(kind), String(id));
+const catsDoc = () => doc(db, ...mine('meta', 'categories'));
+const settingsDoc = () => doc(db, ...mine('meta', 'v2prefs')); // settings that follow the account
+const notesCol = () => collection(db, ...mine('latenotes'));   // "changed without a connection", for the other devices (merge.js)
 
 // → [items, { odd: { id: fields that the next patch must write too }, parts: { id: perhaps only a patch }, pendingIds: with a change on its way }]
-function read(kind, snap, normalise) {
+function readItems(kind, snap) {
   const list = [], odd = new Map(), parts = {}, pendingIds = new Set();
   snap.docs.forEach((d) => {
     const raw = d.data();
     if (d.metadata.hasPendingWrites) pendingIds.add(d.id);
     if (isPart(raw)) { parts[d.id] = raw; return; }
-    const n = normalise(kind === 'tasks' ? raw : { ...raw, id: d.id });
+    const n = ITEMS[kind].norm(kind === 'tasks' ? raw : { ...raw, id: d.id });
     const keys = oddKeys(raw, n);
     if (keys.length) odd.set(n.id, keys);
     list.push(n);
   });
   return [list, { odd, parts, pendingIds }];
 }
+// → [{ id: value }, ids with a change on its way]
+function readValues(kind, snap) {
+  const map = {}, waits = new Set();
+  snap.docs.forEach((d) => { const v = VALUES[kind].read(d.data()); if (d.metadata.hasPendingWrites) waits.add(d.id); if (v) map[d.id] = v; });
+  return [map, waits];
+}
 const META = { includeMetadataChanges: true };
-// Live sync. onTasks(list, info) gets the whole normalised list on every change; onCats(items) the folders;
-// onTimes(map) the times of day { taskId: { start, minutes } }. onLost(name, true): a list cannot be read at the moment;
-// what the app has of it stays, and watch.js tries again.
-export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}, onGoals = () => {}, onLogs = () => {}, onReminders = () => {}, onMonthDays = () => {}, onNotes = () => {}, onLost = () => {}) {
+// Live sync: gives every kind of data to `to` (receivers in sync.js), each time it changes. to.lost(name, true): a list
+// cannot be read at the moment; what the app has of it stays, and watch.js tries again.
+export function listen(to) {
   // META: also report when the server confirms the cached copy (otherwise an unchanged list never says "from the
   // server" — a v1 bug fixed the same way). `quiet`: such a report without new content is only for watch.js.
   const on = (name, ref, take, { quiet = false, error = () => {} } = {}) => watch((ok, failed) => {
@@ -155,34 +156,17 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
       first = false;
       take(snap);
     }, () => { error(); failed(); });
-  }, (is) => onLost(name, is));
+  }, (is) => to.lost(name, is));
   const all = [
-    on('tasks', tasksCol, (snap) => {
-      const [list, info] = read('tasks', snap, norm);
-      onTasks(list, { ...info, fromCache: snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites });
-    }),
-    // onCats(list, known): an empty answer from this device's own memory does not mean that the account has no folders.
-    on('categories', catsDoc, (snap) => onCats(normCats(snap.exists() ? snap.data().items : null), snap.exists() || !snap.metadata.fromCache, snap.exists()), { error: () => onCats(normCats(null), false) }),
-    on('times', timesCol, (snap) => {
-      const map = {}, waits = new Set();
-      snap.docs.forEach((d) => { const v = d.data(); if (d.metadata.hasPendingWrites) waits.add(d.id); if (/^\d\d:\d\d$/.test(v.start || '')) map[d.id] = { start: v.start, minutes: Math.max(15, +v.minutes || 60), updated: +v.updated || 0 }; });
-      onTimes(map, waits);
-    }),
-    on('events', eventsCol, (snap) => onEvents(...read('events', snap, normEvent))),
-    on('settings', settingsDoc, (snap) => onSettings(snap.exists() ? snap.data() : null, !snap.metadata.fromCache)),
-    on('goals', goalsCol, (snap) => onGoals(...read('goals', snap, normGoal))),
-    on('goallog', logsCol, (snap) => {
-      const map = {};
-      snap.docs.forEach((d) => { const v = d.data(); if (+v.amount) map[d.id] = round2(+v.amount); });
-      onLogs(map);
-    }, { quiet: true }),
-    on('reminders', remsCol, (snap) => onReminders(...read('reminders', snap, normReminder))),
-    on('monthDays', monthDaysCol, (snap) => {
-      const map = {};
-      snap.docs.forEach((d) => { const v = normMonthDay(d.data()); if (v) map[d.id] = v; });
-      onMonthDays(map);
-    }, { quiet: true }),
-    on('notes', notesCol, (snap) => onNotes(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), { quiet: true }),
+    // folders(list, known): an empty answer from this device's own memory does not mean that the account has no folders.
+    on('categories', catsDoc, (snap) => to.folders(normCats(snap.exists() ? snap.data().items : null), snap.exists() || !snap.metadata.fromCache, snap.exists()), { error: () => to.folders(normCats(null), false) }),
+    ...LISTS.map((kind) => on(kind, () => col(kind), (snap) => {
+      const [list, info] = readItems(kind, snap);
+      to.items(kind, list, { ...info, fromCache: snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites });
+    })),
+    ...MAPS.map((kind) => on(VALUES[kind].part, () => col(kind), (snap) => to.values(kind, ...readValues(kind, snap)), { quiet: !VALUES[kind].told })),
+    on('settings', settingsDoc, (snap) => to.settings(snap.exists() ? snap.data() : null, !snap.metadata.fromCache)),
+    on('notes', notesCol, (snap) => to.notes(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), { quiet: true }),
   ];
   const again = () => all.forEach((w) => w.now());
   addEventListener('online', again);
@@ -191,8 +175,6 @@ export function listen(onTasks, onCats, onTimes, onEvents, onSettings = () => {}
 
 // Saves a job of sync.js. A new item is written as a whole (tasks: all 18 fields — v1 reads missing fields as defaults), a
 // changed one as a patch. Resolves when the server has the change (the local cache updates at once).
-const COL = { tasks: tasksCol, events: eventsCol, goals: goalsCol, reminders: remsCol };
-const NORM = { tasks: norm, events: normEvent, goals: normGoal, reminders: normReminder };
 function patchOps(ref, id, p, odd, item) {
   const v = { id, ...p.set };
   p.gone.forEach((k) => { v[k] = deleteField(); });
@@ -203,20 +185,19 @@ function patchOps(ref, id, p, odd, item) {
   Object.entries(p.drop).forEach(([k, l]) => !(odd || []).includes(k) && out.push((b) => b.set(ref, { [k]: arrayRemove(...l) }, { merge: true })));
   return out;
 }
-export async function write({ items = [], times = [], logs = [], monthDays = [], folders = null, settings = null, note = null }) {
+// What a value writes: the whole record, or the difference of an amount (`add`).
+const valueOp = ({ kind, id, value, at, add, whole }) => (b) => (!value && !VALUES[kind].adds ? b.delete(record(kind, id))
+  : VALUES[kind].adds ? b.set(record(kind, id), { ...VALUES[kind].write(whole ? value : increment(add), id), updated: at }, { merge: true })
+  : b.set(record(kind, id), { ...VALUES[kind].write(value, id), updated: at }));
+export async function write({ items = [], values = [], folders = null, settings = null, note = null }) {
   const ops = [];
   items.forEach((x) => {
-    const ref = doc(COL[x.kind](), String(x.id));
+    const ref = record(x.kind, x.id), { norm } = ITEMS[x.kind];
     if (x.remove) ops.push((b) => b.delete(ref));
-    else if (x.whole) { const n = NORM[x.kind](x.item); ops.push((b) => b.set(ref, n)); }
-    else ops.push(...patchOps(ref, x.id, x.patch, x.odd, NORM[x.kind](x.item)));
+    else if (x.whole) { const n = norm(x.item); ops.push((b) => b.set(ref, n)); }
+    else ops.push(...patchOps(ref, x.id, x.patch, x.odd, norm(x.item)));
   });
-  times.forEach(({ id, value: v, at }) => ops.push((b) => (v ? b.set(doc(timesCol(), String(id)), { start: v.start, minutes: v.minutes, updated: at }) : b.delete(doc(timesCol(), String(id))))));
-  monthDays.forEach(([id, v]) => ops.push((b) => (v ? b.set(doc(monthDaysCol(), String(id)), { day: v.day, at: v.at, updated: Date.now() }) : b.delete(doc(monthDaysCol(), String(id))))));
-  logs.forEach(({ key, prior, amount, whole, remove }) => {
-    const i = key.lastIndexOf('_'), ref = doc(logsCol(), key);
-    ops.push((b) => (remove ? b.delete(ref) : b.set(ref, { goal: key.slice(0, i), date: key.slice(i + 1), amount: whole ? amount : increment(round2(amount - prior)), updated: Date.now() }, { merge: true })));
-  });
+  values.forEach((x) => ops.push(x.remove ? (b) => b.delete(record(x.kind, x.id)) : valueOp(x)));
   if (folders) ops.push((b) => (folders.fresh ? b.set(catsDoc(), { items: arrayUnion(...folders.fresh) }, { merge: true }) : b.set(catsDoc(), { items: folders.all })));
   if (settings && Object.keys(settings).length) ops.push((b) => b.set(settingsDoc(), { ...settings, updated: Date.now() }, { merge: true }));
   if (note) ops.push((b) => b.set(doc(notesCol(), note.id), { at: note.at, items: note.items }));
@@ -233,15 +214,11 @@ export async function dropNotes(ids) {
 
 // Everything of the signed-in user, from the server when online (for backups). → { data, missing }, see backup.js
 export function readAll() {
-  const all = async (col, make = (d) => d.data()) => (await getDocs(col())).docs.map(make);
+  const list = (snap) => snap.docs.map((d) => d.data());
   return collect({
-    tasks: async () => { try { return (await getDocsFromServer(tasksCol())).docs.map((d) => d.data()); } catch { return all(tasksCol); } },
+    ...forEachOf(LISTS, (kind) => async () => list(await getDocs(col(kind)))),
+    tasks: async () => list(await getDocsFromServer(col('tasks')).catch(() => getDocs(col('tasks')))),
+    ...Object.fromEntries(MAPS.map((kind) => [VALUES[kind].part, async () => (await getDocs(col(kind))).docs.map((d) => { const { updated: _, ...v } = d.data(); return { id: d.id, ...v }; })])),
     categories: async () => { const c = await getDoc(catsDoc()); return c.exists() ? c.data().items || [] : []; },
-    events: () => all(eventsCol),
-    goals: () => all(goalsCol),
-    goallog: () => all(logsCol, (d) => ({ id: d.id, ...d.data() })),
-    reminders: () => all(remsCol),
-    times: () => all(timesCol, (d) => ({ id: d.id, start: d.data().start, minutes: d.data().minutes })),
-    monthDays: () => all(monthDaysCol, (d) => ({ id: d.id, day: d.data().day, at: d.data().at })),
   });
 }

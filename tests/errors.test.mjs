@@ -26,20 +26,21 @@ const item = (id, o) => ({ kind: 'tasks', id, whole: true, ...o });
 const ids = (jobs) => jobs.map((j) => j.items.map((x) => x.id).join('+'));
 
 /* ---------- jobs.js ---------- */
+const of = (job, kind) => job.values.filter((x) => x.kind === kind);
 test('what belongs to one item travels together', () => {
-  const job = { items: [item('a'), item('b'), item('t_a', { kind: 'reminders' })], times: [{ id: 'a' }], logs: [{ key: 'b_2026-12-29' }], monthDays: [['a', {}, null]], settings: { holidays: 'off' } };
+  const job = { items: [item('a'), item('b'), item('t_a', { kind: 'reminders' })], values: [{ kind: 'times', id: 'a' }, { kind: 'logs', id: 'b_2026-12-29' }, { kind: 'monthDays', id: 'a' }], settings: { holidays: 'off' } };
   assert.deepEqual(keysOf(job), ['a', 'b', '*settings']);
   const [one, two] = parts(job, (k) => (k === 'a' ? 1 : 0));
-  assert.deepEqual([one.items.length, one.logs.length, one.times.length, one.settings], [1, 1, 0, { holidays: 'off' }]);
-  assert.deepEqual([two.items.map((x) => x.id), two.times.length, two.monthDays.length, two.settings], [['a', 't_a'], 1, 1, null]);
+  assert.deepEqual([one.items.length, of(one, 'logs').length, of(one, 'times').length, one.settings], [1, 1, 0, { holidays: 'off' }]);
+  assert.deepEqual([two.items.map((x) => x.id), of(two, 'times').length, of(two, 'monthDays').length, two.settings], [['a', 't_a'], 1, 1, null]);
 });
 test('a large job is cut, nothing is lost and nothing is sent twice', () => {
-  const job = { items: Array.from({ length: 1000 }, (_, i) => item('i' + i)), logs: Array.from({ length: 600 }, (_, i) => ({ key: `h_${i}` })) };
+  const job = { items: Array.from({ length: 1000 }, (_, i) => item('i' + i)), values: Array.from({ length: 600 }, (_, i) => ({ kind: 'logs', id: `h_${i}` })) };
   const all = parts(job);
-  all.forEach((j) => assert.ok(j.items.length + 2 * j.logs.length <= 450));
+  all.forEach((j) => assert.ok(j.items.length + 2 * j.values.length <= 450));
   assert.equal(new Set(all.flatMap((j) => j.items.map((x) => x.id))).size, 1000);
   assert.equal(all.reduce((n, j) => n + j.items.length, 0), 1000);
-  assert.deepEqual([all.reduce((n, j) => n + j.logs.length, 0), new Set(all.flatMap((j) => j.logs.map((x) => x.key))).size], [600, 600]);
+  assert.deepEqual([all.reduce((n, j) => n + j.values.length, 0), new Set(all.flatMap((j) => j.values.map((x) => x.id))).size], [600, 600]);
 });
 test('an empty job is no job', () => assert.deepEqual(parts({ items: [], settings: {} }), []));
 test('no permission or a full database concerns all items; the pauses grow and end at 2 minutes', () => {
@@ -136,9 +137,9 @@ test('no permission: the job is not cut, and it goes when the connection comes b
 });
 test('a large save, one part fails: amounts of the other parts do not count twice', async () => {
   await start([]);
-  sync.receiveLogs({});
+  sync.receiveValues('logs', {});
   const amount = {}; let first = true;
-  answer = (j) => { if (j.logs.length && first) { first = false; return no('permission-denied'); } j.logs.forEach((l) => { amount[l.key] = (amount[l.key] || 0) + l.amount - l.prior; }); return Promise.resolve(); };
+  answer = (j) => { if (j.values.length && first) { first = false; return no('permission-denied'); } j.values.forEach((l) => { amount[l.id] = (amount[l.id] || 0) + l.add; }); return Promise.resolve(); };
   const logs = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`h${i}_2026-12-28`, 10]));
   sync.apply({ logs });
   await wait(300);

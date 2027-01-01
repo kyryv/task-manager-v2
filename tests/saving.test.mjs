@@ -145,3 +145,8 @@ test('the file has the format of version 1, with every list', () => {
   assert.deepEqual(Object.keys(f), ['app', 'version', 'exported', 'categories', 'tasks', 'events', 'goals', 'goallog', 'reminders', 'times', 'monthDays', 'settings']);
   assert.deepEqual([f.app, f.version, f.tasks, f.events], ['task-manager', 2, [1], []]);
 });
+test('every kind of data (kinds.js) has a place in the backup file and in the store', async () => {
+  const { LISTS, MAPS, VALUES } = await load('kinds');
+  assert.deepEqual([...PARTS].sort(), ['categories', ...LISTS, ...MAPS.map((k) => VALUES[k].part)].sort());
+  LISTS.forEach((k) => assert.ok(Array.isArray(state[k]), k)); MAPS.forEach((k) => assert.equal(typeof state[k], 'object', k));
+});

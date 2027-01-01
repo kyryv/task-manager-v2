@@ -6,15 +6,15 @@
 // The rule: an item that was changed after the step (on another device, in version 1) stays as it is. Undo never
 // writes old text over newer text.
 import { undoItem, undoKeys } from './model.js?v=1.0.133';
+import { VALUES, LISTS, MAPS, forEachOf } from './kinds.js?v=1.0.133';
 
 export const MAX_STEPS = 20;
-const LISTS = ['tasks', 'events', 'goals', 'reminders'];
-const MAPS = ['times', 'logs', 'monthDays'];
 // These change by themselves and say nothing about what the user did.
 const SOFT = ['updated', 'readUntil', 'snoozeUntil'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const sameTime = (a, b) => (a && b ? a.start === b.start && a.minutes === b.minutes : !a && !b);
-const sameValue = { times: sameTime, logs: (a, b) => (a || 0) === (b || 0), monthDays: (a, b) => (a && b ? a.day === b.day && a.at === b.at : !a && !b) };
+const sameValue = (kind, a, b) => VALUES[kind].same(a, b), none = (kind) => VALUES[kind].none;
+// The item that a pair belongs to: its own id, or the task of a reminder, a time, an amount …
+const ownerOf = (kind, x) => (VALUES[kind] ? VALUES[kind].owner(x) : kind === 'reminders' ? x.target || x.id : x.id);
 const differs = (a, b, skip) => [...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !skip.includes(k) && !same(a[k], b[k]));
 
 // Was something that this step changed changed again since then? Other fields do not count: they are kept anyway.
@@ -22,7 +22,7 @@ export const changedSince = (before, after, now) => undoKeys(before, after).some
 
 export function isEmpty(s) {
   if (s.run) return false;
-  return !LISTS.some((k) => (s[k] || []).some(([b, a]) => differs(b, a, SOFT))) && !MAPS.some((k) => Object.values(s[k] || {}).some(([b, a]) => !sameValue[k](b, a)))
+  return !LISTS.some((k) => (s[k] || []).some(([b, a]) => differs(b, a, SOFT))) && !MAPS.some((k) => Object.values(s[k] || {}).some(([b, a]) => !sameValue(k, b, a)))
     && !(s.folders && !same(...s.folders)) && !Object.values(s.added || {}).some((l) => l.length);
 }
 // Two steps as one: `a` first, then `b`.
@@ -91,15 +91,14 @@ export const history = makeHistory();
 // gone: ids to remove completely, trashed: added items that were changed since (they go to Trash), kept: how many
 // items stay because they were changed since, did: false when nothing is left to undo }
 export function planUndo(step, st, now = Date.now()) {
-  const out = { tasks: [], events: [], goals: [], reminders: [], times: {}, logs: {}, monthDays: {}, folders: null, gone: { tasks: [], events: [], goals: [] }, trashed: 0, kept: 0, did: false };
+  const out = { ...forEachOf(LISTS, () => []), ...forEachOf(MAPS, () => ({})), folders: null, gone: { tasks: [], events: [], goals: [] }, trashed: 0, kept: 0, did: false };
   const maps = Object.fromEntries(LISTS.map((k) => [k, new Map((st[k] || []).map((x) => [x.id, x]))]));
   // One item can have a pair here, a time and an amount: they go back together or not at all.
-  const owner = { tasks: (x) => x.id, events: (x) => x.id, goals: (x) => x.id, reminders: (x) => x.target || x.id, times: (k) => k, monthDays: (k) => k, logs: (k) => k.slice(0, k.lastIndexOf('_')) };
   const stay = new Set();
   // An item that was deleted forever meanwhile: its time, reminder and amounts are gone too and must not come back alone.
   const exists = (id) => maps.tasks.has(id) || maps.events.has(id) || maps.goals.has(id);
-  LISTS.forEach((k) => (step[k] || []).forEach(([b, a]) => { const n = maps[k].get(b.id); if (!n || changedSince(b, a, n)) stay.add(owner[k](b)); }));
-  MAPS.forEach((k) => Object.entries(step[k] || {}).forEach(([id, [, a]]) => { if (!exists(owner[k](id)) || !sameValue[k]((st[k] || {})[id], a)) stay.add(owner[k](id)); }));
+  LISTS.forEach((k) => (step[k] || []).forEach(([b, a]) => { const n = maps[k].get(b.id); if (!n || changedSince(b, a, n)) stay.add(ownerOf(k, b)); }));
+  MAPS.forEach((k) => Object.entries(step[k] || {}).forEach(([id, [, a]]) => { if (!exists(ownerOf(k, id)) || !sameValue(k, (st[k] || {})[id], a)) stay.add(ownerOf(k, id)); }));
 
   // Items that the step added.
   const added = step.added || {}, trash = new Set();
@@ -114,7 +113,7 @@ export function planUndo(step, st, now = Date.now()) {
     if ((k === 'tasks' && recordStays) || (k === 'events' && datesStay)) { stay.add(a.id); return; } // with its reminder
     const used = stay.has(a.id) || differs(a, n, [...SOFT, 'order'])
       || (k !== 'goals' && st.tasks.some((x) => x.parent === a.id && !isNew.has(x.id)))
-      || (k === 'goals' && Object.keys(st.logs || {}).some((x) => owner.logs(x) === a.id && !(step.logs || {})[x]));
+      || (k === 'goals' && Object.keys(st.logs || {}).some((x) => ownerOf('logs', x) === a.id && !(step.logs || {})[x]));
     stay.delete(a.id);
     if (!used) { out.gone[k].push(a.id); return; }
     trash.add(a.id);
@@ -125,14 +124,12 @@ export function planUndo(step, st, now = Date.now()) {
 
   const free = (id) => !stay.has(id) && !trash.has(id), goneNow = new Set(Object.values(out.gone).flat());
   LISTS.forEach((k) => (step[k] || []).forEach(([b, a]) => {
-    if (!free(owner[k](b)) || (k !== 'tasks' && goneNow.has(owner[k](b)))) return; // the reminder and the quest details of a removed item go with it
+    if (!free(ownerOf(k, b)) || (k !== 'tasks' && goneNow.has(ownerOf(k, b)))) return; // the reminder and the quest details of a removed item go with it
     const n = maps[k].get(b.id), x = undoItem(b, a, n);
     SOFT.forEach((f) => { if (f in n && !same(n[f], a[f])) x[f] = n[f]; });
     out[k].push({ ...x, updated: now });
   }));
-  Object.entries(step.times || {}).forEach(([id, [b]]) => { if (free(id)) out.times[id] = b || null; });
-  Object.entries(step.monthDays || {}).forEach(([id, [b]]) => { if (free(id)) out.monthDays[id] = b || null; });
-  Object.entries(step.logs || {}).forEach(([k, [b]]) => { if (free(owner.logs(k))) out.logs[k] = b || 0; });
+  MAPS.forEach((k) => Object.entries(step[k] || {}).forEach(([id, [b]]) => { if (free(ownerOf(k, id))) out[k][id] = b || none(k); }));
 
   if (step.folders) {
     const gone = new Set([...out.gone.tasks, ...out.gone.events, ...out.gone.goals]);
@@ -159,13 +156,13 @@ export function stepsFor(id, steps, tasks) {
     steps.forEach((s) => ['tasks', 'events'].forEach((k) => { if (touches(s, k)) ((s.added || {})[k] || []).forEach((x) => ids.add(x.id)); }));
   }
   const own = (list, idOf = (x) => x.id) => (list || []).filter(([b]) => ids.has(idOf(b)));
-  const keys = (map, idOf = (k) => k) => Object.fromEntries(Object.entries(map || {}).filter(([k]) => ids.has(idOf(k))));
+  const keys = (map, idOf) => Object.fromEntries(Object.entries(map || {}).filter(([k]) => ids.has(idOf(k))));
   return steps.filter((s) => !s.run).map((s) => ({
     label: s.label,
     // Moving a step up or down gives its neighbours new places: they go back with it.
     tasks: touches(s, 'tasks') ? s.tasks.filter(([b, a]) => ids.has(b.id) || !differs(b, a, [...SOFT, 'order'])) : [],
     events: own(s.events), goals: own(s.goals), reminders: own(s.reminders, (r) => r.target),
-    times: keys(s.times), monthDays: keys(s.monthDays), logs: keys(s.logs, (k) => k.slice(0, k.lastIndexOf('_'))), folders: null,
+    ...forEachOf(MAPS, (k) => keys(s[k], (x) => ownerOf(k, x))), folders: null,
     added: Object.fromEntries(['tasks', 'events', 'goals'].map((k) => [k, ((s.added || {})[k] || []).filter((x) => ids.has(x.id))])),
   })).filter((s) => !isEmpty(s));
 }
@@ -196,8 +193,8 @@ export function planDiscard(id, steps, st, now = Date.now()) {
     }) : [];
   });
   MAPS.forEach((k) => {
-    const a = st[k] || {}, b = cur[k] || {}, owner = (x) => (k === 'logs' ? x.slice(0, x.lastIndexOf('_')) : x);
-    out[k] = Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].filter((x) => !gone.has(owner(x)) && !sameValue[k](a[x], b[x])).map((x) => [x, b[x] || (k === 'logs' ? 0 : null)]));
+    const a = st[k] || {}, b = cur[k] || {};
+    out[k] = Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].filter((x) => !gone.has(ownerOf(k, x)) && !sameValue(k, a[x], b[x])).map((x) => [x, b[x] || none(k)]));
   });
   out.did = LISTS.some((k) => out[k].length) || MAPS.some((k) => Object.keys(out[k]).length);
   return out;
