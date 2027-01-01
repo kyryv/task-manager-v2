@@ -141,6 +141,7 @@ export function receiveSettings(obj, sure = false) {
 }
 // Replace the folder list (v1's categories document; v2 adds parent + icon, which v1 keeps).
 export function setFolders(list) { dirtyCats = true; set({ folders: normCats(list) }); queue(); }
+
 // The values of one kind, as the database has them: { id: value }. A change made here goes on top.
 export function receiveValues(kind, map, pendingIds = new Set()) {
   const v = V[kind], { adds, plain, told } = VALUES[kind], out = {}, was = v.base;
@@ -164,14 +165,17 @@ export const receivers = {
 export function apply(changes = {}) {
   const next = {};
   LISTS.forEach((kind) => {
-    const k = K[kind], list = changes[kind] || [], byId = new Map(state[kind].map((x) => [x.id, x]));
+    const k = K[kind], list = changes[kind] || [];
+    next[kind] = state[kind];
+    if (!list.length) return;
+    const byId = new Map(state[kind].map((x) => [x.id, x]));
     list.forEach((x) => {
       const n = ITEMS[kind].norm(x);
       byId.set(n.id, n); mine.set(n.id, n.updated); purged.delete(n.id);
       if (kind === 'tasks' && !state.loaded) early.add(n.id);
       k.dirty.add(n.id); k.removed.delete(n.id);
     });
-    next[kind] = list.length ? [...byId.values()] : state[kind];
+    next[kind] = [...byId.values()];
   });
   MAPS.forEach((kind) => {
     const v = V[kind], ids = Object.keys(changes[kind] || {});

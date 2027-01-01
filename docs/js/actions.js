@@ -3,7 +3,7 @@
 import { state, savePrefs } from './state.js?v=1.0.133';
 import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.133';
 import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.133';
-import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, normMonthDay, ymd } from './model.js?v=1.0.133';
+import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, ymd } from './model.js?v=1.0.133';
 import { ask as askFor, askKind, askOf, asksFor, ASK_KINDS, canAsk, attach, comesBack, completeNeed, follow, gone, missedNeed, needFor, repeatFor, split, waitsFor, wentWith, withNeed, NEEDS_MAX } from './needs.js?v=1.0.133';
 import { parseNeed } from './parse.js?v=1.0.133';
 import { joinNotes } from './merge.js?v=1.0.133';
@@ -13,7 +13,7 @@ import { VALUES, MAPS, forEachOf } from './kinds.js?v=1.0.133';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.133';
 import { normGoal, newQuestGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.133';
 import { normReminder } from './reminders-model.js?v=1.0.133';
-import { addMinutes, isTime, plural, short, toMin } from './helpers.js?v=1.0.133';
+import { addMinutes, plural, short, toMin } from './helpers.js?v=1.0.133';
 import { eventById, folderById, goalById, goalsById, isInside, taskById } from './lookup.js?v=1.0.133';
 
 const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.now()) - 1;
