@@ -11,6 +11,7 @@ A one-screen dashboard for tasks, deadlines, events, quests and habits. It runs 
 - **Day:** late items, deadlines, tasks and habits of a day, next to a schedule with times.
 - **Calendar:** a month with tasks, deadlines, events and Czech public holidays.
 - **Folders:** your folders in up to 3 levels, and Inbox, Quests, Habits, Done, Trash and Settings.
+- **Steps:** a task can have steps, and steps of steps, shown as a tree.
 - **Quests:** goals that you finish once, with steps or a number (12 / 20 clients). Up to 3 in Focus, and a Trophy shelf.
 - **Habits:** an amount per day or per week, with a chart.
 - **Events:** online, offline and birthdays.
