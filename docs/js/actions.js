@@ -10,17 +10,24 @@ import { joinNotes } from './merge.js?v=1.0.134';
 import { showToast } from './toast.js?v=1.0.134';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.134';
 import { VALUES, MAPS, DETAILS, detailKey, forEachOf } from './kinds.js?v=1.0.134';
-import { canLink, isAbove, linkKey, mainOf, mainsOf, notNeeded, orderIn } from './steps.js?v=1.0.134';
+import { canLink, dayOf, isAbove, linkKey, mainOf, mainsOf, notNeeded, orderIn, stepOf } from './steps.js?v=1.0.134';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.134';
 import { normGoal, newQuestGoal, isGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.134';
 import { normReminder } from './reminders-model.js?v=1.0.134';
 import { addMinutes, plural, short, toMin } from './helpers.js?v=1.0.134';
-import { canWriteNew, eventById, folderById, goalById, goalsById, isInside, mainTasks, stepsIn, taskById } from './lookup.js?v=1.0.134';
+import { canWriteNew, eventById, folderById, goalById, goalsById, isInside, mainTasks, stepsIn, taskById, tooLateFor } from './lookup.js?v=1.0.134';
 
 const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.now()) - 1;
 // New steps go to the end of their task's list.
 const endOrder = (parentId) => stepsIn(parentId).reduce((m, x) => Math.max(m, orderIn(x, parentId, state.links)), 0) + 1;
 
+// Steps that come after their main task through this change, in words for its message. `was`: the ones from before.
+const lateSteps = () => state.tasks.filter((t) => t.status === 'active' && mainsOf(t, state.links).length && tooLateFor(t));
+function lateNote(was, changed) {
+  const now = lateSteps().filter((t) => !was.has(t.id) || (changed.has(t.id) && dayOf(t) !== was.get(t.id))); if (!now.length) return '';
+  const m = tooLateFor(now[0]); // one step: say which task; if that one was moved, the step is the news
+  return now.length > 1 ? ` · ${now.length} steps are after their main task` : changed.has(now[0].id) ? ` · that is after “${short(m.title, 30)}” (${formatDay(dayOf(m), state.today)})` : ` · its step “${short(now[0].title, 30)}” is later (${formatDay(dayOf(now[0]), state.today)})`;
+}
 // Run `make()` → { tasks: [new versions], times, monthDays: {id: value|null}, added: [task ids], events, addedEvents: [ids],
 // folders: [whole new folder list], goals, goalsWere: [goals that were not saved before, as they looked], logs, reminders }
 // and show `msg` with Undo. Without `msg` it is a quiet save, which Ctrl+Z still takes back: `label` says what it was,
@@ -39,8 +46,10 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
   const valuesBefore = forEachOf(MAPS, (kind) => Object.fromEntries(Object.keys(res[kind] || {}).map((id) => [id, state[kind][id] || VALUES[kind].none])));
   const eventsBefore = events.filter((e) => !addedEvents.includes(e.id)).map((e) => eventById(e.id) || normEvent({ ...e, status: 'deleted' }));
   const foldersBefore = folders ? state.folders.map((f) => ({ ...f })) : null;
+  const lateWas = msg && (tasks.length || res.links) ? new Map(lateSteps().map((t) => [t.id, dayOf(t)])) : null;
   if (folders) setFolders(folders);
   apply(res);
+  const shown = lateWas ? msg + lateNote(lateWas, new Set([...tasks.map((t) => t.id), ...Object.keys(res.links || {}).map(stepOf)])) : msg;
   // Pairs of [before, after] per item; at Undo each one is compared with the item as it is then.
   const pairs = (list, all) => list.map((b) => [b, all.find((x) => x.id === b.id)]).filter(([, a]) => a);
   const pick = (ids, all) => ids.map((id) => all.find((x) => x.id === id)).filter(Boolean);
@@ -51,7 +60,7 @@ async function change(make, msg, extra, { label = msg, key = '', pause } = {}) {
     folders: folders ? [foldersBefore, state.folders.map((f) => ({ ...f }))] : null,
     added: { tasks: pick(added, state.tasks), events: pick(addedEvents, state.events), goals: pick(newHabits, state.goals) },
   });
-  if (msg) showToast(state.refused ? `${msg} · not saved yet` : msg, step && (() => undoStep(step)), extra);
+  if (msg) showToast(state.refused ? `${shown} · not saved yet` : shown, step && (() => undoStep(step)), extra);
   return { ...res, step };
 }
 

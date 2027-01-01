@@ -11,7 +11,7 @@ import { habitsForDay } from './goals.js?v=1.0.134';
 import { isQuest } from './goals-model.js?v=1.0.134';
 import { hasReminder } from './reminders.js?v=1.0.134';
 import { missedNeed } from './needs.js?v=1.0.134';
-import { needsOn, needCls, needMark, needWords, statusIcon } from './needview.js?v=1.0.134';
+import { needsOn, needCls, needMark, needWords, lateMark, statusIcon } from './needview.js?v=1.0.134';
 import { openEditor } from './editor.js?v=1.0.134';
 import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.134';
 import { detailOf, folderById, goalsById, mainTasks, neededFor, taskById } from './lookup.js?v=1.0.134';
@@ -47,6 +47,7 @@ function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {
     place && `<a class="m golink" href="${esc(mapLink(place))}" target="_blank" rel="noopener noreferrer" title="${esc(place)} · open in Google Maps" aria-label="Open “${esc(place)}” in Google Maps">${icon('offline', 16)}</a>`,
     link && `<a class="m golink" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="${esc(link)}" aria-label="Open the link of “${esc(t.title)}”">${icon('link', 16)}</a>`,
     mains.length && `<span class="m par" title="Step of ${mains.map((m) => `“${esc(m.title)}”`).join(' and ')}">↳ ${esc(mains[0].title)}${mains.length > 1 ? ` +${mains.length - 1}` : ''}</span>`,
+    lateMark(t),
     ev && `<span class="m par" title="Needed for “${esc(ev.title)}”">↳ ${esc(ev.title)}</span>`,
     folderMark(t),
     dateLabel && `<span class="m d ${dateCls}">${esc(dateLabel)}</span>`,

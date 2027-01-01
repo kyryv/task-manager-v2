@@ -13,7 +13,9 @@ import { toggleWithHamster } from './hamster.js?v=1.0.134';
 import { addStep, toolBtn, folderChip, paintTools, openMenu, clockChange } from './edmenu.js?v=1.0.134';
 import { makeEditor, onlyTyped, sheetHead, typedNew, typedTitle } from './sheet.js?v=1.0.134';
 import { addMinutes, esc, radios, short } from './helpers.js?v=1.0.134';
-import { canWriteNew, detailOf, eventById, folderById, goalsById, mainTasks, neededFor, stepsIn, taskById } from './lookup.js?v=1.0.134';
+import { canWriteNew, detailOf, eventById, folderById, goalsById, mainTasks, neededFor, stepsIn, taskById, tooLateFor } from './lookup.js?v=1.0.134';
+import { dayOf, lateFields } from './steps.js?v=1.0.134';
+import { mainDay } from './needview.js?v=1.0.134';
 
 const sheet = document.getElementById('editor');
 
@@ -94,7 +96,7 @@ function moreHtml(t) {
 function sigOf(t) {
   const mark = (k) => k.id + k.status + k.title + k.date + k.due, tree = (id, depth) => stepsIn(id).map((k) => mark(k) + mainTasks(k).length + (depth ? tree(k.id, depth - 1) : '')).join('|');
   const ev = neededFor(t);
-  return [ev ? [asksFor(ev, t), ev.title, ev.date, ev.repeat, waitsFor(ev, t, state.today), leadOf(ev, t, state.today)].join() : '', t.date, t.due, t.repeat, t.cat, t.status, mainTasks(t).map(mark).join('|'), JSON.stringify(state.times[t.id] || null), tree(t.id, 2), state.folders.length, !!detailOf(t.id, 'place'), !!detailOf(t.id, 'link')].join('·');
+  return [ev ? [asksFor(ev, t), ev.title, ev.date, ev.repeat, waitsFor(ev, t, state.today), leadOf(ev, t, state.today)].join() : '', t.date, t.due, t.repeat, t.cat, t.status, mainTasks(t).map(mark).join('|'), dayOf(tooLateFor(t) || t), JSON.stringify(state.times[t.id] || null), tree(t.id, 2), state.folders.length, !!detailOf(t.id, 'place'), !!detailOf(t.id, 'link')].join('·');
 }
 function html(t) {
   if (t.date || t.due) wantDue = '';
@@ -115,7 +117,7 @@ function html(t) {
       </div></div>
       ${asksDue(t) ? '<p class="note need" id="edNeed" role="status">Pick a due date to make this a deadline.</p>' : ''}
       ${other ? `<p class="note">${kind === 'due' ? 'Also planned for' : 'Also has a deadline:'} ${formatDay(other, state.today)} · <button type="button" class="linkbtn" data-dropother>Remove</button></p>` : ''}
-      ${ev ? eventHtml(t, ev) : warnHtml(t, mains)}
+      ${ev ? eventHtml(t, ev) : ''}${warnHtml(t)}
       ${moreHtml(t)}
       <div class="fld"><span id="stepsLbl">Steps</span>${stepsField('ed', 'aria-labelledby="stepsLbl"')}</div>
       <label class="fld"><span>Notes</span><textarea id="edDesc" rows="4" maxlength="5000">${esc(t.desc)}</textarea></label>
@@ -124,11 +126,12 @@ function html(t) {
       ${t.status === 'deleted' ? '' : `<button type="button" class="btn" data-done>${t.status === 'done' ? 'Reopen' : ev && asksFor(ev, t) ? `${icon(asksFor(ev, t) === 'time' ? 'time' : 'offline', 16)}Set the ${asksFor(ev, t)}` : `${icon('check', 16)}Complete`}</button>`}
       <button type="button" class="btn primary" id="edClose" data-close>Close</button></div>`;
 }
-function warnHtml(t, mains) {
-  const parent = mains.filter((m) => m.due && m.status === 'active').sort((a, b) => a.due.localeCompare(b.due))[0]; // the one that needs it first
-  if (!parent || !t.due || t.due <= parent.due) return '';
-  return `<div class="warn" role="note">${icon('help', 16)}<span>This is due after its main task (“${esc(parent.title)}”, due ${formatDay(parent.due, state.today)}).</span>
-    <button type="button" class="chip" data-fixdue="${parent.due}">Set to ${formatDay(parent.due, state.today)}</button></div>`;
+// The step is after its main task. No button for a day that is over: the main task itself is late then.
+function warnHtml(t) {
+  const m = tooLateFor(t); if (!m) return '';
+  const day = dayOf(m), when = formatDay(day, state.today), due = t.due > day;
+  return `<div class="warn after" role="note">${icon('after', 16)}<span>This is ${due ? 'due' : 'planned'} after its main task (“${esc(m.title)}”, ${mainDay(m)}).</span>
+    ${day < state.today ? '' : `<button type="button" class="chip" data-fixlate="${day}">Set to ${when}</button>`}</div>`;
 }
 // A requirement: how its day belongs to the event.
 function eventHtml(t, ev) {
@@ -163,6 +166,7 @@ async function click(b, e) {
     update(id, kind === 'date' ? { due: day || t.due, date: '' } : { date: day || t.date, due: '' }, `“${short(t.title)}” is now a ${kind === 'date' ? 'deadline' : 'task'}`);
   } else if (b.hasAttribute('data-noday')) setDay(id, kind, '');
   else if (b.hasAttribute('data-dropother')) update(id, kind === 'due' ? { date: '' } : { due: '' }, kind === 'due' ? 'Date removed' : 'Deadline removed');
+  else if (b.dataset.fixlate) { const day = b.dataset.fixlate; update(id, Object.fromEntries(lateFields(t, day).map((k) => [k, day])), `${t.due > day ? 'Deadline' : 'Planned for'} ${formatDay(day, state.today)} · “${short(t.title)}”`); }
   else if (b.dataset.fixdue) setDay(id, kind, b.dataset.fixdue);
   else if (b.dataset.gotoevent) { const ev = neededFor(t); if (ev) sheet.dispatchEvent(new CustomEvent('open-event', { detail: { id: ev.id, day: waitsFor(ev, t, state.today) || '' } })); }
   else if (b.dataset.stepdone) toggleWithHamster(b.dataset.stepdone);

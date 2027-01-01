@@ -47,4 +47,20 @@ export function notNeeded(list, roots, find, links) {
   }
   return [...go.values()];
 }
+
+/* ---------- a step after its main task ---------- */
+export const dayOf = (t) => t.due || t.date; // the day by which a main task needs its steps
+// The open task that sets the last day for the steps of `m`: itself, or if it has no day, the earliest one that it is a step of.
+function limitOf(m, find, links, seen) {
+  if (!m || m.status !== 'active' || seen.has(m.id)) return null;
+  return dayOf(m) ? m : earliest(m, find, links, new Set([...seen, m.id]));
+}
+const earliest = (t, find, links, seen) => mainsOf(t, links).map((id) => limitOf(find(id), find, links, seen)).filter(Boolean).sort((a, b) => dayOf(a).localeCompare(dayOf(b)))[0] || null;
+// Is an open step planned or due after the day of its main task? → that task (of several, the one that needs it first), or null
+export function lateFor(t, find, links) {
+  if (t.status !== 'active' || !dayOf(t)) return null;
+  const m = earliest(t, find, links, new Set([t.id]));
+  return m && lateFields(t, dayOf(m)).length ? m : null;
+}
+export const lateFields = (t, day) => ['date', 'due'].filter((k) => t[k] > day);
 // ?v=1.0.134 (sw.js checks it)

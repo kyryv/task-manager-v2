@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { completeChanges, homesFor, isRoot, norm, normEvent, progressOf, skipChanges, stepsInOrder, stepsOf } from '../docs/js/model.js';
-import { canLink, isAbove, linkKey, mainOf, mainsOf, notNeeded, orderIn, stepOf } from '../docs/js/steps.js';
+import { canLink, isAbove, linkKey, mainOf, lateFields, lateFor, mainsOf, notNeeded, orderIn, stepOf } from '../docs/js/steps.js';
 import { isGoal, nextStep, questProgress } from '../docs/js/goals-model.js';
 import { recordsOf, VALUES } from '../docs/js/kinds.js';
 import { planDiscard, planUndo } from '../docs/js/undo.js';
@@ -93,4 +93,21 @@ test('Undo of a new task that got a step since: it goes to Trash, not away for g
 test('a part of a quest is a goal too', () => {
   const gm = new Map([['paint', { id: 'paint', type: 'quest', state: 'active' }]]);
   assert.deepEqual([isGoal(paint, gm), isGoal(tape, gm), isGoal(undefined, gm)], [true, false, false]);
+});
+test('a step after its main task: plan or deadline, against the deadline of the main task or else its plan', () => {
+  const late = (main, step, more = {}) => { const list = put(all, { ...room, ...main }, { ...paint, ...step }, { ...fence, ...more }); return lateFor(list.find((t) => t.id === 'paint'), find(list), links)?.id || ''; };
+  const D = (n) => `2027-01-${String(n).padStart(2, "0")}`;
+  for (const a of ['date', 'due']) for (const b of ['date', 'due']) assert.deepEqual([late({ [a]: D(10) }, { [b]: D(11) }), late({ [a]: D(10) }, { [b]: D(10) })], ['room', ''], a + b);
+  assert.equal(late({ date: D(10), due: D(20) }, { date: D(15) }), ''); // the deadline counts
+  assert.equal(late({ due: D(10) }, { date: D(9), due: D(12) }), 'room');
+  assert.deepEqual(lateFields({ date: D(9), due: D(12) }, D(10)), ['due']);
+  assert.equal(late({}, { date: D(11) }), ''); assert.equal(late({ due: D(10) }, {}), '');
+  assert.equal(late({ due: D(20) }, { date: D(11) }, { date: D(10) }), 'fence'); // the one that needs it first
+  assert.equal(late({ due: D(10), status: 'done' }, { date: D(11) }), ''); assert.equal(late({ due: D(10) }, { date: D(11), status: 'done' }), '');
+});
+test('a main task without a day passes on the day of the one above it; a circle ends', () => {
+  const list = [task('top', { due: '2027-01-10' }), task('mid', { parent: 'top' }), task('low', { parent: 'mid', date: '2027-01-12' })], low = list[2];
+  assert.equal(lateFor(low, find(list), {})?.id, 'top');
+  assert.equal(lateFor(low, find(put(list, { ...list[1], date: '2027-01-13' })), {}), null); // then the middle one is the late one
+  assert.equal(lateFor(low, find([{ ...list[0], due: '', parent: 'mid' }, list[1], low]), {}), null);
 });

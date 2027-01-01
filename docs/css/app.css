@@ -1394,6 +1394,10 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .edmenu:has([role="menuitem"]), .edmenu:has(.edmenu-find) { grid-template-columns: minmax(0, 1fr); }
 .edmenu-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; align-content: start; min-height: 0; max-height: 330px; overflow: auto; }
 @media (pointer: coarse) { .edmenu-find { font-size: 16px; } }
+/* A step after its main task */
+.after { color: var(--soon); }
+.row .after, .trow .rb.after { display: inline-flex; flex: none; color: var(--soon); }
+.warn.after { color: var(--text); border-color: var(--soon); flex-wrap: nowrap; } .warn.after > svg { flex: none; color: var(--soon); } .warn.after .chip { flex: none; }
 /* Place and link of a task */
 .morechips { display: flex; flex-wrap: wrap; gap: 6px; }
 .morechips:empty { display: none; }

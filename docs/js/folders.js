@@ -9,7 +9,7 @@ import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, impor
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.134';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.134';
 import { isGoal, isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.134';
-import { fold, foldBtn, isFolded, needsOn, needCls, needMark, sharedMark, statusIcon } from './needview.js?v=1.0.134';
+import { fold, foldBtn, isFolded, lateMark, needsOn, needCls, needMark, sharedMark, statusIcon } from './needview.js?v=1.0.134';
 import { neededBy, notNeeded } from './steps.js?v=1.0.134';
 import { hasReminder } from './reminders.js?v=1.0.134';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.134';
@@ -161,7 +161,7 @@ function taskRow(t, depth = 0, { when, under = '', deep = false } = {}) {
     else if (t.repeat) info = `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(t.repeat))}</span>`;
   }
   if (info && !info.startsWith('<')) info = `<span class="wt">${info}</span>`; // long labels shorten with "…"; the bell stays visible
-  info += sharedMark(t, under);
+  info += lateMark(t) + sharedMark(t, under);
   if (t.status === 'active' && hasReminder('task', t)) info += `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`;
   const open = (quest ? `data-editquest="${esc(t.id)}"` : `data-open="${esc(t.id)}"`)
     + (quest && t.kind !== 'count' && t.status === 'active' ? `${sub ? '' : ' data-drop="quest"'} data-quest-id="${esc(t.id)}"` : '');

@@ -1,7 +1,7 @@
 // Finds things in the store by their id, and the rules for folders inside folders. It reads the store and changes nothing.
 import { state } from './state.js?v=1.0.134';
 import { findIn, stepsInOrder } from './model.js?v=1.0.134';
-import { mainsOf } from './steps.js?v=1.0.134';
+import { lateFor, mainsOf } from './steps.js?v=1.0.134';
 import { WRITE_NEW, detailKey } from './kinds.js?v=1.0.134';
 
 /* ---------- by id (undefined = there is none) ---------- */
@@ -21,6 +21,8 @@ export const stepsIn = (id) => stepsInOrder(id, state.tasks, state.links);
 // What a task is a step of: the tasks that are still there, and the event that needs it
 export const mainTasks = (t) => mainsOf(t, state.links).map(taskById).filter((m) => m && m.status !== 'deleted');
 export const neededFor = (t) => { const e = t.parent && !taskById(t.parent) ? eventById(t.parent) : null; return e && e.status !== 'deleted' ? e : null; };
+// The main task whose day is before the day of this step, or null
+export const tooLateFor = (t) => lateFor(t, taskById, state.links);
 export const detailOf = (id, what) => (state.details[detailKey(id, what)] || { text: '' }).text;
 export const canWriteNew = () => WRITE_NEW || state.demo;
 

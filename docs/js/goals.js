@@ -20,7 +20,7 @@ import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.134';
 import { loadPrefs } from './state.js?v=1.0.134';
 import { esc, plural, TABLE_HEAD } from './helpers.js?v=1.0.134';
 import { folderById, goalById, goalsById, isInside, stepsIn, taskById } from './lookup.js?v=1.0.134';
-import { foldBtn, isFolded, sharedMark } from './needview.js?v=1.0.134';
+import { foldBtn, isFolded, lateMark, sharedMark } from './needview.js?v=1.0.134';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const PACE_IC = { achieved: ['trophy', 'ok'], reached: ['check', 'ok'], ontrack: ['check', 'ok'], behind: ['time', 'soon'], overdue: ['overdue', 'overdue'], nodate: ['quest', 'muted'] };
@@ -80,14 +80,14 @@ function questRow({ t, g }, depth = 0, under = '') {
     ${won ? `<span class="check ok" title="${PACE_LABEL[pace.status]}">${icon('trophy', 16)}</span>`
       : (depth < 4 && foldBtn(t, pcls)) || `<button type="button" class="check ${pcls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon('quest', 16)}</button>`}
     <span class="title">${fmark(t.cat)}${esc(t.title)}</span><span class="wc ${pace.status === 'overdue' ? 'overdue' : ''}">${when}</span>
-    <span class="wi ${paused ? '' : pcls}"><span class="wt">${info}</span>${sharedMark(t, under)}${bump}</span></li>`];
+    <span class="wi ${paused ? '' : pcls}"><span class="wt">${info}</span>${lateMark(t)}${sharedMark(t, under)}${bump}</span></li>`];
   if (!won && t.kind !== 'count' && depth < 4 && !isFolded(t.id)) {
     stepsIn(t.id).filter((x) => x.status === 'active').forEach((st) => {
       if (isSubQuest(st, goalsById())) { rows.push(questRow({ t: st, g: questGoal(st, goalsById()) }, depth + 1, t.id)); return; }
       const d = st.due || st.date;
       rows.push(`<li class="trow step" style="--depth:${depth + 1}" data-open="${esc(st.id)}" data-drag-id="${esc(st.id)}" data-drop="steprow" data-row-id="${esc(st.id)}" data-under="${esc(t.id)}" tabindex="0" data-kbclick>
         <button type="button" class="check ${st.due ? 'soon' : 'muted'}" data-toggle="${esc(st.id)}" aria-label="Complete step “${esc(st.title)}”">${icon(st.due ? 'deadline' : 'task', 16)}</button>
-        <span class="title">${esc(st.title)}</span><span class="wc">${d ? formatDay(d, state.today) : ''}</span><span class="wi">${sharedMark(st, t.id)}</span></li>`);
+        <span class="title">${esc(st.title)}</span><span class="wc">${d ? formatDay(d, state.today) : ''}</span><span class="wi">${lateMark(st)}${sharedMark(st, t.id)}</span></li>`);
     });
   }
   return rows.join('');

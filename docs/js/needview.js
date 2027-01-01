@@ -5,7 +5,8 @@ import { formatDay, isDueSoon, isOverdue, progressOf, stepsOf } from './model.js
 import { ASK_KINDS, asksFor, askOf, doneFor, leadOf, leadText, needState, waitsFor } from './needs.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
 import { esc } from './helpers.js?v=1.0.134';
-import { eventById, mainTasks, stepsIn, taskById } from './lookup.js?v=1.0.134';
+import { eventById, mainTasks, stepsIn, taskById, tooLateFor } from './lookup.js?v=1.0.134';
+import { dayOf } from './steps.js?v=1.0.134';
 
 const inOrder = (list) => list.sort((a, b) => a.order - b.order);
 
@@ -65,6 +66,14 @@ export function sharedMark(t, main) {
   const text = `Also a step of ${others.map((m) => `“${m.title}”`).join(' and ')}`;
   return `<span class="rb" title="${esc(text)}">${icon('shared', 16, esc(text))}</span>`;
 }
+// "due Fri" or "planned for Fri": the day of a main task
+export const mainDay = (m) => `${m.due ? 'due' : 'planned for'} ${formatDay(dayOf(m), state.today)}`;
+// A step whose day is after the day of its main task
+export function lateMark(t) {
+  const m = tooLateFor(t); if (!m) return '';
+  const text = `After its main task “${m.title}” (${mainDay(m)})`;
+  return `<span class="rb after" title="${esc(text)}">${icon('after', 16, esc(text))}</span>`;
+}
 // The steps of a task as a folder shows them: a line each, the steps of a step below it, what is done at the end.
 // open: the attribute with which a row opens its task
 export function stepTree(id, open = 'data-goto') {
@@ -73,11 +82,13 @@ export function stepTree(id, open = 'data-goto') {
     const [ic, cls, verb] = statusIcon(s), p = progressOf(s, state.tasks, state.links), day = s.due || s.date, done = isDone(s);
     out.push(`<li class="trow${done ? ' done' : ''}${depth ? ' step' : ''}" ${open}="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" data-under="${esc(main)}" style="--depth:${depth}" tabindex="0" data-kbclick>
       <button type="button" class="check ${cls}" data-stepdone="${esc(s.id)}" aria-label="${verb} “${esc(s.title)}”">${icon(ic, 16)}</button>
-      <span class="title">${esc(s.title)}</span><span class="wc${done ? '' : isOverdue(s, state.today) ? ' overdue' : isDueSoon(s, state.today) ? ' soon' : ''}">${day && !done ? formatDay(day, state.today) : ''}</span><span class="wi">${p.all ? `<span class="wt">${p.done}/${p.all}</span>` : ''}${sharedMark(s, main)}</span></li>`);
+      <span class="title">${esc(s.title)}</span><span class="wc${done ? '' : isOverdue(s, state.today) ? ' overdue' : isDueSoon(s, state.today) ? ' soon' : ''}">${day && !done ? formatDay(day, state.today) : ''}</span><span class="wi">${p.all ? `<span class="wt">${p.done}/${p.all}</span>` : ''}${lateMark(s)}${sharedMark(s, main)}</span></li>`);
     if (!done && depth < 2) stepsIn(s.id).filter((x) => !isDone(x)).forEach((x) => add(x, s.id, depth + 1));
   };
   [...steps.filter((s) => !isDone(s)), ...steps.filter(isDone)].forEach((s) => add(s, id, 0));
-  return progress(steps.filter(isDone).length, steps.length, 'done') + (out.length ? `<ul class="tbl steptree">${out.join('')}</ul>` : '');
+  const late = steps.filter(tooLateFor), m = late.length && tooLateFor(late[0]);
+  const warn = m ? `<div class="warn after" role="note">${icon('after', 16)}<span>${late.length === 1 ? `“${esc(late[0].title)}” is` : `${late.length} steps are`} after ${m.id === id ? 'this task' : `“${esc(m.title)}”`} (${mainDay(m)}).</span></div>` : '';
+  return progress(steps.filter(isDone).length, steps.length, 'done') + warn + (out.length ? `<ul class="tbl steptree">${out.join('')}</ul>` : '');
 }
 // The requirements of an event, for its date `day`.
 export function needRows(e, day) {
