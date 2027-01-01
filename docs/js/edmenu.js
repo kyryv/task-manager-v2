@@ -214,14 +214,14 @@ export function endTyping(target, flush) {
 export const unfinished = (newItem) => !!sheet.querySelector(newItem)?.value.trim() || timeWaits();
 
 /* ---------- "Add a step", in the editors of a task and a quest ---------- */
-// What is typed there becomes a step of `id`: with Enter, "Add", or when the field or the editor is left.
+// What is typed there becomes a step of `id`: with Enter, "Add", or when the field or the editor is left. → a promise, if it does
 export function addStep(id) {
   const el = sheet.querySelector('#edNewStep, #qNewStep'), text = el ? el.value.trim() : '';
-  if (!text || !taskById(id)) return;
+  if (!text || !taskById(id)) return undefined;
   const p = parseQuick(text, { today: state.today, folders: state.folders });
-  if (!(p.asTask || p).title) return; // only a date: it stays in the field
+  if (!(p.asTask || p).title) return undefined; // only a date: it stays in the field
   el.value = '';
-  addTask(p.asTask || p, { parent: id, date: '' });
+  return addTask(p.asTask || p, { parent: id, date: '' });
 }
 
 /* ---------- start and end time ---------- */

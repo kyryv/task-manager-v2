@@ -14,6 +14,7 @@ import { initWindows, windowOpen, leaveWindow, initSheetMove, initMarquee, initA
 import { initTimePicker, notATime } from './timepick.js?v=1.0.134';
 import { initDnd, touchHeld, onRelease } from './dnd.js?v=1.0.134';
 import { initEditorMenus, menuOpen, closeMenu } from './edmenu.js?v=1.0.134';
+import { initSheet } from './sheet.js?v=1.0.134';
 import { initEditor, closeEditor, editorOpen, taskTyping } from './editor.js?v=1.0.134';
 import { useBackend, unsaved, saves, saveNow, openJournal, applyTheme, receivers } from './sync.js?v=1.0.134';
 import { initEventEditor, closeEventEditor, eventEditorOpen, eventTyping } from './eventeditor.js?v=1.0.134';
@@ -33,6 +34,7 @@ initPanels();
 initBar();
 initDnd();
 initEditorMenus();
+initSheet();
 initEditor();
 initEventEditor();
 applyTheme();

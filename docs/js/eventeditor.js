@@ -1,20 +1,20 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
-import { state, subscribe } from './state.js?v=1.0.134';
-import { startEdits, keepEdits, discardEdits, updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, deletedElsewhere, askRestore, sayGone, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.134';
+import { state } from './state.js?v=1.0.134';
+import { updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.134';
 import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.134';
 import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.134';
 import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.134';
 import { parseNeed } from './parse.js?v=1.0.134';
 import { toggleWithHamster } from './hamster.js?v=1.0.134';
 import { shownDay, hasOtherDates } from './series.js?v=1.0.134';
-import { putTime, notATime, halfTyped, saveTime } from './timepick.js?v=1.0.134';
+import { putTime, notATime } from './timepick.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
 import { showToast } from './toast.js?v=1.0.134';
-import { remember, giveBack } from './focus.js?v=1.0.134';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, clockChange, typed, follow, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.134';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, clockChange, typed, afterPress } from './edmenu.js?v=1.0.134';
+import { makeEditor, onlyTyped, sheetHead, typedIn, typedNew, typedTitle } from './sheet.js?v=1.0.134';
 import { openWindow, closeWindow } from './ui.js?v=1.0.134';
-import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.134';
+import { openEditor } from './editor.js?v=1.0.134';
 import { addMinutes, esc, radios } from './helpers.js?v=1.0.134';
 import { eventById, taskById } from './lookup.js?v=1.0.134';
 
@@ -22,7 +22,7 @@ const sheet = document.getElementById('editor');
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];
 // openDay = the date of a repeating event that the editor shows. cameFrom = the event and the date before the last
 // change: after Undo the editor goes back there.
-let openId = '', openDay = '', cameFrom = null, lastFocus = null, timer = 0, title = ''; // title: for the message when the event is gone
+let openDay = '', cameFrom = null;
 
 /* ---------- date and time: the same row and the same rules in the editor (ids ev…) and in "New event" (ids ne…) ---------- */
 // An empty time means all day.
@@ -64,7 +64,7 @@ function whenChange(which, v, ev) {
 
 /* ---------- requirements: tasks that belong to the event (needs.js) ---------- */
 const NEED_HINT = 'e.g. “Register 3 weeks before”';
-const addNeedRow = (pre) => `<div class="frow addstep"><input type="text" id="${pre}NewNeed" enterkeyhint="done" maxlength="300" placeholder="${NEED_HINT}" aria-labelledby="${pre}NeedsLbl" autocomplete="off"><button type="button" class="btn" data-addneed>Add</button></div>`;
+const addNeedRow = (pre) => `<div class="frow addstep"><input type="text" id="${pre}NewNeed" enterkeyhint="done" maxlength="300" placeholder="${NEED_HINT}" aria-labelledby="${pre}NeedsLbl" autocomplete="off"><button type="button" class="btn" ${pre === 'ev' ? 'data-addline' : 'data-addneed'}>Add</button></div>`;
 const parsed = (text, day) => (text.trim() ? parseNeed(text.trim(), day, { today: state.today, folders: state.folders }) : null);
 // The date that the ticks are for. `dayOf` is not enough: for a birthday that is its first date.
 const needDay = (e) => (e.type !== 'birthday' ? dayOf(e) : openDay && occursOn(e, openDay) ? openDay : nextDayOf(e, state.today) || e.date);
@@ -85,60 +85,33 @@ function renderNeeds(e, always = false) {
 }
 // What is typed in the field becomes a requirement: with Enter, "Add", or when the field or the editor is left.
 function addTypedNeed() {
-  const el = sheet.querySelector('#evNewNeed'), e = eventById(openId);
+  const el = sheet.querySelector('#evNewNeed'), e = eventById(ed.id());
   if (!e || !el || !parsed(el.value, needDay(e))) return undefined;
   const text = el.value.trim(); el.value = '';
-  return addNeed(openId, text, needDay(e));
+  return addNeed(e.id, text, needDay(e));
 }
 // "Schedule …" and "Find a place …": the field with the answer
 const focusAsk = (kind) => { const f = sheet.querySelector(kind === 'time' ? '#evStart' : '#evPlace'); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } };
 function tickNeed(id) {
-  const e = eventById(openId), t = taskById(id), day = needDay(e); if (!t) return;
+  const e = eventById(ed.id()), t = taskById(id), day = needDay(e); if (!t) return;
   if (asksFor(e, t)) focusAsk(asksFor(e, t));
   else if (t.status === 'active' && doneFor(e, t, day, state.today)) reopenNeed(id, waitsFor({ ...e }, t, state.today) > day && day >= state.today ? day : nextDayOf(e, state.today)); // the tick of this date is taken back
   else toggleWithHamster(id);
 }
 
 // at: the same as in openEditor
-export function openEventEditor(id, day = '', at = '') {
-  if (!eventById(id)) return;
-  if (editorOpen()) closeEditor();
-  sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'event' })); // the goal editor lets go of the sheet
-  lastFocus = remember();
-  openId = id; openDay = day; cameFrom = null; title = eventById(id).title;
-  startEdits(id);
-  render();
-  sheet.hidden = false;
-  const chip = at === 'folder' && sheet.querySelector('#edFolderChip');
-  if (chip) menuFor('folder', chip); else (at === 'time' && sheet.querySelector('#evStart') || sheet.querySelector('#evTitle')).focus();
-}
-export function closeEventEditor() {
-  if (!openId) return;
-  flushText();
-  addTypedNeed();
-  keepEdits();
-  closeMenu();
-  openId = '';
-  sheet.hidden = true;
-  sheet.innerHTML = '';
-  giveBack(lastFocus);
-}
-export const eventEditorOpen = () => !!openId;
+export const openEventEditor = (id, day = '', at = '') => { if (eventById(id)) ed.open(id, day, at); };
+export const closeEventEditor = () => ed.close();
+export const eventEditorOpen = () => ed.isOpen();
 
-// What the sheet shows, as one string: it is redrawn only when this changes.
-let lastSig = '';
 function dayOf(e) {
   if (cameFrom && cameFrom.id === e.id && !occursOn(e, openDay)) openDay = cameFrom.day;
   return shownDay(e, openDay, state.today);
 }
 const sigOf = (e) => [e.id, dayOf(e), e.type, e.date, e.start, e.end, e.endNext, e.repeat, e.skip, e.until, e.cat, state.folders.length, asksOn(e)].join('·');
-function render() {
-  const e = eventById(openId);
-  if (!e) { closeEventEditor(); return; }
+function html(e) {
   const bday = e.type === 'birthday';
-  closeMenu();
-  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">Event</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${toolBtn('reminder')}${bday ? '' : toolBtn('repeat')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
+  return `${sheetHead('Event', `${toolBtn('reminder')}${bday ? '' : toolBtn('repeat')}`)}
     <div class="sbody">
       ${bday ? '' : `<div class="crumbs">${folderChip(e.cat, NONE)}</div>`}
       <textarea id="evTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300" aria-label="Title">${esc(e.title)}</textarea>
@@ -155,124 +128,78 @@ function render() {
     </div>
     <div class="sfoot"><button type="button" class="btn danger" data-delete>${icon('trash', 16)}Delete</button><span class="grow"></span>
       <button type="button" class="btn primary" id="edClose" data-close>Close</button></div>`;
-  showMap(sheet, 'ev');
-  lastSig = sigOf(e);
-  paint(e);
-  renderNeeds(e, true);
 }
 const NONE = { none: 'No folder', noneIcon: 'folder' };
-const paint = (e) => paintTools('event', e.id, e.type === 'birthday' ? '' : e.repeat);
 function menuFor(name, anchor) {
-  const id = openId, e = eventById(id); if (!e) return;
+  const id = ed.id(), e = eventById(id); if (!e) return;
   openMenu(name, anchor, { kind: 'event', id, cat: e.cat, repeat: e.repeat, ...NONE, onFolder: (v) => updateEvent(id, { cat: v }, folderMsg(e.title, v, 'no folder')), onRepeat: (v) => change({ repeat: v }, 'edTool-repeat') });
 }
 // Date, time, kind and repeat. A repeating event asks first; after Cancel the fields show the saved values again.
-async function change(patch, field = '') { return follows(changeEvent(openId, dayOf(eventById(openId)), patch), field); }
+async function change(patch, field = '') { return follows(changeEvent(ed.id(), dayOf(eventById(ed.id())), patch), field); }
 // The editor goes with the date that was changed: to the new event, or to its new day.
 async function follows(doing, field) {
-  const id = openId, day = dayOf(eventById(id));
+  const id = ed.id(), day = dayOf(eventById(id));
   const at = await doing;
-  if (openId !== id) return;
-  if (at) { cameFrom = { id, day }; openId = at.id; openDay = at.day; }
-  const e = eventById(openId);
-  if (!at || (e && sigOf(e) !== lastSig)) { if (!afterPress(() => { if (openId) redraw(field); })) redraw(field); }
+  if (ed.id() !== id) return;
+  if (at) { cameFrom = { id, day }; ed.turnTo(at.id); openDay = at.day; }
+  if (!at || ed.stale()) { if (!afterPress(() => { if (ed.isOpen()) ed.redraw(field); })) ed.redraw(field); }
   else if (field && document.activeElement === document.body) sheet.querySelector('#' + field)?.focus();
 }
-function redraw(field = '') {
-  const at = sheet.contains(document.activeElement) ? document.activeElement.id : field;
-  render();
-  if (at) sheet.querySelector('#' + at)?.focus();
-}
 function setClock(which, v) {
-  const { error, note, ...times } = whenChange(which, v, eventById(openId));
+  const { error, note, ...times } = whenChange(which, v, eventById(ed.id()));
   if (error || note) showToast(error || note);
-  if (error) redraw(); else change(times, which === 'start' ? 'evStart' : 'evEnd');
+  if (error) ed.redraw(); else change(times, which === 'start' ? 'evStart' : 'evEnd');
 }
 // `typing`: a pause while the field is still in use. A link without https:// is completed when the field is left.
 function newText(typing = false) {
-  const e = eventById(openId); if (!e) return null;
-  const patch = {};
-  const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
-  if (v('evTitle') != null && oneLine(v('evTitle')) && oneLine(v('evTitle')) !== e.title) patch.title = oneLine(v('evTitle')).slice(0, 300);
-  if (v('evDesc') != null && v('evDesc') !== e.desc) patch.desc = v('evDesc');
-  if (v('evPlace') != null && v('evPlace') !== e.place) patch.place = v('evPlace');
-  if (v('evLink') != null && v('evLink').trim() !== e.link) {
-    const text = v('evLink').trim(), link = webLink(text);
-    if (link === null) { if (!typing) showToast(`Not saved: “${text.slice(0, 40)}” is not a web link`); }
-    else if (link !== e.link && !(typing && link !== text)) patch.link = link;
-  }
-  return Object.keys(patch).length ? patch : null;
+  const e = eventById(ed.id()); if (!e) return null;
+  return onlyTyped({ title: typedTitle('evTitle', e.title), desc: typedNew('evDesc', e.desc), place: typedNew('evPlace', e.place), link: newLink(e, typing) });
 }
-function flushText(typing = false) {
-  clearTimeout(timer);
-  const patch = newText(typing);
-  return patch ? updateEvent(openId, patch) : undefined;
+function newLink(e, typing) {
+  const text = typedIn('evLink')?.trim(); if (text === undefined || text === e.link) return undefined;
+  const link = webLink(text);
+  if (link === null) { if (!typing) showToast(`Not saved: “${text.slice(0, 40)}” is not a web link`); return undefined; }
+  return link !== e.link && !(typing && link !== text) ? link : undefined;
 }
-// For leaving.js. A link without https:// counts, but it is completed only when its field is left.
-const linkWaits = () => { const el = sheet.querySelector('#evLink'), link = typed(el) && webLink(el.value.trim()); return !!link && link !== eventById(openId)?.link; };
-export const eventTyping = { typing: () => !!openId && !!(newText(true) || linkWaits() || unfinished('#evNewNeed')), saveTyping: () => { saveTime(); flushText(true); } };
+// A link without https:// counts as typed text, but it is completed only when its field is left.
+const linkWaits = () => { const el = sheet.querySelector('#evLink'), link = typed(el) && webLink(el.value.trim()); return !!link && link !== eventById(ed.id())?.link; };
 
+async function click(b) {
+  const id = ed.id(), e = eventById(id);
+  if (b.dataset.type && b.dataset.type !== e.type) change({ type: b.dataset.type });
+  else if (b.hasAttribute('data-allday')) change({ start: '', end: '', endNext: '' }, 'evDate');
+  else if (b.dataset.ask) { const k = b.dataset.ask; await setAsk(id, k, b.getAttribute('aria-pressed') !== 'true'); sheet.querySelector(`[data-ask="${k}"]`)?.focus(); }
+  else if (b.dataset.stepdone) tickNeed(b.dataset.stepdone);
+  else if (b.dataset.goto) { ed.flush(); addTypedNeed(); openEditor(b.dataset.goto); }
+  else if (b.hasAttribute('data-separate')) follows(separateDates(id, dayOf(e)), 'evTitle');
+  else if (b.hasAttribute('data-delete')) { if ((await removeEvent(id, dayOf(e))) && ed.id() === id) closeEventEditor(); }
+}
+const ed = makeEditor({
+  name: 'event', over: ['task'], press: '[data-goto]',
+  item: (id) => eventById(id), html, sig: sigOf, restore: (id) => restoreEvent(id), click, menu: menuFor,
+  texts: ['evTitle', 'evDesc', 'evPlace', 'evLink'], shown: (e) => [e.title, e.desc, e.place, e.link],
+  line: 'evNewNeed', takeLine: addTypedNeed,
+  opening(day) { openDay = day; cameFrom = null; },
+  start(day, at) {
+    const chip = at === 'folder' && sheet.querySelector('#edFolderChip');
+    if (chip) { menuFor('folder', chip); return null; }
+    return (at === 'time' && sheet.querySelector('#evStart')) || sheet.querySelector('#evTitle');
+  },
+  how: () => [openDay],
+  instead() { const was = cameFrom && eventById(cameFrom.id) ? cameFrom : null; if (!was) return ''; openDay = was.day; cameFrom = null; return was.id; },
+  paint(e, drawn) { paintTools('event', e.id, e.type === 'birthday' ? '' : e.repeat); showMap(sheet, 'ev'); renderNeeds(e, drawn); },
+  newText, save: (id, patch) => updateEvent(id, patch), waits: linkWaits,
+  input(el) { if (el.id === 'evPlace') showMap(sheet, 'ev'); },
+  change(el) {
+    if (el.id === 'evDate' && el.value) change({ date: el.value }, 'evDate');
+    else if (el.id === 'evStart') setClock('start', el.value);
+    else if (el.id === 'evEnd') setClock('end', el.value);
+  },
+});
+export const eventTyping = ed.leaving;
 export function initEventEditor() {
-  sheet.addEventListener('sheet-open', (ev) => { if (ev.detail === 'task') { clearTimeout(timer); openId = ''; } });
-  sheet.addEventListener('open-event', (ev) => { const { id, day, ask } = ev.detail; if (openId !== id) openEventEditor(id, day); if (ask) focusAsk(ask); }); // from a requirement
-  sheet.addEventListener('focusout', (e) => { if (openId && ['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(e.target.id)) { titleLeft(e.target); flushText(); } else if (openId && e.target.id === 'evNewNeed') addTypedNeed(); });
-  sheet.addEventListener('keydown', (e) => { if (openId && e.target.id === 'evNewNeed' && e.key === 'Enter' && !e.isComposing && e.target.value.trim()) { e.preventDefault(); addTypedNeed(); } }); // without text, Enter leaves the field (edmenu.js)
-  sheet.addEventListener('input', (ev) => {
-    if (!openId) return;
-    if (ev.target.id === 'evPlace') showMap(sheet, 'ev');
-    if (['evTitle', 'evDesc', 'evPlace', 'evLink'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(() => flushText(true), 500); }
-  });
-  sheet.addEventListener('change', async (ev) => {
-    if (!openId) return;
-    const saving = endTyping(ev.target, flushText); if (saving) await saving;
-    const e = eventById(openId); if (!e) return;
-    const id = ev.target.id, val = ev.target.value;
-    if (id === 'evDate' && val) change({ date: val }, 'evDate');
-    else if (id === 'evStart') setClock('start', val);
-    else if (id === 'evEnd') setClock('end', val);
-  });
-  sheet.addEventListener('click', async (ev) => {
-    if (!openId) return;
-    const b = ev.target.closest('button, [data-goto]'); if (!b) return;
-    const saving = endTyping(b, flushText); if (saving) await saving;
-    if (!eventById(openId)) return;
-    if (b.dataset.menu) menuFor(b.dataset.menu, b);
-    else if (b.hasAttribute('data-close')) closeEventEditor();
-    else if (b.hasAttribute('data-discard')) discardEdits(() => Promise.all([flushText(), addTypedNeed()]), closeEventEditor);
-    else if (b.dataset.type && b.dataset.type !== eventById(openId).type) change({ type: b.dataset.type });
-    else if (b.hasAttribute('data-allday')) change({ start: '', end: '', endNext: '' }, 'evDate');
-    else if (b.dataset.ask) { const k = b.dataset.ask; await setAsk(openId, k, b.getAttribute('aria-pressed') !== 'true'); sheet.querySelector(`[data-ask="${k}"]`)?.focus(); }
-    else if (b.hasAttribute('data-addneed')) { addTypedNeed(); sheet.querySelector('#evNewNeed')?.focus(); }
-    else if (b.dataset.stepdone) tickNeed(b.dataset.stepdone);
-    else if (b.dataset.goto) { flushText(); addTypedNeed(); openEditor(b.dataset.goto); }
-    else if (b.hasAttribute('data-separate')) follows(separateDates(openId, dayOf(eventById(openId))), 'evTitle');
-    else if (b.hasAttribute('data-delete')) { const id = openId; if ((await removeEvent(id, dayOf(eventById(id)))) && openId === id) closeEventEditor(); }
-  });
-  subscribe(function sync() {
-    if (!openId || afterPress(sync)) return;
-    let e = eventById(openId);
-    if (!e && cameFrom && eventById(cameFrom.id)) { openId = cameFrom.id; openDay = cameFrom.day; cameFrom = null; e = eventById(openId); }
-    if (!e || e.status === 'deleted') {
-      const id = openId, day = openDay, was = title;
-      closeEventEditor();
-      if (!e) sayGone(id, was); else if (deletedElsewhere(e)) askRestore(e, restoreEvent, () => openEventEditor(id, day));
-      return;
-    }
-    title = e.title;
-    paint(e);
-    [['evTitle', e.title], ['evDesc', e.desc], ['evPlace', e.place], ['evLink', e.link]].forEach(([id, val]) => follow(sheet.querySelector('#' + id), val));
-    showMap(sheet, 'ev');
-    renderNeeds(e);
-    const sig = sigOf(e);
-    if (sig === lastSig) return;
-    lastSig = sig;
-    const focus = document.activeElement && sheet.contains(document.activeElement) ? document.activeElement.id : '';
-    if (['evTitle', 'evDesc', 'evPlace', 'evLink', 'evNewNeed'].includes(focus)) return;
-    const half = halfTyped();
-    render();
-    const f = focus && sheet.querySelector('#' + focus);
-    if (f) { f.focus(); half(f); }
-  });
+  ed.init();
+  sheet.addEventListener('open-event', (ev) => { const { id, day, ask } = ev.detail; if (ed.id() !== id) openEventEditor(id, day); if (ask) focusAsk(ask); }); // from a requirement
 }
 
 /* ---------- New event (Calendar "+ Event", a click on the schedule, the command bar) ---------- */

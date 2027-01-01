@@ -4,30 +4,28 @@
 //   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
 // Both save as you go, like the task and event editors.
 import { toggleWithHamster } from './hamster.js?v=1.0.134';
-import { state, subscribe } from './state.js?v=1.0.134';
+import { state } from './state.js?v=1.0.134';
 import {
-  startEdits, keepEdits, discardEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, toggleDone, remove, update, folderMsg, FOCUS_MAX, restore, restoreHabit, deletedElsewhere, askRestore, sayGone,
+  startEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, toggleDone, remove, update, folderMsg, FOCUS_MAX, restore, restoreHabit,
 } from './actions.js?v=1.0.134';
 import { formatDay, addDays, stepsOf } from './model.js?v=1.0.134';
 import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './goals-model.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
-import { remember, giveBack } from './focus.js?v=1.0.134';
 import { showToast } from './toast.js?v=1.0.134';
-import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, endTyping, typed, afterPress, oneLine, titleLeft, unfinished } from './edmenu.js?v=1.0.134';
-import { saveTime } from './timepick.js?v=1.0.134';
+import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen } from './edmenu.js?v=1.0.134';
+import { makeEditor, onlyTyped, sheetHead, typedIn, typedNew, typedTitle } from './sheet.js?v=1.0.134';
 import { defaultBefore } from './reminders.js?v=1.0.134';
 import { taskReminder } from './reminders-model.js?v=1.0.134';
 import { habitChart, habitStats } from './goals.js?v=1.0.134';
 import { openWindow, closeWindow } from './ui.js?v=1.0.134';
-import { closeEditor, editorOpen, openEditor } from './editor.js?v=1.0.134';
-import { closeEventEditor, eventEditorOpen } from './eventeditor.js?v=1.0.134';
+import { openEditor } from './editor.js?v=1.0.134';
 import { chooseRadio, esc, radios, short } from './helpers.js?v=1.0.134';
 import { goalById, goalsById, taskById } from './lookup.js?v=1.0.134';
 
 const sheet = document.getElementById('editor');
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
-let open = null; // { kind: 'quest' | 'habit', id }
-let lastFocus = null, timer = 0, lastSig = '', title = ''; // title: for the message when the item is gone
+let kind = ''; // 'quest' | 'habit': what the sheet shows, or showed last
+const itemOf = (id) => (kind === 'quest' ? taskById(id) : goalById(id));
 
 const questGoalOf = (t) => goalById(t.id) || newQuestGoal(t);
 // The message after a change in the sheet
@@ -35,64 +33,28 @@ const say = (what, x) => `${what} · “${short(x.title)}”`;
 const unitList = `<datalist id="unitList">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>`;
 
 /* ---------- side sheet ---------- */
-function takeSheet(kind, id) {
-  if (editorOpen()) closeEditor();
-  if (eventEditorOpen()) closeEventEditor();
-  sheet.dispatchEvent(new CustomEvent('sheet-open', { detail: 'goal' }));
-  if (!open) lastFocus = remember();
-  open = { kind, id };
-  title = (kind === 'quest' ? taskById(id) : goalById(id)).title;
-  startEdits(id);
-  render();
-  sheet.hidden = false;
-  sheet.querySelector('.edtitle')?.focus();
-}
-export const openQuestEditor = (id) => { if (taskById(id)) takeSheet('quest', id); };
-export const openHabitEditor = (id) => { if (goalById(id)) takeSheet('habit', id); };
-export const goalEditorOpen = () => !!open;
-export function closeGoalEditor() {
-  if (!open) return;
-  flushText();
-  addStep(open.id);
-  keepEdits();
-  closeMenu();
-  open = null;
-  sheet.hidden = true;
-  sheet.innerHTML = '';
-  giveBack(lastFocus);
-}
+export const openQuestEditor = (id) => { if (taskById(id)) { kind = 'quest'; ed.open(id, kind); } };
+export const openHabitEditor = (id) => { if (goalById(id)) { kind = 'habit'; ed.open(id, kind); } };
+export const goalEditorOpen = () => ed.isOpen();
+export const closeGoalEditor = () => ed.close();
 
-// What the sheet shows, as one string: it is redrawn only when this changes.
 function sigOf(x) {
-  if (!x) return '';
-  const quest = open.kind === 'quest';
+  const quest = kind === 'quest';
   return JSON.stringify([x, quest ? questGoalOf(x) : x, quest ? stepsOf(x.id, state.tasks) : Object.keys(state.logs).filter((k) => k.startsWith(x.id + '_')).map((k) => k + state.logs[k]), state.folders.length,
-    state.goals.filter((h) => h.quest === open.id).map((h) => h.id + h.state)]);
-}
-function render() {
-  if (!open) return;
-  closeMenu();
-  if (open.kind === 'quest') renderQuest(); else renderHabit();
-  if (!open) return;
-  lastSig = sigOf(open.kind === 'quest' ? taskById(open.id) : goalById(open.id));
-  paint();
+    state.goals.filter((h) => h.quest === x.id).map((h) => h.id + h.state)]);
 }
 const NONE = { none: 'No folder', noneIcon: 'folder' };
-const paint = () => { if (open) paintTools(open.kind === 'quest' ? 'task' : 'habit', open.id); };
 function menuFor(name, anchor) {
-  const { kind, id } = open, x = kind === 'quest' ? taskById(id) : goalById(id); if (!x) return;
+  const id = ed.id(), x = itemOf(id); if (!x) return;
   openMenu(name, anchor, { kind: kind === 'quest' ? 'task' : 'habit', id, cat: x.cat, ...NONE,
     onFolder: (v) => (kind === 'quest' ? update : updateHabit)(id, { cat: v }, folderMsg(x.title, v, 'no folder')) }); // update() moves the steps too
 }
-function renderQuest() {
-  const t = taskById(open.id);
-  if (!t || t.status === 'deleted') { closeGoalEditor(); return; }
+function questHtml(t) {
   const g = questGoalOf(t);
   const count = g.measure === 'count';
   const steps = stepsOf(t.id, state.tasks).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.order - b.order);
   const won = t.status === 'done';
-  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('quest', 16)} ${t.parent && taskById(t.parent) ? `Part of “${esc(taskById(t.parent).title)}”` : 'Quest'}</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${won ? '' : toolBtn('reminder')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
+  return `${sheetHead(`${icon('quest', 16)} ${t.parent && taskById(t.parent) ? `Part of “${esc(taskById(t.parent).title)}”` : 'Quest'}`, won ? '' : toolBtn('reminder'))}
     <div class="sbody">
       <div class="crumbs">${folderChip(t.cat, { ...NONE, fixed: t.parent && taskById(t.parent) ? 'The parts of a quest are in the folder of the quest' : '' })}</div>
       <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300">${esc(t.title)}</textarea></label>
@@ -104,7 +66,7 @@ function renderQuest() {
           : `<ul class="rows qsteps">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-open="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" tabindex="0" data-kbclick>
               <button type="button" class="check ${s.status === 'done' ? 'ok' : 'muted'}" data-steptoggle="${esc(s.id)}" aria-label="${s.status === 'done' ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(s.status === 'done' ? 'done' : 'task', 16)}</button>
               <span class="title">${esc(s.title)}</span><span class="meta">${s.due || s.date ? `<span class="m">${formatDay(s.due || s.date, state.today)}</span>` : ''}</span></li>`).join('')}</ul>
-            <div class="frow"><input type="text" id="qNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" id="qAddStep" data-addstep>${icon('plus', 16)}Add</button></div>`}
+            <div class="frow"><input type="text" id="qNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" id="qAddStep" data-addline>${icon('plus', 16)}Add</button></div>`}
         <input type="text" id="qDoneWhen" value="${esc(g.doneWhen)}" placeholder="Done when… (optional, e.g. “signed contract with the 20th client”)" maxlength="300" aria-label="Done when"></div>
       <div class="fld"><span>3 · By when?</span><div class="whenrow">
         <div class="wcol whenday"><label for="qDue">Deadline</label><span class="wfields"><input type="date" id="qDue" value="${t.due || ''}">${t.due
@@ -118,13 +80,10 @@ function renderQuest() {
       <button type="button" class="btn${won ? '' : ' primary'}" data-qdone>${won ? 'Reopen' : `${icon('trophy', 16)}Achieved`}</button>
       <button type="button" class="btn" id="edClose" data-close>Close</button></div>`;
 }
-function renderHabit() {
-  const h = goalById(open.id);
-  if (!h || h.state === 'deleted') { closeGoalEditor(); return; }
+function habitHtml(h) {
   const quests = state.tasks.filter((t) => t.status === 'active' && !t.parent && (t.kind === 'count' || state.goals.some((g) => g.id === t.id && g.type === 'quest')));
   const past = Array.from({ length: 7 }, (_, i) => addDays(state.today, -i));
-  sheet.innerHTML = `<div class="shead"><span id="edTitleLbl" class="muted">${icon('habit', 16)} Habit</span><span class="muted small">saves automatically</span><span class="grow"></span>
-      ${toolBtn('reminder')}<button type="button" class="btn icon" data-discard aria-label="Close without changes" title="Close without changes">${icon('close', 16)}</button></div>
+  return `${sheetHead(`${icon('habit', 16)} Habit`, toolBtn('reminder'))}
     <div class="sbody">
       <div class="crumbs">${folderChip(h.cat, NONE)}</div>
       <label class="fld"><span>Habit</span><textarea id="hTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300">${esc(h.title)}</textarea></label>
@@ -142,31 +101,15 @@ function renderHabit() {
 }
 // → { task, goal }: the typed text that is not saved yet, or null
 function newText() {
-  if (!open) return null;
-  const v = (id) => { const el = sheet.querySelector('#' + id); return typed(el) ? el.value : undefined; }; // only what was typed
-  if (open.kind === 'quest') {
-    const t = taskById(open.id); if (!t) return null;
-    const g = questGoalOf(t);
-    const tp = {}, gp = {};
-    if (v('qTitle') != null && oneLine(v('qTitle')) && oneLine(v('qTitle')) !== t.title) tp.title = oneLine(v('qTitle')).slice(0, 300);
-    for (const [id, key] of [['qDoneWhen', 'doneWhen'], ['qUnit', 'unit']]) if (v(id) != null && v(id) !== g[key]) gp[key] = v(id);
-    return Object.keys(tp).length || Object.keys(gp).length ? { task: tp, goal: gp } : null;
-  } else {
-    const h = goalById(open.id); if (!h) return null;
-    const p = {};
-    if (v('hTitle') != null && oneLine(v('hTitle')) && oneLine(v('hTitle')) !== h.title) p.title = oneLine(v('hTitle')).slice(0, 300);
-    if (v('hUnit') != null && v('hUnit').trim() && v('hUnit').trim() !== h.unit) p.unit = v('hUnit').trim().slice(0, 30);
-    return Object.keys(p).length ? { goal: p } : null;
+  const x = itemOf(ed.id()); if (!x) return null;
+  if (kind === 'habit') {
+    const unit = typedIn('hUnit')?.trim().slice(0, 30);
+    const goal = onlyTyped({ title: typedTitle('hTitle', x.title), unit: unit && unit !== x.unit ? unit : undefined });
+    return goal && { goal };
   }
+  const g = questGoalOf(x), task = onlyTyped({ title: typedTitle('qTitle', x.title) }), goal = onlyTyped({ doneWhen: typedNew('qDoneWhen', g.doneWhen), unit: typedNew('qUnit', g.unit) });
+  return task || goal ? { task: task || {}, goal: goal || {} } : null;
 }
-function flushText() {
-  clearTimeout(timer);
-  const p = newText();
-  if (!p) return undefined;
-  return p.task ? updateQuest(open.id, p.task, p.goal) : updateHabit(open.id, p.goal);
-}
-export const goalTyping = { typing: () => !!open && !!(newText() || unfinished('#qNewStep')), saveTyping: () => { saveTime(); flushText(); } }; // for leaving.js
-
 
 /* ---------- guided "new" dialogs ---------- */
 const STEPS_HINT = 'You add the steps next. Progress = steps done.', COUNT_HINT = 'Count up with +1 on the card. Version 1 shows it as a count goal.';
@@ -298,103 +241,64 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
   d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.edmenu')) { e.preventDefault(); go(); } };
 }
 
-export function initGoalEditor() {
-  sheet.addEventListener('sheet-open', (ev) => { if (ev.detail !== 'goal') { clearTimeout(timer); open = null; } });
-  sheet.addEventListener('focusout', (e) => { if (open && ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(e.target.id)) { titleLeft(e.target); flushText(); } else if (open && e.target.id === 'qNewStep') addStep(open.id); });
-  sheet.addEventListener('input', (ev) => {
-    if (!open) return;
-    if (['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'].includes(ev.target.id)) { clearTimeout(timer); timer = setTimeout(flushText, 500); }
-  });
-  sheet.addEventListener('change', async (ev) => {
-    if (!open) return;
-    const id = ev.target.id, val = ev.target.value;
-    const saving = endTyping(ev.target, flushText); if (saving) await saving;
-    if (!open) return;
-    if (open.kind === 'quest') {
-      const t = taskById(open.id); if (!t) return;
-      if (id === 'qDue') updateQuest(open.id, { due: val, date: val ? '' : t.date }, {}, val ? say(`Deadline ${formatDay(val, state.today)}`, t) : say('Deadline removed', t));
-      else if (id === 'qStart') updateQuest(open.id, {}, { start: val }, say(val ? `Started ${formatDay(val, state.today)}` : 'No start day', t));
-      else if (id === 'qGoal') { const n = Math.max(1, Math.round(+val) || 1); updateQuest(open.id, { goal: n }, {}, say(`Target ${n}`, t)); }
-      else if (id === 'qCount') { const n = Math.max(0, Math.round(+val) || 0); updateQuest(open.id, { count: n }, {}, say(`Now ${n}`, t)); }
-      else if (id === 'qFocus') { await setFocus(t.id, ev.target.checked); ev.target.checked = !!goalById(t.id)?.focus; } // Focus can be full
-    } else {
-      const h = goalById(open.id); if (!h) return;
-      if (id === 'hTarget') {
-        const n = Math.min(100000, round2(+val));
-        if (!(n > 0)) { ev.target.value = h.target; showToast('The amount must be more than 0'); return; }
-        const old = !h.start || h.start < state.today;
-        if (n !== h.target) updateHabit(open.id, { target: n }, say(`Amount ${n}${old ? ` from ${h.per === 'week' ? 'this week' : 'today'} on` : ''}`, h));
-        ev.target.value = n;
-      }
-      else if (id === 'hQuest') updateHabit(open.id, { quest: val }, say(val && taskById(val) ? `For the quest “${short(taskById(val).title)}”` : 'For no quest', h));
-      else if (ev.target.dataset.past) { // the field shows what is saved
-        const day = ev.target.dataset.past, n = Math.min(100000, round2(+val || 0)), bad = n < 0 || ev.target.validity.badInput;
-        if (bad) showToast('An amount cannot be less than 0');
-        else logHabit(open.id, n, day);
-        ev.target.value = (bad ? amountOn(state.logs, open.id, day) : n) || '';
-      }
-    }
-  });
-  sheet.addEventListener('keydown', (ev) => {
-    if (!open || ev.key !== 'Enter' || !ev.target.value?.trim()) return; // without text, Enter leaves the field (edmenu.js)
-    if (ev.target.id === 'qNewStep') { ev.preventDefault(); addStep(open.id); }
-  });
-  sheet.addEventListener('click', async (ev) => {
-    if (!open) return;
-    const b = ev.target.closest('button');
-    if (!b) {
-      const row = ev.target.closest('[data-open]');
-      if (row) { const id = row.dataset.open; closeGoalEditor(); if (isSubQuest(taskById(id), goalsById())) openQuestEditor(id); else openEditor(id); }
-      return;
-    }
-    const id = open.id;
-    const saving = document.activeElement?.id === 'qNewStep' ? undefined : endTyping(b, flushText); // keep a step that is being added
-    if (saving) { await saving; await new Promise((r) => { requestAnimationFrame(r); }); if (!open || open.id !== id) return; } // saved text redraws the sheet
-    if (b.dataset.menu) menuFor(b.dataset.menu, sheet.querySelector('#' + b.id));
-    else if (b.hasAttribute('data-close')) closeGoalEditor();
-    else if (b.hasAttribute('data-discard')) discardEdits(() => { addStep(open.id); return flushText(); }, closeGoalEditor);
-    else if (open.kind === 'quest') {
-      if (b.dataset.measure) updateQuest(id, {}, { measure: b.dataset.measure }, say(b.dataset.measure === 'count' ? 'Measured by a number' : 'Measured in steps', taskById(id)));
-      else if (b.hasAttribute('data-nodue')) updateQuest(id, { due: '' }, {}, say('Deadline removed', taskById(id)));
-      else if (b.dataset.steptoggle) toggleWithHamster(b.dataset.steptoggle);
-      else if (b.hasAttribute('data-addstep')) { addStep(open.id); sheet.querySelector('#qNewStep')?.focus(); }
-      else if (b.hasAttribute('data-qpause')) { const g = questGoalOf(taskById(id)); pauseGoal(id, g.state !== 'paused'); }
-      else if (b.hasAttribute('data-qdone')) { if ((await toggleDone(id)) && open && open.id === id) startEdits(id); } // as "Complete" for a task: × does not take it back
-      else if (b.hasAttribute('data-qdelete')) { if (await remove(id) && open && open.id === id) closeGoalEditor(); }
-    } else {
-      const h = goalById(id);
-      if (b.dataset.per) updateHabit(id, { per: b.dataset.per }, say(`Amount per ${b.dataset.per}`, h));
-      else if (b.dataset.hday) {
-        const n = +b.dataset.hday;
-        const days = h.days.includes(n) ? h.days.filter((x) => x !== n) : [...h.days, n];
-        if (days.length) updateHabit(id, { days }, say(`On ${DAYS.filter(([d]) => days.includes(d)).map(([, l]) => l).join(', ')}`, h));
-      } else if (b.hasAttribute('data-hpause')) pauseGoal(id, h.state !== 'paused');
-      else if (b.hasAttribute('data-hdelete')) { removeGoal(id); closeGoalEditor(); }
-    }
-  });
-  subscribe(function sync() {
-    if (!open || afterPress(sync)) return;
-    paint();
-    const x = open.kind === 'quest' ? taskById(open.id) : goalById(open.id);
-    if (!x || deletedElsewhere(x)) {
-      const { kind, id } = open, el = sheet.querySelector('#qNewStep'), step = el ? el.value : '', was = title;
-      if (el) el.value = ''; // no new step in a deleted quest
-      closeGoalEditor();
-      if (!x) sayGone(id, was);
-      else askRestore(x, kind === 'quest' ? restore : restoreHabit, () => { takeSheet(kind, id); const n = sheet.querySelector('#qNewStep'); if (n) n.value = step; });
-      return;
-    }
-    title = x.title;
-    const sig = sigOf(x);
-    if (sig === lastSig) return;
-    lastSig = sig;
-    // Redraw, keeping what is being typed: unsaved text is saved first, and the focused field keeps its text and caret.
-    const ae = document.activeElement;
-    const focus = ae && sheet.contains(ae) && ae.id ? ae.id : '';
-    const typing = focus && (typed(ae) || ae.selectionStart != null) && typeof ae.value === 'string' && ae.type !== 'number' && ae.type !== 'date' ? { v: ae.value, typed: typed(ae), a: ae.selectionStart, b: ae.selectionEnd } : null;
-    if (timer) flushText();
-    render();
-    const n = focus && sheet.querySelector('#' + focus);
-    if (n) { n.focus(); if (typing) { if (typing.typed) n.value = typing.v; try { n.setSelectionRange(typing.a, typing.b); } catch {} } }
-  });
+/* ---------- what a change or a click in the sheet does ---------- */
+async function changeQuest(el, t) {
+  const { id, value: val } = el;
+  if (id === 'qDue') updateQuest(t.id, { due: val, date: val ? '' : t.date }, {}, val ? say(`Deadline ${formatDay(val, state.today)}`, t) : say('Deadline removed', t));
+  else if (id === 'qStart') updateQuest(t.id, {}, { start: val }, say(val ? `Started ${formatDay(val, state.today)}` : 'No start day', t));
+  else if (id === 'qGoal') { const n = Math.max(1, Math.round(+val) || 1); updateQuest(t.id, { goal: n }, {}, say(`Target ${n}`, t)); }
+  else if (id === 'qCount') { const n = Math.max(0, Math.round(+val) || 0); updateQuest(t.id, { count: n }, {}, say(`Now ${n}`, t)); }
+  else if (id === 'qFocus') { await setFocus(t.id, el.checked); el.checked = !!goalById(t.id)?.focus; } // Focus can be full
 }
+function changeHabit(el, h) {
+  const { id, value: val } = el;
+  if (id === 'hTarget') {
+    const n = Math.min(100000, round2(+val));
+    if (!(n > 0)) { el.value = h.target; showToast('The amount must be more than 0'); return; }
+    const old = !h.start || h.start < state.today;
+    if (n !== h.target) updateHabit(h.id, { target: n }, say(`Amount ${n}${old ? ` from ${h.per === 'week' ? 'this week' : 'today'} on` : ''}`, h));
+    el.value = n;
+  } else if (id === 'hQuest') updateHabit(h.id, { quest: val }, say(val && taskById(val) ? `For the quest “${short(taskById(val).title)}”` : 'For no quest', h));
+  else if (el.dataset.past) { // the field shows what is saved
+    const day = el.dataset.past, n = Math.min(100000, round2(+val || 0)), bad = n < 0 || el.validity.badInput;
+    if (bad) showToast('An amount cannot be less than 0');
+    else logHabit(h.id, n, day);
+    el.value = (bad ? amountOn(state.logs, h.id, day) : n) || '';
+  }
+}
+async function clickQuest(b, t) {
+  const { id } = t;
+  if (b.dataset.measure) updateQuest(id, {}, { measure: b.dataset.measure }, say(b.dataset.measure === 'count' ? 'Measured by a number' : 'Measured in steps', t));
+  else if (b.hasAttribute('data-nodue')) updateQuest(id, { due: '' }, {}, say('Deadline removed', t));
+  else if (b.dataset.steptoggle) toggleWithHamster(b.dataset.steptoggle);
+  else if (b.hasAttribute('data-qpause')) pauseGoal(id, questGoalOf(t).state !== 'paused');
+  else if (b.hasAttribute('data-qdone')) { if ((await toggleDone(id)) && ed.id() === id) startEdits(id); } // as "Complete" for a task: × does not take it back
+  else if (b.hasAttribute('data-qdelete')) { if (await remove(id) && ed.id() === id) closeGoalEditor(); }
+}
+function clickHabit(b, h) {
+  const { id } = h;
+  if (b.dataset.per) updateHabit(id, { per: b.dataset.per }, say(`Amount per ${b.dataset.per}`, h));
+  else if (b.dataset.hday) {
+    const n = +b.dataset.hday;
+    const days = h.days.includes(n) ? h.days.filter((x) => x !== n) : [...h.days, n];
+    if (days.length) updateHabit(id, { days }, say(`On ${DAYS.filter(([d]) => days.includes(d)).map(([, l]) => l).join(', ')}`, h));
+  } else if (b.hasAttribute('data-hpause')) pauseGoal(id, h.state !== 'paused');
+  else if (b.hasAttribute('data-hdelete')) { removeGoal(id); closeGoalEditor(); }
+}
+const ed = makeEditor({
+  name: 'goal', over: ['task', 'event'], whole: true, press: '[data-open]',
+  item: itemOf, html: (x) => (kind === 'quest' ? questHtml(x) : habitHtml(x)), sig: sigOf, menu: menuFor,
+  restore: (id) => (kind === 'quest' ? restore : restoreHabit)(id), how: () => [kind], opening(what) { kind = what; },
+  texts: ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'],
+  line: 'qNewStep', takeLine: (id) => addStep(id),
+  paint: (x) => { paintTools(kind === 'quest' ? 'task' : 'habit', x.id); },
+  newText, save: (id, p) => (p.task ? updateQuest(id, p.task, p.goal) : updateHabit(id, p.goal)),
+  change: (el) => (kind === 'quest' ? changeQuest : changeHabit)(el, itemOf(ed.id())),
+  click(b) {
+    const x = itemOf(ed.id()), id = b.dataset.open;
+    if (id) { closeGoalEditor(); if (isSubQuest(taskById(id), goalsById())) openQuestEditor(id); else openEditor(id); }
+    else (kind === 'quest' ? clickQuest : clickHabit)(b, x);
+  },
+});
+export const goalTyping = ed.leaving;
+export const initGoalEditor = () => ed.init();
