@@ -161,6 +161,7 @@ const ed = makeEditor({
   name: 'event', over: ['task'], press: '[data-goto]',
   item: (id) => eventById(id), html, sig: sigOf, restore: (id) => restoreEvent(id), click, menu: menuFor,
   texts: ['evTitle', 'evDesc', 'evPlace', 'evLink'], shown: (e) => [e.title, e.desc, e.place, e.link],
+  days: (e) => [needDay(e)],
   line: 'evNewNeed', takeLine: addTypedNeed,
   opening(day) { openDay = day; cameFrom = null; },
   start(day, at) {

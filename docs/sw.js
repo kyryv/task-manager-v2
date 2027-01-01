@@ -13,7 +13,7 @@
 const VERSION = '1.0.134';
 const CACHE = 'tm2-' + VERSION;
 const JS = ['actions', 'app', 'backup', 'cmdbar', 'day', 'demo', 'dnd', 'draw', 'editor', 'edmenu', 'eventeditor', 'focus', 'folders', 'goaleditor', 'goals-model', 'goals',
-  'help', 'helpers', 'icons', 'jobs', 'kinds', 'layout', 'leaving', 'lookup', 'merge', 'model', 'needs', 'needview', 'panels', 'parse', 'placelink', 'reminders-model', 'reminders', 'search', 'series', 'sheet', 'state', 'stepfield', 'steps', 'store', 'sync', 'toast', 'undo', 'ui', 'timepick', 'shark', 'hamster', 'decode', 'back', 'swipe', 'sortspot', 'update', 'watch'];
+  'help', 'helpers', 'icons', 'jobs', 'kinds', 'layout', 'leaving', 'lookup', 'merge', 'model', 'needs', 'needview', 'openmark', 'panels', 'parse', 'placelink', 'reminders-model', 'reminders', 'search', 'series', 'sheet', 'state', 'stepfield', 'steps', 'store', 'sync', 'toast', 'undo', 'ui', 'timepick', 'shark', 'hamster', 'decode', 'back', 'swipe', 'sortspot', 'update', 'watch'];
 const SHELL = [
   './', 'index.html', `css/tokens.css?v=${VERSION}`, `css/app.css?v=${VERSION}`, `firebase-config.js?v=${VERSION}`, 'manifest.webmanifest', 'icon.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

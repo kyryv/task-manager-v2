@@ -197,7 +197,7 @@ export function dayPart(s, tasks, events = []) {
       <button type="button" class="chip dl7" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlPop" aria-label="${nearName(near)}" title="Show these deadlines">${icon('deadline', 16)}<span>${nearText(near)}</span></button>
     </div>
     <div class="daybody"><div class="daylist" data-drop="day" data-day="${s.selected}">${waiting()}${lists(tasks, events)}${habitsForDay(s)}</div>${schedule(tasks, events)}</div>`;
-  return { keep: dayKeeper, html,
+  return { keep: dayKeeper, el, html,
     write() { el.innerHTML = html; },
     place() {
       el.querySelector('.daylist').scrollTop = listScroll;

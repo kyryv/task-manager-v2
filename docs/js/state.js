@@ -28,6 +28,7 @@ export const state = {
   showDone: false,       // Day: done items collapsed behind "+N done"
   showUndated: false,    // Day, on a day without tasks: the tasks without a day
   editing: '',           // task id open in the editor
+  opened: null,          // what an editor shows: { id, days: [its days in the calendar] } (openmark.js)
   goals: [],             // v2 quests' details and habits (users/{uid}/goals)
   logs: {},              // daily amounts { 'goalId_YYYY-MM-DD': amount } (users/{uid}/goallog)
   questTab: 'focus',     // Quests view: 'focus' | 'all' | 'trophies'

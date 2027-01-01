@@ -181,6 +181,7 @@ const ed = makeEditor({
   name: 'task', over: [], trash: true, press: '[data-goto]',
   item: taskById, html, sig: sigOf, restore, click, menu: menuFor,
   texts: ['edTitle', 'edDesc', 'edPlace', 'edLink'], shown: (t) => [t.title, t.desc, detailOf(t.id, 'place'), detailOf(t.id, 'link')],
+  days: (t) => [t.date, t.due],
   line: 'edNewStep', takeLine: addStep,
   opening() { wantDue = ''; asked = new Set(); set({ editing: ed.id() }); },
   closed() { set({ editing: '' }); },

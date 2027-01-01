@@ -1398,6 +1398,11 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .after { color: var(--soon); }
 .row .after, .trow .rb.after { display: inline-flex; flex: none; color: var(--soon); }
 .warn.after { color: var(--text); border-color: var(--soon); flex-wrap: nowrap; } .warn.after > svg { flex: none; color: var(--soon); } .warn.after .chip { flex: none; }
+/* The item that is open in an editor (openmark.js) */
+#grid :is(.row, .trow, .hrow2, .blk, .evchip).isopen { background-color: color-mix(in srgb, var(--accent) 45%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+#grid .evc.isopen { outline: 1.5px solid var(--accent-text); outline-offset: -1px; background: color-mix(in srgb, var(--accent) 60%, var(--card)); }
+#grid .day.isopen { background: color-mix(in srgb, var(--accent) 40%, var(--card)); }
+@media (forced-colors: active) { #grid .isopen { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* Place and link of a task */
 .morechips { display: flex; flex-wrap: wrap; gap: 6px; }
 .morechips:empty { display: none; }

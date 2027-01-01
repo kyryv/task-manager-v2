@@ -7,6 +7,7 @@ import {
   formatHeading, addDays, moveDay, parseD, monthGrid, eventsOn, holidaysOn, MONTH_NAMES, dayMarkers, openByDay, weekProgress,
 } from './model.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
+import { markOpen, showOpen } from './openmark.js?v=1.0.134';
 import { needsOn, needCls, needWords } from './needview.js?v=1.0.134';
 import { dayPart } from './day.js?v=1.0.134';
 import { foldersPart } from './folders.js?v=1.0.134';
@@ -93,14 +94,18 @@ function calendarPart(s) {
       <div class="wk" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div class="days" role="group" aria-label="Days. The arrow keys move between them." style="grid-template-rows:repeat(${days.length / 7},1fr)">${cells}</div>
     </div>`;
-  return { keep: calendarKeeper, html, write() { el.innerHTML = html; } };
+  return { keep: calendarKeeper, el, html, write() { el.innerHTML = html; } };
 }
 
+let shownId = ''; // the item in the editor at the last drawing
 export function renderPanels(s) {
   keepingFocus(() => {
     const parts = [dayPart(s, visibleTasks(s), visibleEvents(s)), calendarPart(s), foldersPart(s)].filter(Boolean);
-    parts.forEach((p) => { const { write } = p; p.write = () => { write(); sayKeys(); }; });
+    parts.forEach((p) => { const { write, always } = p; p.write = () => { write(); sayKeys(); }; p.always = () => { always?.(); markOpen(p.el); }; });
     drawAll(parts);
+    const id = s.opened ? s.opened.id : '';
+    if (id && id !== shownId) showOpen();
+    shownId = id;
   });
   focusDay(); keepHamster();
 }

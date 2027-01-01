@@ -290,6 +290,7 @@ const ed = makeEditor({
   item: itemOf, html: (x) => (kind === 'quest' ? questHtml(x) : habitHtml(x)), sig: sigOf, menu: menuFor,
   restore: (id) => (kind === 'quest' ? restore : restoreHabit)(id), how: () => [kind], opening(what) { kind = what; },
   texts: ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'],
+  days: (x) => (kind === 'quest' ? [x.date, x.due] : []),
   line: 'qNewStep', takeLine: (id) => addStep(id),
   paint(x, drawn) { paintTools(kind === 'quest' ? 'task' : 'habit', x.id); if (drawn && kind === 'quest') paintSteps('q', x.id, 'data-open'); },
   input(el) { if (el.id === 'qNewStep') paintFinds('q', ed.id()); },

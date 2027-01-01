@@ -8,13 +8,14 @@
 //   texts           ids of the fields that are saved while you type, the title first. shown(item): their saved values, in the same order
 //   line            id of the field for a new step or requirement. takeLine(id): add what is typed there → a promise, if it does
 //   newText(typing) what is typed and not saved yet, or null (typing: the field is still in use). save(id, text)
+//   days(item)      its days in the calendar, for the highlight there (openmark.js)
 //   restore(id)     take the item out of Trash. how(): what to give to open() to get the same view again
 // and if it needs them: opening(...how), closed(), start(...how) (→ the field that gets the focus), input(field), change(field),
 // click(button, e), press (what can be clicked besides buttons), menu(name, button), half(item) (draw only what may change while
 // somebody types), instead() (→ id of another item, when this one is gone), waits() (typed text that is not complete),
 //   trash           it can show an item that is in Trash
 //   whole           it is drawn again also while somebody types; the text and the cursor stay
-import { subscribe } from './state.js?v=1.0.134';
+import { set, state, subscribe } from './state.js?v=1.0.134';
 import { startEdits, keepEdits, discardEdits, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
 import { remember, giveBack } from './focus.js?v=1.0.134';
@@ -76,6 +77,7 @@ export function makeEditor(spec) {
     closeMenu();
     id = '';
     spec.closed?.();
+    set({ opened: null });
     sheet.hidden = true;
     sheet.innerHTML = '';
     giveBack(back);
@@ -90,6 +92,12 @@ export function makeEditor(spec) {
     sheet.innerHTML = spec.html(x);
     sig = spec.sig(x);
     spec.paint(x, true);
+    tell(x);
+  }
+  // The panels highlight the item that is open.
+  function tell(x) {
+    const days = spec.days(x).filter(Boolean), was = state.opened;
+    if (!was || was.id !== id || was.days.join() !== days.join()) set({ opened: { id, days } });
   }
   // Draw again and keep the focus. `field`: where it goes if it is not in the sheet.
   function redraw(field = '') {
@@ -106,6 +114,7 @@ export function makeEditor(spec) {
     if (!x || (dead(x) && (!spec.trash || (alive && deletedElsewhere(x))))) { leave(x); return; }
     alive = dead(x) ? null : x;
     spec.paint(x, false);
+    tell(x);
     if (!spec.whole) spec.shown(x).forEach((v, i) => follow(sheet.querySelector('#' + spec.texts[i]), v));
     const now = spec.sig(x);
     if (now === sig) return;

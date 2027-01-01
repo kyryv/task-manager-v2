@@ -361,7 +361,7 @@ export function foldersPart(s) {
       <button type="button" class="btn icon pmore${PLACES.some(([k]) => k === o) ? ' on' : ''}" data-more aria-haspopup="menu" aria-expanded="${!!more}" aria-label="More: Quests, Habits, Done, Trash and Settings">${icon('more', 20)}</button></div><div class="pbody">${body}</div>`;
   let was = lastOpen;
   if (was !== o) foldersKeeper.drew(null); // another place: always drawn, because the way back and the animation depend on it
-  return { keep: foldersKeeper, html,
+  return { keep: foldersKeeper, el, html,
     write() {
       const bell = bellBtn(); if (bell) bell.remove();
       el.innerHTML = html;
@@ -461,6 +461,7 @@ function syncName(n) {
   if (want === 'Edit') n._chk = setTimeout(() => syncName(n), 120);
 }
 const DECODE_ICON = { frames: 2, every: 65 };
+const FOLD_ICON = { frames: 1, every: 45 }; // the button of a goal is pressed often, so it is faster
 function decodeIcon(btn, toBack) {
   const show = toBack ? btn.querySelector('.hbk') : btn.querySelector('.hic');
   const hide = toBack ? btn.querySelector('.hic') : btn.querySelector('.hbk');
@@ -472,7 +473,7 @@ function decodeIcon(btn, toBack) {
   const folderCol = own ? 'currentColor' : btn.style.color || 'var(--accent-text)', backCol = own ? 'currentColor' : btn.style.getPropertyValue('--back') || 'var(--text)';
   const [from, to] = toBack ? [folderCol, backCol] : [backCol, folderCol];
   const pool = Object.keys(FOLDER_ICONS);
-  const n = DECODE_ICON.frames;
+  const { frames: n, every } = own ? FOLD_ICON : DECODE_ICON;
   hide.style.opacity = 0; show.style.opacity = 1;
   const settle = () => { clearInterval(btn._dc); show.innerHTML = final; show.style.color = ''; };
   if (calm()) return settle();
@@ -483,7 +484,7 @@ function decodeIcon(btn, toBack) {
     show.style.color = `color-mix(in srgb, ${to} ${Math.round(i / (n + 1) * 100)}%, ${from})`;
   };
   step();
-  btn._dc = setInterval(step, DECODE_ICON.every);
+  btn._dc = setInterval(step, every);
 }
 
 // The list was drawn again while the pointer or the focus is on the button of a goal: it still shows its arrow. After a
