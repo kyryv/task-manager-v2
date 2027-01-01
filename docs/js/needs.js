@@ -5,7 +5,7 @@
 //   need<task id> = '2026-12-28'   the event repeats: the date of the event that the task is for now
 // Versions from 1.0.96 on, which do not know these fields, keep them. A field that is lost only makes the date a fixed one.
 // In a repeating event, a task that repeats comes back for the next date after it is done. One that does not is needed once.
-import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsOf, kidsOf } from './model.js?v=1.0.134';
+import { addDays, daysBetween, isActive, isOverdue, makeSpec, newId, nextDayOf, norm, parseSpec, stepsAgain, stepsOf, kidsOf } from './model.js?v=1.0.134';
 import { isDay, plural, short } from './helpers.js?v=1.0.134';
 
 export const NEEDS_MAX = 15; // older versions keep at most 20 fields that they do not know
@@ -107,14 +107,13 @@ export function attach(e, t, { lead = null, day = '', today }) {
 }
 // Done for one date of a repeating event: a done copy goes to Done, and the task is for the next date.
 // → { tasks, event, added, next }
-export function completeNeed(e, t, tasks, { now = Date.now(), today }) {
+export function completeNeed(e, t, tasks, { now = Date.now(), today, links = null }) {
   const day = waitsFor(e, t, today), next = day && nextDayOf(e, addDays(day, 1));
   if (!next) return { tasks: [{ ...t, repeat: '', status: 'done', closedAt: now, updated: now }], event: null, added: [], next: '' };
   const id = `${t.id}-${day}`, copy = { ...t, id: tasks.some((x) => x.id === id) ? newId() : id, repeat: '', parent: '', status: 'done', closedAt: now, updated: now };
-  return { tasks: [{ ...forDay(e, t, next, today), count: 0, updated: now }, copy, ...stepsAgain(t, tasks, now)], event: { ...withNeed(e, t.id, next), updated: now }, added: [copy.id], next };
+  return { tasks: [{ ...forDay(e, t, next, today), count: 0, updated: now }, copy, ...stepsAgain(t, tasks, now, links)], event: { ...withNeed(e, t.id, next), updated: now }, added: [copy.id], next };
 }
 const forDay = (e, t, day, today) => shifted(t, daysBetween(dayFor(e, t, today) || day, day));
-const stepsAgain = (t, tasks, now) => tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }));
 // Back to the date `day`: it was not done for that one after all, or the dates before it were missed. The copy in Done goes to Trash.
 export function needFor(e, t, tasks, day, { now = Date.now(), today }) {
   const copy = tasks.find((x) => x.id === `${t.id}-${day}` && x.status === 'done');

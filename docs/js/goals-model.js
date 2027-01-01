@@ -6,7 +6,7 @@
 //   Habit — keep doing: an amount (+ unit) per day or per week. v2 only: users/{uid}/goals/{id} { type: 'habit' }.
 // Daily amounts: users/{uid}/goallog/{goalId}_{YYYY-MM-DD} { goal, date, amount } (habits; for count quests the
 // net change of that day, as history — the total stays on the v1 task).
-import { addDays, parseD, ymd, daysBetween, stepsOf } from './model.js?v=1.0.134';
+import { addDays, parseD, ymd, daysBetween, stepsOf, stepsInOrder } from './model.js?v=1.0.134';
 import { isDay } from './helpers.js?v=1.0.134';
 
 const okDate = (s) => (isDay(s) ? s : '');
@@ -73,8 +73,10 @@ export function isQuest(t, goalsById) {
 // A sub-goal: a quest that is a step of another quest or task. It keeps its own progress, pace and steps,
 // and counts as one step of its parent. It is not a quest of its own (Focus, "All n", trophies).
 export function isSubQuest(t, goalsById) {
-  return !!t && !!t.parent && isQuest({ ...t, parent: '' }, goalsById);
+  return !!t && !!t.parent && isGoal(t, goalsById);
 }
+// Either of them: on its own, or a part of something
+export const isGoal = (t, goalsById) => !!t && isQuest({ ...t, parent: '' }, goalsById);
 // Where an achieved quest is kept: Done, unless the user chose the Trophy shelf for it (trophy: true).
 export function isTrophy(t, goalsById) {
   if (!t || t.status !== 'done' || !isQuest(t, goalsById)) return false;
@@ -86,24 +88,24 @@ export function isTrophy(t, goalsById) {
 export const newQuestGoal = (t, more = {}) => normGoal({ id: t.id, type: 'quest', measure: t.kind === 'count' ? 'count' : 'steps', ...more });
 export const questGoal = (t, goalsById) => goalsById.get(t.id) || newQuestGoal(t);
 
-export function questProgress(t, tasks) {
+export function questProgress(t, tasks, links = null) {
   if (t.kind === 'count') {
     const all = Math.max(1, t.goal || 1);
     return { done: Math.min(t.count, all), all, count: t.count, ratio: Math.min(1, t.count / all) };
   }
-  const steps = stepsOf(t.id, tasks).filter((s) => s.status !== 'deleted');
+  const steps = stepsOf(t.id, tasks, links);
   const done = steps.filter((s) => s.status === 'done').length;
   return { done, all: steps.length, count: done, ratio: steps.length ? done / steps.length : t.status === 'done' ? 1 : 0 };
 }
 // The first open step, in the order the user set (a step with a date that has passed comes first).
-export function nextStep(t, tasks) {
-  const open = stepsOf(t.id, tasks).filter((s) => s.status === 'active');
-  return open.sort((a, b) => (a.due || a.date || '9999') .localeCompare(b.due || b.date || '9999') || a.order - b.order)[0] || null;
+export function nextStep(t, tasks, links = null) {
+  const open = stepsInOrder(t.id, tasks, links).filter((s) => s.status === 'active');
+  return open.sort((a, b) => (a.due || a.date || '9999') .localeCompare(b.due || b.date || '9999'))[0] || null;
 }
 // Pace: compare progress with the share of time that has passed between the start and the deadline.
 //   achieved · reached (the number is at its target, not completed yet) · overdue (deadline passed) · behind (progress < time passed) · ontrack · nodate (no deadline)
-export function questPace(t, g, tasks, today) {
-  const p = questProgress(t, tasks);
+export function questPace(t, g, tasks, today, links = null) {
+  const p = questProgress(t, tasks, links);
   if (t.status === 'done') return { status: 'achieved', progress: 1, expected: 1 };
   if (t.kind === 'count' && t.goal > 0 && t.count >= t.goal) return { status: 'reached', progress: 1, expected: null };
   const due = t.due || t.date;

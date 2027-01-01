@@ -138,7 +138,7 @@ export function makeEditor(spec) {
   function init() {
     editors.push(me);
     // The keyboard of a phone can have "Next" instead of Enter: a new step is also added when its field is left.
-    sheet.addEventListener('focusout', (e) => { if (!id) return; if (spec.texts.includes(e.target.id)) { titleLeft(e.target); flush(); } else if (isLine(e.target)) takeLine(); });
+    sheet.addEventListener('focusout', (e) => { if (!id) return; if (spec.texts.includes(e.target.id)) { titleLeft(e.target); flush(); } else if (isLine(e.target) && !e.relatedTarget?.closest?.('.finds')) takeLine(); });
     sheet.addEventListener('input', (e) => {
       if (!id) return;
       spec.input?.(e.target);
@@ -157,7 +157,7 @@ export function makeEditor(spec) {
       const b = e.target.closest(`button${spec.press ? ', ' + spec.press : ''}`); if (!b) return;
       const was = id;
       // A sheet that is drawn again while a step is being added would lose it.
-      const saving = spec.whole && (b.tagName !== 'BUTTON' || isLine(document.activeElement || b)) ? undefined : endTyping(b, flush);
+      const saving = b.closest('.finds') || (spec.whole && (b.tagName !== 'BUTTON' || isLine(document.activeElement || b))) ? undefined : endTyping(b, flush);
       if (saving) { await saving; if (spec.whole) await new Promise((r) => { requestAnimationFrame(r); }); } // saved text draws it again
       if (!id || (spec.whole && id !== was) || !item()) return;
       if (b.dataset.menu) spec.menu(b.dataset.menu, (b.id && sheet.querySelector('#' + b.id)) || b);

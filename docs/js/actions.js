@@ -9,16 +9,17 @@ import { parseNeed } from './parse.js?v=1.0.134';
 import { joinNotes } from './merge.js?v=1.0.134';
 import { showToast } from './toast.js?v=1.0.134';
 import { history, planUndo, planDiscard } from './undo.js?v=1.0.134';
-import { VALUES, MAPS, forEachOf } from './kinds.js?v=1.0.134';
+import { VALUES, MAPS, DETAILS, detailKey, forEachOf } from './kinds.js?v=1.0.134';
+import { canLink, isAbove, linkKey, mainOf, mainsOf, notNeeded, orderIn } from './steps.js?v=1.0.134';
 import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.134';
-import { normGoal, newQuestGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.134';
+import { normGoal, newQuestGoal, isGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.134';
 import { normReminder } from './reminders-model.js?v=1.0.134';
 import { addMinutes, plural, short, toMin } from './helpers.js?v=1.0.134';
-import { eventById, folderById, goalById, goalsById, isInside, taskById } from './lookup.js?v=1.0.134';
+import { canWriteNew, eventById, folderById, goalById, goalsById, isInside, mainTasks, stepsIn, taskById } from './lookup.js?v=1.0.134';
 
 const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.now()) - 1;
 // New steps go to the end of their task's list.
-const endOrder = (parentId) => stepsOf(parentId, state.tasks).reduce((m, x) => Math.max(m, x.order), 0) + 1;
+const endOrder = (parentId) => stepsIn(parentId).reduce((m, x) => Math.max(m, orderIn(x, parentId, state.links)), 0) + 1;
 
 // Run `make()` → { tasks: [new versions], times, monthDays: {id: value|null}, added: [task ids], events, addedEvents: [ids],
 // folders: [whole new folder list], goals, goalsWere: [goals that were not saved before, as they looked], logs, reminders }
@@ -149,14 +150,14 @@ export async function toggleDone(id, { withSteps } = {}) {
     document.getElementById('editor').dispatchEvent(new CustomEvent('open-event', { detail: { id: t.parent, day: '', ask: asked } }));
     return null;
   }
-  const open = stepsOf(id, state.tasks).filter((s) => s.status === 'active');
+  const open = stepsIn(id).filter((s) => s.status === 'active');
   if (open.length && withSteps === undefined) {
     const choice = await askSteps(t, open.length);
     if (choice === null) return;
     return toggleDone(id, { withSteps: choice });
   }
-  const now = Date.now(), ev = eventOf(t), round = ev && comesBack(ev, t) ? completeNeed(ev, t, state.tasks, { now, today: state.today }) : null;
-  const changes = round ? round.tasks : completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id], withSteps });
+  const now = Date.now(), ev = eventOf(t), round = ev && comesBack(ev, t) ? completeNeed(ev, t, state.tasks, { now, today: state.today, links: state.links }) : null;
+  const changes = round ? round.tasks : completeChanges(t, state.tasks, { now, today: state.today, rec: state.monthDays[t.id], withSteps, links: state.links });
   let msg = `Completed “${short(t.title)}”`;
   const monthDays = round ? {} : keepDay(t, changes[0]), kept = monthDays[id];
   if (ev) {
@@ -168,11 +169,8 @@ export async function toggleDone(id, { withSteps } = {}) {
   if (quest) msg = null; // the Undo message comes after "Trophy shelf or Done?" is answered
   // Last open step of a main task: offer to complete the main task too.
   let extra = null;
-  const parent = t.parent ? taskById(t.parent) : null;
-  if (parent && parent.status === 'active' && !t.repeat) {
-    const left = stepsOf(parent.id, state.tasks).filter((s) => s.status === 'active' && s.id !== id);
-    if (!left.length) extra = { label: `Complete “${short(parent.title)}”`, fn: () => toggleDone(parent.id) };
-  }
+  const parent = t.repeat ? null : mainTasks(t).find((m) => m.status === 'active' && !stepsIn(m.id).some((s) => s.status === 'active' && s.id !== id));
+  if (parent) extra = { label: `Complete “${short(parent.title)}”`, fn: () => toggleDone(parent.id) };
   // Done is the default place, also when a trophy was reopened and is achieved again
   const g = goalById(id);
   const goals = g && g.trophy ? [{ ...g, trophy: false, updated: now }] : [];
@@ -203,7 +201,7 @@ async function askTrophy(id, doneStep) {
 }
 // What it took: "20 / 20 clients", "6 steps", "25 days".
 function wonFacts(t) {
-  const g = questGoal(t, goalsById()), p = questProgress(t, state.tasks), out = [];
+  const g = questGoal(t, goalsById()), p = questProgress(t, state.tasks, state.links), out = [];
   if (t.kind === 'count') out.push(`${t.count} / ${t.goal || 1}${g.unit ? ' ' + g.unit : ''}`);
   else if (p.all) out.push(p.done < p.all ? `${p.done} of ${p.all} steps` : plural(p.done, 'step'));
   const days = g.start ? Math.round((Date.parse(state.today) - Date.parse(g.start)) / 864e5) + 1 : 0;
@@ -250,7 +248,7 @@ export function skipToNow(id) {
   const t = taskById(id); if (!t) return null;
   const ev = eventOf(t), to = ev && missedNeed(ev, t, state.today);
   if (to) return change(() => { const r = needFor(ev, t, state.tasks, to.day, { today: state.today }); return { tasks: r.tasks, events: [r.event] }; }, `Skipped to ${formatDay(to.day, state.today)} · “${short(t.title)}”`);
-  const tasks = skipChanges(t, state.tasks, { today: state.today, rec: state.monthDays[t.id] });
+  const tasks = skipChanges(t, state.tasks, { today: state.today, rec: state.monthDays[t.id], links: state.links });
   if (!tasks.length) return null;
   return change(() => ({ tasks, monthDays: keepDay(t, tasks[0]) }), `Skipped to ${formatDay(tasks[0].date || tasks[0].due, state.today)} · “${short(t.title)}”`);
 }
@@ -276,15 +274,18 @@ const typedText = (kind, id, title, patch) => ({ label: `text of “${short(titl
 // Steps follow their main task's folder (v1 rule): all steps below a task, at any depth, for the folder `cat`.
 const allSteps = (id) => stepsOf(id, state.tasks).flatMap((k) => [k, ...allSteps(k.id)]);
 const stepsInto = (id, cat, now) => allSteps(id).map((k) => ({ ...k, cat, updated: now }));
-export async function update(id, patch, msg = null) {
+// `more`: { place, link } of a task, which are records of their own (kinds.js)
+export async function update(id, patch, msg = null, more = {}) {
   if (!taskById(id)) return null;
+  const details = Object.fromEntries(Object.entries(more).map(([what, text]) => [detailKey(id, what), text.trim() ? { text: text.trim().slice(0, DETAILS[what]) } : null]));
+  if (!Object.keys(patch).length) return change(() => (taskById(id) ? { details } : null), msg, null, typedText('task', id, taskById(id).title, more));
   return change(() => {
     const t = taskById(id); if (!t) return null; // read after the wait: another edit may have been saved meanwhile
     const now = Date.now();
     const out = [{ ...t, ...patch, updated: now }];
     if ('cat' in patch && patch.cat !== t.cat) out.push(...stepsInto(id, patch.cat, now));
-    return { tasks: out };
-  }, msg, null, msg ? inARow('task', id, patch) : typedText('task', id, taskById(id).title, patch));
+    return { tasks: out, details };
+  }, msg, null, msg ? inARow('task', id, patch) : typedText('task', id, taskById(id).title, { ...patch, ...more }));
 }
 // The start and end from the editor. A task without a day also gets one (`patch`), in the same step.
 export function updateTime(id, value, patch = null) {
@@ -298,16 +299,23 @@ export const repeatMsg = (title, repeat) => (repeat ? `Repeats: ${repeatLabel(re
 export const folderMsg = (title, cat, none = 'Inbox') => `Moved “${short(title)}” to ${cat ? folderName(cat) : none}`;
 // Everything under a task, at any depth, that passes `keep`.
 function under(id, keep) {
-  const out = [];
-  const walk = (pid) => state.tasks.filter((x) => x.parent === pid && x.id !== pid).forEach((k) => { if (out.includes(k)) return; if (keep(k)) out.push(k); walk(k.id); });
+  const out = [], seen = new Set([id]);
+  const walk = (pid) => state.tasks.filter((x) => mainsOf(x, state.links).includes(pid)).forEach((k) => { if (seen.has(k.id)) return; seen.add(k.id); if (keep(k)) out.push(k); walk(k.id); });
   walk(id);
   return out;
+}
+// What goes to Trash together with these tasks: their open steps, without the ones that another open task still needs.
+const goesWith = (id) => notNeeded(under(id, (k) => k.status === 'active'), new Set([id]), taskById, state.links);
+// The same for a finished plan: what it would put into Trash, although another task needs it, stays.
+function keepNeeded(tasks) {
+  const go = tasks.filter((t) => t.status === 'deleted' && taskById(t.id)?.status === 'active'); if (!go.length) return tasks;
+  const gone = new Set(notNeeded(go, new Set(), taskById, state.links).map((t) => t.id));
+  return tasks.filter((t) => !go.includes(t) || gone.has(t.id));
 }
 // Asks what to do with open steps. Resolves to null / false when nothing was deleted (cancelled).
 export async function remove(id) {
   let t = taskById(id); if (!t) return false;
-  const isOpen = (k) => k.status === 'active';
-  const n = under(id, isOpen).length, word = n === 1 ? 'step' : 'steps';
+  const n = goesWith(id).length, word = n === 1 ? 'step' : 'steps';
   let all = false;
   if (n) {
     const choice = await ask({ title: `Delete “${short(t.title)}”?`, text: `It has ${n} open ${word}.\nKeep steps: ${n === 1 ? 'it stays' : 'they stay'} in the folder as ${n === 1 ? 'a normal task' : 'normal tasks'}.\nDelete all: everything goes to Trash.`,
@@ -318,7 +326,7 @@ export async function remove(id) {
   }
   const msg = `Deleted “${short(t.title)}”` + (n ? (all ? ` and ${n} ${word}` : ` · ${n} ${word} kept`) : '');
   // the same moment for all: Restore brings back the steps that went with it
-  return change(() => { const now = Date.now(); return { tasks: [taskById(id), ...(all ? under(id, isOpen) : [])].map((x) => ({ ...x, status: 'deleted', closedAt: now, updated: now })) }; }, msg);
+  return change(() => { const now = Date.now(); return { tasks: [taskById(id), ...(all ? goesWith(id) : [])].map((x) => ({ ...x, status: 'deleted', closedAt: now, updated: now })) }; }, msg);
 }
 
 /* ---------- events ---------- */
@@ -361,7 +369,7 @@ export async function updateEvent(id, patch, msg = null) {
 const patched = (id, patch, keep = false) => {
   const e = eventById(id); if (!e) return null;
   const now = Date.now(), n = normEvent({ ...changedEvent(e, patch), updated: now });
-  if (n.status === 'deleted') return { events: [n], tasks: gone(n, state.tasks, { keep }) };
+  if (n.status === 'deleted') return { events: [n], tasks: keepNeeded(gone(n, state.tasks, { keep })) };
   const r = follow(e, n, state.tasks, { today: state.today, now }); // its requirements go along
   return { events: [r.event], tasks: r.tasks };
 };
@@ -397,7 +405,7 @@ async function changeDates(id, day, patch, { title, said, text = '', step = {}, 
     const now0 = Date.now(), r = plan.added.length && state.reminders.find((x) => x.kind === 'event' && x.target === id && !x.off && !x.at);
     const way = { day, to: plan.day, today: state.today, now: now0 }, [n] = plan.events;
     const needs = plan.added.length ? split(now, plan.events, state.tasks, way) : n.status === 'deleted' ? { events: [n], tasks: gone(n, state.tasks, { keep }), added: [] } : follow(now, n, state.tasks, way);
-    return { events: needs.events || [needs.event], tasks: needs.tasks, added: needs.added, addedEvents: plan.added, reminders: r ? [{ ...r, id: 'e_' + fresh, target: fresh, snoozeUntil: 0, updated: now0 }] : [] };
+    return { events: needs.events || [needs.event], tasks: keepNeeded(needs.tasks), added: needs.added, addedEvents: plan.added, reminders: r ? [{ ...r, id: 'e_' + fresh, target: fresh, snoozeUntil: 0, updated: now0 }] : [] };
   }, said(which));
   return done && { id: plan.id, day: plan.day };
 }
@@ -506,10 +514,10 @@ export function changeFolders(list, msg, { tasks = [], events = [], goals = [] }
 // Move a task (with its steps) into a folder. A step moved on its own becomes a task of its own.
 export function moveToFolder(id, cat) {
   const t = taskById(id); if (!t) return;
-  if (t.cat === cat && !t.parent) { showToast(`“${short(t.title)}” is already in ${folderName(cat)}`); return; }
+  if (t.cat === cat && !mainsOf(t, state.links).length) { showToast(`“${short(t.title)}” is already in ${folderName(cat)}`); return; }
   const now = Date.now();
   const out = [{ ...t, cat, parent: '', updated: now }, ...stepsInto(id, cat, now)];
-  return change(() => ({ tasks: out }), `Moved “${short(t.title)}” to ${folderName(cat)}${t.parent ? ' · no longer a step' : ''}`);
+  return change(() => ({ tasks: out, links: noLinks(t) }), `Moved “${short(t.title)}” to ${folderName(cat)}${mainsOf(t, state.links).length ? ' · no longer a step' : ''}`);
 }
 export function moveEventToFolder(id, cat) {
   const e = eventById(id); if (!e || e.type === 'birthday') return;
@@ -517,7 +525,7 @@ export function moveEventToFolder(id, cat) {
 }
 export function restore(id) {
   const t = taskById(id); if (!t) return;
-  const steps = t.closedAt ? under(id, (k) => k.status === 'deleted' && k.closedAt === t.closedAt) : [];
+  const steps = t.closedAt ? under(id, (k) => k.status === 'deleted' && k.closedAt === t.closedAt) : []; // also shared ones that went with it
   return change(() => ({ tasks: [t, ...steps].map((x) => ({ ...x, status: 'active', closedAt: 0, updated: Date.now() })) }),
     `Restored “${short(t.title)}”${steps.length ? ` and ${plural(steps.length, 'step')}` : ''}`);
 }
@@ -536,7 +544,7 @@ const FIELD_WORDS = { title: 'Title', desc: 'Notes', date: 'Date', due: 'Deadlin
   goal: 'Goal', place: 'Place', link: 'Link', target: 'Amount', unit: 'Unit', before: 'Reminder', at: 'Reminder', time: 'Reminder', off: 'Reminder' };
 const STATE_WORDS = { active: 'open', done: 'completed', deleted: 'in Trash', paused: 'paused' };
 function inWords(field, v) {
-  if (field === 't') return v ? v.start : 'none';
+  if (field === 't') return !v ? 'none' : v.start || `“${short(v.text)}”`;
   if (field === 'date' || field === 'due') return v ? formatDay(v, state.today) : 'none';
   if (field === 'repeat') return v ? repeatLabel(v) : 'none';
   if (field === 'cat') return folderName(v);
@@ -548,14 +556,16 @@ function inWords(field, v) {
 const busy = () => windowOpen() || !!document.querySelector('.sheet:not([hidden])') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
 let clashAsk = Promise.resolve();
 export async function bothChanged(list) {
-  const itemOf = (c) => (c.kind === 'times' ? taskById(c.id) : state[c.kind].find((x) => x.id === c.id));
+  const isValue = (c) => !!VALUES[c.kind]; // a time, a place, a link: saved as a whole
+  const itemOf = (c) => (isValue(c) ? taskById(VALUES[c.kind].owner(c.id)) : state[c.kind].find((x) => x.id === c.id));
+  const wordOf = (c, f) => (c.kind === 'details' ? FIELD_WORDS[mainOf(c.id)] : FIELD_WORDS[f.field]) || 'Details';
   const nameOf = (c) => { const x = itemOf(c) || {}, of = x.target ? taskById(x.target) || eventById(x.target) || goalById(x.target) : c.kind === 'goals' && !x.title ? taskById(c.id) : x; return (of && of.title) || 'An item'; };
   // The versions to save: `older` = with the changes that lost.
   const build = (older, updated) => {
-    const out = { tasks: [], events: [], goals: [], reminders: [], times: {} };
+    const out = { tasks: [], events: [], goals: [], reminders: [], ...forEachOf(MAPS, () => ({})) };
     list.forEach((c) => {
       const x = itemOf(c); if (!x) return;
-      if (c.kind === 'times') { const f = c.fields[0]; out.times[c.id] = ((f.newer === 'mine') !== older ? f.mine : f.other) || null; return; }
+      if (isValue(c)) { const f = c.fields[0]; out[c.kind][c.id] = ((f.newer === 'mine') !== older ? f.mine : f.other) || null; return; }
       const v = { ...x };
       c.fields.forEach((f) => {
         const [a, b] = f.newer === 'mine' ? [f.mine, f.other] : [f.other, f.mine];
@@ -570,18 +580,18 @@ export async function bothChanged(list) {
   const order = Object.keys(FIELD_WORDS);
   list.forEach((c) => c.fields.sort((a, b) => order.indexOf(a.field) - order.indexOf(b.field)));
   const now = build(false);
-  if (now.tasks.length + now.events.length + now.goals.length + now.reminders.length + Object.keys(now.times).length) apply(now);
+  if (now.tasks.length + now.events.length + now.goals.length + now.reminders.length || MAPS.some((kind) => Object.keys(now[kind]).length)) apply(now);
   clashAsk = clashAsk.then(async () => {
     while (busy()) await pause(1000);
     // A field that was changed again meanwhile is settled.
-    const stays = (c, f) => { const cur = c.kind === 'times' ? state.times[c.id] || '' : itemOf(c)[f.field] ?? '', a = f.newer === 'mine' ? f.mine : f.other; return f.field === 'desc' || JSON.stringify(cur) === JSON.stringify(a || ''); };
+    const stays = (c, f) => { const cur = isValue(c) ? state[c.kind][c.id] || '' : itemOf(c)[f.field] ?? '', a = f.newer === 'mine' ? f.mine : f.other; return f.field === 'desc' || JSON.stringify(cur) === JSON.stringify(a || ''); };
     list = list.filter(itemOf).map((c) => ({ ...c, fields: c.fields.filter((f) => stays(c, f)) })).filter((c) => c.fields.length);
     if (!list.length) return;
     const lines = [], choice = list.some((c) => c.fields.some((f) => f.field !== 'desc'));
     list.forEach((c) => {
       const said = new Set();
       c.fields.forEach((f) => {
-        const word = FIELD_WORDS[f.field] || 'Details'; if (said.has(word)) return; said.add(word);
+        const word = wordOf(c, f); if (said.has(word)) return; said.add(word);
         const [a, b] = (f.newer === 'mine' ? [f.mine, f.other] : [f.other, f.mine]).map((v) => inWords(f.field, v));
         lines.push(`${list.length > 1 ? `“${short(nameOf(c))}” · ` : ''}${word}: ${f.field === 'desc' ? 'the texts of both devices are kept.' : a && b ? `${a} is newer and stays. The other change was ${b}.` : 'the newer change stays.'}`);
       });
@@ -638,7 +648,7 @@ export async function importData(data, palette) {
   const values = forEachOf(MAPS, (kind) => {
     const { part, adds, fromFile } = VALUES[kind], all = Array.isArray(data[part]) ? data[part] : [];
     return Object.fromEntries(all.filter(Boolean).map((x) => [String(x.id || (x.goal && x.date ? logKey(x.goal, x.date) : '')), fromFile(x)])
-      .filter(([id, v]) => id && v && !id.includes('/') && (adds ? !state[kind][id] : fresh.has(id))));
+      .filter(([id, v]) => id && v && !id.includes('/') && (adds ? !state[kind][id] : fresh.has(VALUES[kind].owner(id)))));
   });
   const haveRem = new Set(state.reminders.map((r) => r.id));
   const reminders = (Array.isArray(data.reminders) ? data.reminders : []).filter((r) => r && r.id != null && !String(r.id).includes('/') && fresh.has(String(r.target)) && !haveRem.has(String(r.id))).map((r) => normReminder(r));
@@ -777,41 +787,80 @@ export function makeQuest(id) {
   const old = goalById(id); // a sub-goal pulled out again keeps its details (why, plan, unit, start…)
   const g = old && old.type === 'quest' && old.state !== 'deleted' ? { ...old, focus, updated: now }
     : newQuestGoal(t, { focus, start: state.today });
-  return change(() => ({ tasks: t.parent ? [{ ...t, parent: '', updated: now }] : [], goals: [g] }), `“${short(t.title)}” is now a quest${g.focus ? ' · in Focus' : ''}`);
+  return change(() => ({ tasks: t.parent ? [{ ...t, parent: '', updated: now }] : [], links: noLinks(t), goals: [g] }), `“${short(t.title)}” is now a quest${g.focus ? ' · in Focus' : ''}`);
 }
-// Drag a task onto a quest card → it becomes one of the quest's steps (and moves to the quest's folder, v1 rule).
-export function makeStep(id, parentId) {
+/* ---------- a step of one or several tasks (steps.js) ---------- */
+// All further main tasks of `t` are taken away.
+const noLinks = (t) => Object.fromEntries(mainsOf(t, state.links).filter((m) => state.links[linkKey(t.id, m)]).map((m) => [linkKey(t.id, m), null]));
+const inside = (id, mainId) => isAbove(id, mainId, taskById, state.links); // is `id` the task `mainId`, or something above it?
+const wordFor = (t) => (isGoal(t, goalsById()) ? 'part' : 'step');
+// The step leaves `from` (if it is there) and goes to `to`, at the place `order`. from = its first main task, or a further
+// one. → { task, links }: the new version of the task (or null: it does not change) and of the links
+function moved(t, from, to, order, now) {
+  const links = {}, was = from !== t.parent && state.links[linkKey(t.id, from)], there = state.links[linkKey(t.id, to.id)];
+  if (was) return { task: null, links: { [linkKey(t.id, from)]: null, ...(t.parent === to.id ? {} : { [linkKey(t.id, to.id)]: { order } }) } };
+  if (there) links[linkKey(t.id, to.id)] = null;
+  return { task: { ...t, parent: to.id, cat: to.cat, order, updated: now }, links };
+}
+// Drag a task onto a quest card or a task → it becomes one of its steps, and moves to its folder (v1 rule). `from`: the main
+// task under which it was dragged. It leaves that one; the message offers to keep both.
+export function makeStep(id, parentId, from = '') {
   const t = taskById(id), q = taskById(parentId) || eventById(parentId); if (!t || !q || t.id === q.id) return;
   if (!taskById(parentId)) {
     const j = t.parent !== q.id && joinEvent(t, q); if (!j) return;
     const now = Date.now(), out = [{ ...j.task, order: endOrder(q.id), updated: now }, ...stepsInto(id, q.cat, now)];
     return change(() => ({ tasks: out, events: [{ ...withNeed(q, id, j.value, state.tasks), updated: now }] }), `“${short(q.title)}” needs “${short(t.title)}”`);
   }
-  for (let p = q; p; p = p.parent ? taskById(p.parent) : null) if (p.id === t.id) return; // never inside itself
-  const now = Date.now();
-  const out = [{ ...t, parent: q.id, cat: q.cat, order: t.parent === q.id ? t.order : endOrder(q.id), updated: now }, ...stepsInto(id, q.cat, now)]; // the last step
-  const sub = isQuest(t, goalsById()) || isSubQuest(t, goalsById());
+  if (inside(id, parentId)) return; // never inside itself
+  const old = taskById(from || t.parent), now = Date.now(), m = moved(t, from || t.parent, q, t.parent === q.id ? t.order : endOrder(q.id), now); // the last step
+  const out = m.task ? [m.task, ...stepsInto(id, q.cat, now)] : [], sub = wordFor(t) === 'part';
+  const both = canWriteNew() && old && old.status === 'active' && old.id !== q.id && canLink(id, old.id) && { label: `Keep it in “${short(old.title, 20)}” too`, fn: () => addMain(id, old.id) };
   const g = goalById(id);
-  return change(() => ({ tasks: out, goals: sub && g && g.focus ? [{ ...g, focus: false, updated: now }] : [] }), // Focus holds main quests only
-    `Added “${short(t.title)}” as a ${sub ? 'part' : 'step'} of “${short(q.title)}”`);
+  return change(() => ({ tasks: out, links: m.links, goals: sub && g && g.focus ? [{ ...g, focus: false, updated: now }] : [] }), // Focus holds main quests only
+    `Added “${short(t.title)}” as a ${wordFor(t)} of “${short(q.title)}”`, both || null);
+}
+// The task gets one more main task and keeps the others.
+export function addMain(id, mainId) {
+  const t = taskById(id), q = taskById(mainId); if (!t || !q || inside(id, mainId)) return undefined;
+  const has = mainTasks(t), ev = t.parent && eventById(t.parent);
+  if (has.some((m) => m.id === mainId)) { showToast(`“${short(t.title)}” is already a ${wordFor(t)} of “${short(q.title)}”`); return undefined; }
+  if (!canWriteNew() || !canLink(id, mainId) || (!has.length && !ev)) return makeStep(id, mainId);
+  return change(() => ({ links: { [linkKey(id, mainId)]: { order: endOrder(mainId) } } }), `“${short(t.title)}” is now a ${wordFor(t)} of ${has.length ? `“${short(has[0].title)}” and ` : ''}“${short(q.title)}”${has.length > 1 ? ` and ${has.length - 1} more` : ''}`);
+}
+// … and one main task less. If it was the first one, the next one takes its place, or the task stands on its own in its folder.
+export function dropMain(id, mainId) {
+  const t = taskById(id); if (!t) return undefined;
+  const key = linkKey(id, mainId), now = Date.now(), name = (taskById(mainId) || eventById(mainId) || { title: '' }).title;
+  const msg = `“${short(t.title)}” is no longer a ${wordFor(t)} of “${short(name)}”`;
+  if (t.parent !== mainId) return state.links[key] ? change(() => ({ links: { [key]: null } }), msg) : undefined;
+  const next = mainTasks(t).find((m) => m.id !== mainId); if (!next) return moveToFolder(id, t.cat);
+  const k = linkKey(id, next.id);
+  return change(() => ({ tasks: [{ ...t, parent: next.id, cat: next.cat, order: orderIn(t, next.id, state.links), updated: now }, ...(next.cat === t.cat ? [] : stepsInto(id, next.cat, now))], links: { [k]: null } }), msg);
 }
 
 // Drag a step onto another step: put it above or below that step (and, from another list, make it a step of
 // that task — moving into its folder, v1 rule). Siblings are renumbered in their new order. With Undo.
-export function placeStep(id, targetId, below) {
-  const t = taskById(id), r = taskById(targetId); if (!t || !r || t.id === r.id || !r.parent) return;
-  const ev = eventOf(r), parent = ev || taskById(r.parent); if (!parent) return;
+// main: the task in whose list the target stands; from: the one in whose list the step stood (a step can have several).
+export function placeStep(id, targetId, below, { main = '', from = '' } = {}) {
+  const t = taskById(id), r = taskById(targetId); if (!t || !r || t.id === r.id || !(main || r.parent)) return;
+  const ev = main && taskById(main) ? null : eventOf(r), parent = ev || taskById(main || r.parent); if (!parent) return;
   const joins = ev && t.parent !== ev.id ? joinEvent(t, ev) : null; if (ev && t.parent !== ev.id && !joins) return;
-  for (let p = parent; p; p = p.parent ? taskById(p.parent) : null) if (p.id === t.id) return; // never inside itself
-  const now = Date.now();
-  const sibs = stepsOf(parent.id, state.tasks).filter((x) => x.id !== id).sort((x, y) => x.order - y.order);
-  const at = sibs.findIndex((x) => x.id === r.id) + (below ? 1 : 0);
-  const moved = { ...(joins ? joins.task : t), parent: parent.id, cat: parent.cat, updated: now };
-  sibs.splice(at, 0, moved);
-  const base = Math.min(...sibs.map((x) => x.order).filter(Number.isFinite), 1);
-  const out = sibs.map((x, i) => (x.order === base + i && x.id !== id ? null : { ...x, order: base + i, updated: now })).filter(Boolean);
-  if (t.cat !== parent.cat) out.push(...stepsInto(id, parent.cat, now).filter((k) => taskById(k.id).cat !== parent.cat));
-  return change(() => ({ tasks: out, events: joins ? [{ ...withNeed(ev, id, joins.value, state.tasks), updated: now }] : [] }), joins ? `“${short(ev.title)}” needs “${short(t.title)}”` : t.parent === parent.id ? `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”` : `Added “${short(t.title)}” as a step of “${short(parent.title)}”`);
+  if (!ev && inside(id, parent.id)) return; // never inside itself
+  const now = Date.now(), links = {}, tasks = [], here = mainsOf(t, state.links).includes(parent.id);
+  const sibs = stepsIn(parent.id).filter((x) => x.id !== id);
+  const was = sibs.map((x) => orderIn(x, parent.id, state.links)), base = Math.min(...was, here ? orderIn(t, parent.id, state.links) : 1, 1);
+  sibs.splice(sibs.findIndex((x) => x.id === r.id) + (below ? 1 : 0), 0, t);
+  sibs.forEach((x, i) => {
+    const order = base + i;
+    if (x.id === id && !here) {
+      const m = joins ? { task: { ...joins.task, order, cat: parent.cat, updated: now }, links: {} } : moved(t, from || t.parent, parent, order, now);
+      if (m.task) tasks.push(m.task); Object.assign(links, m.links);
+    } else if (orderIn(x, parent.id, state.links) === order) return;
+    else if (x.parent === parent.id) tasks.push({ ...x, order, updated: now });
+    else links[linkKey(x.id, parent.id)] = { order };
+  });
+  if (!here && tasks.some((x) => x.id === id && x.cat !== t.cat)) tasks.push(...stepsInto(id, parent.cat, now).filter((k) => taskById(k.id).cat !== parent.cat));
+  return change(() => ({ tasks, links, events: joins ? [{ ...withNeed(ev, id, joins.value, state.tasks), updated: now }] : [] }), joins ? `“${short(ev.title)}” needs “${short(t.title)}”` : here ? `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r.title)}”` : `Added “${short(t.title)}” as a step of “${short(parent.title)}”`);
 }
 
 // Resize an event in the schedule of `day` (start and end in 15-minute steps).
@@ -839,5 +888,5 @@ export function placeInList(id, targetId, below, visibleIds, cat) {
   const folders = f && f.sort !== 'manual' ? state.folders.map((x) => (x.id === cat ? { ...x, sort: 'manual' } : { ...x })) : null;
   if (!f && cat === '') savePrefs({ inboxSort: 'manual' });
   const r = taskById(targetId);
-  return change(() => ({ tasks: out, folders }), `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r ? r.title : '')}”${folders || (!f && cat === '') ? ' · this folder keeps your order now' : ''}`);
+  return change(() => ({ tasks: out, links: noLinks(t), folders }), `Moved “${short(t.title)}” ${below ? 'below' : 'above'} “${short(r ? r.title : '')}”${folders || (!f && cat === '') ? ' · this folder keeps your order now' : ''}`);
 }

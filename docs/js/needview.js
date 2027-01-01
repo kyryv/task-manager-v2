@@ -1,11 +1,11 @@
 // How steps and requirements look: one row for both editors, and the mark on an event that is not ready yet
 // (Day, Calendar, Folders and its editor). The rules are in needs.js.
-import { state } from './state.js?v=1.0.134';
-import { formatDay, isOverdue, stepsOf } from './model.js?v=1.0.134';
+import { loadPrefs, savePrefs, set, state } from './state.js?v=1.0.134';
+import { formatDay, isDueSoon, isOverdue, progressOf, stepsOf } from './model.js?v=1.0.134';
 import { ASK_KINDS, asksFor, askOf, doneFor, leadOf, leadText, needState, waitsFor } from './needs.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
 import { esc } from './helpers.js?v=1.0.134';
-import { eventById } from './lookup.js?v=1.0.134';
+import { eventById, mainTasks, stepsIn, taskById } from './lookup.js?v=1.0.134';
 
 const inOrder = (list) => list.sort((a, b) => a.order - b.order);
 
@@ -39,14 +39,45 @@ export function needBanner(n) {
   return `<div class="needban${needCls(n)}">${icon('lock', 16)}<span>Not ready yet: ${n.no ? `no ${n.no}` : `${n.open} to do first`}${n.state === 'late' ? '. Something is late' : ''}</span></div>`;
 }
 
+/* ---------- a goal with open steps: its button folds them ---------- */
+// Which goals are folded is a matter of this device, like the sizes of the panels.
+export const isFolded = (id) => (loadPrefs().folded || []).includes(id);
+export function fold(id) {
+  const was = loadPrefs().folded || [], now = was.includes(id) ? was.filter((x) => x !== id) : [...was.filter(taskById), id];
+  savePrefs({ folded: now });
+  set({});
+}
+// → the button, or '' when there is nothing to fold: then it completes the goal, as for any task. folders.js moves the icons.
+export function foldBtn(t, cls) {
+  const n = stepsIn(t.id).filter((s) => s.status === 'active').length; if (!n || t.status !== 'active' || t.kind === 'count') return '';
+  const shut = isFolded(t.id), label = `${shut ? 'Show' : 'Hide'} ${n === 1 ? 'the open step' : `the ${n} open steps`} of “${t.title}”`;
+  return `<button type="button" class="check foldbtn ${cls}" data-fold="${esc(t.id)}" aria-expanded="${!shut}" aria-label="${esc(label)}" title="${shut ? 'Show' : 'Hide'} the steps"><span class="hic">${icon('quest', 16)}</span><span class="hbk">${icon(shut ? 'right' : 'unfold', 16)}</span></button>`;
+}
+
 /* ---------- the rows ---------- */
 const progress = (done, all, word) => (all ? `<div class="prog"><span>${done} / ${all} ${word}</span><span class="bar"><i style="width:${(done / all) * 100}%"></i></span></div>` : '');
-const stepRow = (s, done, extra = '') => `<li class="row${done ? ' done' : ''}" data-goto="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" tabindex="0" data-kbclick>
+const stepRow = (s, done, extra = '') => `<li class="row${done ? ' done' : ''}" data-goto="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" data-under="${esc(s.parent)}" tabindex="0" data-kbclick>
       <button type="button" class="check ${done ? 'ok' : isOverdue(s, state.today) ? 'overdue' : 'muted'}" data-stepdone="${esc(s.id)}" aria-label="${done ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(done ? 'done' : askIcon(s) || 'task', 16)}</button>
       <span class="title">${esc(s.title)}</span><span class="meta">${extra}${s.due ? `<span class="m">due ${formatDay(s.due, state.today)}</span>` : s.date ? `<span class="m">${formatDay(s.date, state.today)}</span>` : ''}</span></li>`;
-export function stepRows(id) {
-  const steps = inOrder(stepsOf(id, state.tasks));
-  return progress(steps.filter((s) => s.status === 'done').length, steps.length, 'done') + `<ul class="rows">${steps.map((s) => stepRow(s, s.status === 'done')).join('')}</ul>`;
+// A step that several tasks need: two circles, and their names as a tooltip. main: the task under which it stands here
+export function sharedMark(t, main) {
+  const others = mainTasks(t).filter((m) => m.id !== main); if (!main || !others.length) return '';
+  const text = `Also a step of ${others.map((m) => `“${m.title}”`).join(' and ')}`;
+  return `<span class="rb" title="${esc(text)}">${icon('shared', 16, esc(text))}</span>`;
+}
+// The steps of a task as a folder shows them: a line each, the steps of a step below it, what is done at the end.
+// open: the attribute with which a row opens its task
+export function stepTree(id, open = 'data-goto') {
+  const steps = stepsIn(id), isDone = (s) => s.status === 'done', out = [];
+  const add = (s, main, depth) => {
+    const [ic, cls, verb] = statusIcon(s), p = progressOf(s, state.tasks, state.links), day = s.due || s.date, done = isDone(s);
+    out.push(`<li class="trow${done ? ' done' : ''}${depth ? ' step' : ''}" ${open}="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" data-under="${esc(main)}" style="--depth:${depth}" tabindex="0" data-kbclick>
+      <button type="button" class="check ${cls}" data-stepdone="${esc(s.id)}" aria-label="${verb} “${esc(s.title)}”">${icon(ic, 16)}</button>
+      <span class="title">${esc(s.title)}</span><span class="wc${done ? '' : isOverdue(s, state.today) ? ' overdue' : isDueSoon(s, state.today) ? ' soon' : ''}">${day && !done ? formatDay(day, state.today) : ''}</span><span class="wi">${p.all ? `<span class="wt">${p.done}/${p.all}</span>` : ''}${sharedMark(s, main)}</span></li>`);
+    if (!done && depth < 2) stepsIn(s.id).filter((x) => !isDone(x)).forEach((x) => add(x, s.id, depth + 1));
+  };
+  [...steps.filter((s) => !isDone(s)), ...steps.filter(isDone)].forEach((s) => add(s, id, 0));
+  return progress(steps.filter(isDone).length, steps.length, 'done') + (out.length ? `<ul class="tbl steptree">${out.join('')}</ul>` : '');
 }
 // The requirements of an event, for its date `day`.
 export function needRows(e, day) {

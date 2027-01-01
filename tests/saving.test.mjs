@@ -142,7 +142,7 @@ test('settings from a file add what was never chosen, and change nothing', async
 });
 test('the file has the format of version 1, with every list', () => {
   const f = fileOf({ tasks: [1] }, new Date(0));
-  assert.deepEqual(Object.keys(f), ['app', 'version', 'exported', 'categories', 'tasks', 'events', 'goals', 'goallog', 'reminders', 'times', 'monthDays', 'settings']);
+  assert.deepEqual(Object.keys(f), ['app', 'version', 'exported', 'categories', 'tasks', 'events', 'goals', 'goallog', 'reminders', 'times', 'monthDays', 'stepLinks', 'taskDetails', 'settings']);
   assert.deepEqual([f.app, f.version, f.tasks, f.events], ['task-manager', 2, [1], []]);
 });
 test('every kind of data (kinds.js) has a place in the backup file and in the store', async () => {

@@ -23,6 +23,8 @@ export const state = {
   events: [],            // v2 events (online, offline, birthday)
   times: {},             // time of day per task id { start: 'HH:MM', minutes } (v2 only)
   monthDays: {},         // monthly tasks for day 29-31 in a shorter month { taskId: { day, at } } (v2 only, see model.js meantDay)
+  links: {},             // further main tasks of a step { 'stepId~taskId': { order } } (v2 only, see steps.js)
+  details: {},           // place and link of a task { 'taskId~place': { text } } (v2 only)
   showDone: false,       // Day: done items collapsed behind "+N done"
   showUndated: false,    // Day, on a day without tasks: the tasks without a day
   editing: '',           // task id open in the editor

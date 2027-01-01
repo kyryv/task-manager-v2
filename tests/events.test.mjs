@@ -135,9 +135,9 @@ test('Delete forever takes the records of the item, and only these', () => {
     reminders: [{ id: 't_a', kind: 'task', target: 'a' }, { id: 't_b', kind: 'task', target: 'b' }, { id: 'e_a', kind: 'event', target: 'a' }, { id: 'h_h', kind: 'habit', target: 'h' }],
     goals: [{ id: 'a', type: 'quest' }, { id: 'b', type: 'quest' }, { id: 'h', type: 'habit', quest: 'a' }],
   };
-  assert.deepEqual(recordsOf('task', ['a'], st), { times: ['a'], monthDays: ['a'], logs: ['a_2026-12-14'], reminders: ['t_a'], goals: ['a'] });
-  assert.deepEqual(recordsOf('event', ['a'], st), { times: [], monthDays: [], logs: [], reminders: ['e_a'], goals: [] });
-  assert.deepEqual(recordsOf('habit', ['h'], st), { times: [], monthDays: [], logs: ['h_2026-12-14'], reminders: ['h_h'], goals: [] });
+  assert.deepEqual(recordsOf('task', ['a'], st), { links: [], details: [], times: ['a'], monthDays: ['a'], logs: ['a_2026-12-14'], reminders: ['t_a'], goals: ['a'] });
+  assert.deepEqual(recordsOf('event', ['a'], st), { links: [], details: [], times: [], monthDays: [], logs: [], reminders: ['e_a'], goals: [] });
+  assert.deepEqual(recordsOf('habit', ['h'], st), { links: [], details: [], times: [], monthDays: [], logs: ['h_2026-12-14'], reminders: ['h_h'], goals: [] });
 });
 
 /* ---------- exceptions of a series: skip and until ---------- */

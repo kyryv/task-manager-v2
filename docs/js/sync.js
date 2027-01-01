@@ -252,7 +252,7 @@ function flush() {
       if ((adds || v.known) && same(value, prior)) return; // not changed, or changed back: another device may have set it meanwhile
       job.values.push({ kind, id, value, prior, at: now, ...(adds && { add: round2(value - prior), whole: prior < 0 }) }); // an impossible amount: write the right one
       if (told && offline()) {
-        const sent = job.items.find((x) => x.kind === 'tasks' && x.id === id), t = sent ? sent.prior : K.tasks.base.get(id), key = knew['tasks/' + id];
+        const of = VALUES[kind].owner(id), sent = job.items.find((x) => x.kind === 'tasks' && x.id === of), t = sent ? sent.prior : K.tasks.base.get(of), key = knew['tasks/' + of];
         // no version before this one: a new task, which no other device knows
         if (t) notes.push(noteFor(kind, id, { t: value }, ['t'], now, knownAt(kind, id, Math.max(prior ? prior.updated : 0, key ? key.seen : t.updated), { t: plain(prior) }, ['t'])));
       }

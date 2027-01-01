@@ -39,7 +39,7 @@ import { openEditor } from './editor.js?v=1.0.134';
 import { newQuest, newHabit, openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.134';
 import { isQuest, isSubQuest, unitFor } from './goals-model.js?v=1.0.134';
 import { addMinutes, esc, phoneWidth } from './helpers.js?v=1.0.134';
-import { folderById, goalsById } from './lookup.js?v=1.0.134';
+import { detailOf, folderById, goalsById } from './lookup.js?v=1.0.134';
 import { statusIcon } from './needview.js?v=1.0.134';
 
 let noDate = false; // the "for <day>" chip was switched off: add without a date
@@ -97,7 +97,7 @@ function findItems(text) {
   for (const t of state.tasks) {
     if (t.status === 'deleted') continue;
     const g = goals.get(t.id), when = t.due || t.date;
-    add(matchItem(text, t.title, (g ? [t.desc, g.doneWhen, g.why, g.obstacle, g.plan] : [t.desc]).map((text) => ['notes', text])), t.status === 'done', when, { kind: 'task', task: t, title: t.title }, () => { const f = folderById(t.cat); return [taskIcon(t),
+    add(matchItem(text, t.title, [...(g ? [t.desc, g.doneWhen, g.why, g.obstacle, g.plan] : [t.desc]).map((text) => ['notes', text]), ['the place', detailOf(t.id, 'place')], ['the link', detailOf(t.id, 'link')]]), t.status === 'done', when, { kind: 'task', task: t, title: t.title }, () => { const f = folderById(t.cat); return [taskIcon(t),
       `${f ? `<span style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>` : ''}${when ? `<span>${formatDay(when, state.today)}</span>` : ''}`]; });
   }
   return found.sort((a, b) => b.full - a.full || byFit(a, b)).slice(0, MAX_MATCHES).map(({ hit, option, look, full }) => {

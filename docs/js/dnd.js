@@ -21,7 +21,8 @@ import { addDays, formatDay, formatHeading, isSeries, isMoment, occursOn, length
 import { sortSpot } from './sortspot.js?v=1.0.134';
 import { HOUR_PX, firstHour, LAST_HOUR } from './day.js?v=1.0.134';
 import { fromMin } from './helpers.js?v=1.0.134';
-import { canNest, eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.134';
+import { canNest, eventById, folderById, goalsById, stepsIn, taskById } from './lookup.js?v=1.0.134';
+import { isAbove, mainsOf } from './steps.js?v=1.0.134';
 
 let drag = null, justDragged = 0;
 export const wasDragging = () => Date.now() - justDragged < 250;
@@ -88,12 +89,14 @@ function moveFolder(tg) {
 
 const goalWord = (t) => { const m = goalsById(); return isQuest(t, m) || isSubQuest(t, m) ? 'part' : 'step'; };
 // Is task `t` somewhere inside the task `id`? (Nothing can be dropped into itself.)
-const holds = (id, t) => { for (let p = t; p; p = p.parent ? taskById(p.parent) : null) if (p.id === id) return true; return false; };
+const holds = (id, t) => !!t && isAbove(id, t.id, taskById, state.links);
 
 // The tasks that take the dragged task as a step when it is dropped on them. Not the task it is in now, and not one where
 // its own steps would be too deep: a folder shows three levels of steps. A quest stays a quest.
-const levels = (id, seen = 0) => (seen > 3 ? 0 : 1 + Math.max(0, ...state.tasks.filter((x) => x.parent === id && x.status !== 'deleted').map((x) => levels(x.id, seen + 1))));
-const takers = (t) => new Set(goalWord(t) === 'part' || levels(t.id) > 3 ? [] : homesFor(t.id, state.tasks).filter((x) => x.id !== t.parent).map((x) => x.id));
+const levels = (id, seen = 0) => (seen > 3 ? 0 : 1 + Math.max(0, ...stepsIn(id).map((x) => levels(x.id, seen + 1))));
+const takers = (t) => new Set(goalWord(t) === 'part' || levels(t.id) > 3 ? [] : homesFor(t.id, state.tasks, state.links).filter((x) => !isMain(t, x.id)).map((x) => x.id));
+// Is task `id` a main task of the step `t`? A step can have several; `drag.from` is the one under which it was taken.
+const isMain = (t, id) => mainsOf(t, state.links).includes(id);
 function intoTask(row, r) {
   row.classList.add('drop-on');
   drag.target = { kind: 'step', parent: r.id };
@@ -124,7 +127,7 @@ function setupSort(item, e) {
   else {
     const t = taskById(item.dataset.rowId); if (!t) return null;
     const d = depthOfEl(item);
-    heads = [...list.children].filter((n) => n.dataset.drop === 'steprow' && depthOfEl(n) === d && (taskById(n.dataset.rowId) || {}).parent === t.parent);
+    heads = [...list.children].filter((n) => n.dataset.drop === 'steprow' && depthOfEl(n) === d && n.dataset.under === item.dataset.under);
   }
   if (heads.length < 2) return null;
   const sc = scrollerOf(list), s0 = sc.scrollTop;
@@ -149,7 +152,7 @@ function rowTarget(S, e) {
   const tg = targetAt(e.clientX, e.clientY);
   if (tg && (tg === drag.noDate || tg === drag.next || drag.bar?.contains(tg))) return true; // they can lie over the end of a long list
   if (!tg || tg.parentElement !== S.list || S.units.some((u) => u.els.includes(tg))) return false;
-  if (drag.t.parent && tg.dataset.dragId === drag.t.parent) return false;
+  if (drag.from && tg.dataset.dragId === drag.from) return false;
   const next = tg.nextElementSibling;
   if (next && S.units[0].els[0] === next && e.clientY > tg.getBoundingClientRect().bottom - 6) return false;
   return true;
@@ -180,14 +183,14 @@ function sortMove(e) {
   if (idx !== S.from) {
     const below = idx >= others.length;
     const row = below ? others[others.length - 1].id : others[idx].id;
-    drag.target = S.kind === 'toprow' ? { kind: 'placelist', row, below, cat: S.cat, ids: S.units.map((u) => u.id) } : { kind: 'place', row, below };
+    drag.target = S.kind === 'toprow' ? { kind: 'placelist', row, below, cat: S.cat, ids: S.units.map((u) => u.id) } : { kind: 'place', row, below, main: drag.from };
   }
-  const el = (id) => S.units.flatMap((u) => u.rows).find((r) => r.id === id).el;
+  const at = (id) => S.units.flatMap((u) => u.rows).find((r) => r.id === id), el = (id) => at(id).el;
   let text = '';
   if (spot && spot.into) { if (drag.takers.has(spot.into)) text = intoTask(el(spot.into), taskById(spot.into)); }
   else if (spot && spot.row && depthOfEl(el(spot.row)) + levels(drag.id) <= 4) { // deeper steps are not in the list
     el(spot.row).classList.add(spot.below ? 'drop-below' : 'drop-above');
-    drag.target = { kind: 'place', row: spot.row, below: spot.below };
+    drag.target = { kind: 'place', row: spot.row, below: spot.below, main: el(spot.row).dataset.under };
     text = `Make it a step ${spot.below ? 'below' : 'above'} “${taskById(spot.row).title}”`;
   }
   showHint(e, text);
@@ -265,7 +268,8 @@ window.addEventListener('scroll', () => { if (drag && drag.noDate && !drag.bar &
 function start(e, item, y = e.clientY) { // y: where the item was pressed
   if (!item.isConnected) { // the list was redrawn between press and drag (e.g. right after a drop): use the new row
     const k = item.dataset.dragId ? '[data-drag-id="' + CSS.escape(item.dataset.dragId) + '"]' : item.dataset.dragEvent ? '[data-drag-event="' + CSS.escape(item.dataset.dragEvent) + '"]' + (item.dataset.on ? `[data-on="${item.dataset.on}"]` : '') : item.dataset.dragFolder ? '[data-drag-folder="' + CSS.escape(item.dataset.dragFolder) + '"]' : '';
-    item = (k && [...document.querySelectorAll(k)].find((n) => n.offsetWidth)) || null;
+    const all = k ? [...document.querySelectorAll(k)].filter((n) => n.offsetWidth) : [];
+    item = all.find((n) => n.dataset.under === item.dataset.under) || all[0] || null;
     if (!item) return;
   }
   if (item.dataset.dragFolder) { startFolder(e, item); return; }
@@ -283,7 +287,7 @@ function start(e, item, y = e.clientY) { // y: where the item was pressed
   hint.className = 'drophint';
   document.body.append(ghost, hint);
   item.classList.add('dragging-src');
-  drag = { id, t, item, day: item.dataset.on, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false };
+  drag = { id, t, item, day: item.dataset.on, ghost, hint, isEvent: !!evId, minutes: evId ? evMinutes : (state.times[id] && state.times[id].minutes) || 60, target: null, shift: false, from: evId ? '' : item.dataset.under || t.parent };
   const tl = item.closest('.tl-grid');
   if (tl) drag.held = { at: minuteAt(tl, y) - item.dataset.s, start: +item.dataset.s };
   drag.takers = evId ? new Set() : takers(t);
@@ -314,7 +318,7 @@ function move(e) {
     const name = cat ? (folderById(cat) || {}).name : 'Inbox';
     tg.classList.add('drop-on');
     if (drag.isEvent && drag.t.type === 'birthday') text = 'Birthdays have no folder';
-    else if ((drag.t.cat || '') === cat && !drag.t.parent) { tg.classList.remove('drop-on'); text = ''; } // already there
+    else if ((drag.t.cat || '') === cat && !drag.from) { tg.classList.remove('drop-on'); text = ''; } // already there
     else { drag.target = { kind: 'folder', cat }; text = `Move to ${name}`; }
   } else if (tg && tg.dataset.drop === 'nodate') {
     const t = drag.t, field = noDateField(t, drag.shift), tm = state.times[t.id], day = (d) => formatDay(d, state.today);
@@ -337,7 +341,7 @@ function move(e) {
     const below = e.clientY > rect.top + rect.height / 2;
     const mid = Math.abs(e.clientY - rect.top - rect.height / 2) <= rect.height / 4;
     if (r && mid && drag.takers.has(r.id)) text = intoTask(tg, r);
-    else if (r && mid && drag.t.parent === r.id) text = 'Already a step of this task';
+    else if (r && mid && isMain(drag.t, r.id)) text = 'Already a step of this task';
     else if (r && r.id !== drag.id) {
       tg.classList.add(below ? 'drop-below' : 'drop-above');
       const list = tg.closest('.win');
@@ -351,20 +355,21 @@ function move(e) {
     const rect = tg.getBoundingClientRect();
     const below = e.clientY > rect.top + rect.height / 2;
     const mid = Math.abs(e.clientY - rect.top - rect.height / 2) < rect.height / 4;
-    if (r && r.id !== drag.id && tg.dataset.questId && mid && drag.t.parent !== r.id && !holds(drag.id, r)) {
+    if (r && r.id !== drag.id && tg.dataset.questId && mid && !isMain(drag.t, r.id) && !holds(drag.id, r)) {
       tg.classList.add('drop-on'); // the middle of a quest inside a quest: goes inside it
       drag.target = { kind: 'step', parent: r.id };
       text = `Add as a ${goalWord(drag.t)} of “${r.title}”`;
     } else if (r && r.id !== drag.id && !holds(drag.id, r)) {
       tg.classList.add(below ? 'drop-below' : 'drop-above');
-      drag.target = { kind: 'place', row: r.id, below };
-      text = r.parent === drag.t.parent ? `Move ${below ? 'below' : 'above'} “${r.title}”` : `Make it a ${state.events.some((x) => x.id === r.parent) ? 'requirement' : 'step'} ${below ? 'below' : 'above'} “${r.title}”`;
+      const main = tg.dataset.under || r.parent;
+      drag.target = { kind: 'place', row: r.id, below, main };
+      text = isMain(drag.t, main) ? `Move ${below ? 'below' : 'above'} “${r.title}”` : `Make it a ${state.events.some((x) => x.id === main) ? 'requirement' : 'step'} ${below ? 'below' : 'above'} “${r.title}”`;
     }
   } else if (tg && tg.dataset.drop === 'quest' && !drag.isEvent) {
     // onto a quest card: becomes one of its steps
     const q = taskById(tg.dataset.questId);
     tg.classList.add('drop-on');
-    if (!q || q.id === drag.id || drag.t.parent === q.id) text = drag.t.parent === q?.id ? 'Already a step of this quest' : '';
+    if (!q || q.id === drag.id || isMain(drag.t, q.id)) text = q && q.id !== drag.id ? 'Already a step of this quest' : '';
     else if (holds(drag.id, q)) text = '';
     else if (q.kind === 'count') text = 'This quest counts a number, so it has no steps';
     else { drag.target = { kind: 'step', parent: q.id }; text = `Add as a ${goalWord(drag.t)} of “${q.title}”`; }
@@ -427,8 +432,8 @@ function end(drop) {
   if (d.target.kind === 'folder') { if (d.isEvent) moveEventToFolder(d.id, d.target.cat); else moveToFolder(d.id, d.target.cat); return; }
   if (d.target.kind === 'done') { toggleWithHamster(d.id); return; }
   if (d.target.kind === 'quest') { makeQuest(d.id); return; }
-  if (d.target.kind === 'step') { makeStep(d.id, d.target.parent); return; }
-  if (d.target.kind === 'place') { placeStep(d.id, d.target.row, d.target.below); return; }
+  if (d.target.kind === 'step') { makeStep(d.id, d.target.parent, d.from); return; }
+  if (d.target.kind === 'place') { placeStep(d.id, d.target.row, d.target.below, { main: d.target.main, from: d.from }); return; }
   if (d.target.kind === 'placelist') { placeInList(d.id, d.target.row, d.target.below, d.target.ids, d.target.cat); return; }
   if (d.target.kind === 'habit') { newHabit(d.t.title); return; }
   if (d.target.kind === 'trash') { if (d.isEvent) removeEvent(d.id, d.day); else remove(d.id); return; }

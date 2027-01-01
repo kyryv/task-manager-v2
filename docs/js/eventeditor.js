@@ -2,7 +2,7 @@
 // Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
 import { state } from './state.js?v=1.0.134';
 import { updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.134';
-import { webLink, mapLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.134';
+import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.134';
 import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.134';
 import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.134';
 import { parseNeed } from './parse.js?v=1.0.134';
@@ -11,8 +11,9 @@ import { shownDay, hasOtherDates } from './series.js?v=1.0.134';
 import { putTime, notATime } from './timepick.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
 import { showToast } from './toast.js?v=1.0.134';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, clockChange, typed, afterPress } from './edmenu.js?v=1.0.134';
-import { makeEditor, onlyTyped, sheetHead, typedIn, typedNew, typedTitle } from './sheet.js?v=1.0.134';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, clockChange, afterPress } from './edmenu.js?v=1.0.134';
+import { makeEditor, onlyTyped, sheetHead, typedNew, typedTitle } from './sheet.js?v=1.0.134';
+import { linkWaits, placeRow, showMap, typedLink } from './placelink.js?v=1.0.134';
 import { openWindow, closeWindow } from './ui.js?v=1.0.134';
 import { openEditor } from './editor.js?v=1.0.134';
 import { addMinutes, esc, radios } from './helpers.js?v=1.0.134';
@@ -32,16 +33,7 @@ const whenRow = (pre, { date, start, end, endNext }, bday, ask = false) => `<div
         <div class="wcol whenday"><label for="${pre}Date">${bday ? 'Date (every year)' : 'Date'}</label><span class="wfields"><input type="date" id="${pre}Date" value="${date}"></span></div>
         ${bday ? '' : `<div class="wcol"><label for="${pre}Start">Time</label><span class="wfields"><input type="time" id="${pre}Start" value="${start}" aria-label="Start time"><span class="muted" aria-hidden="true">–</span><input type="time" id="${pre}End" data-from="${pre}Start" value="${endOf({ end, endNext })}" aria-label="End time"><button type="button" class="clr" data-allday aria-label="All day" title="All day"${start ? '' : ' hidden'}>${icon('close', 12)}</button></span></div>`}
       </div>${bday ? '' : `<span class="askrow"><span class="muted small" data-alldaynote${start || ask ? ' hidden' : ''}>All day</span>${askChip('time', ask, !!start)}</span>`}<span class="muted small" data-nextday${!bday && endNext ? '' : ' hidden'}>Ends on the next day</span>`;
-// The place, and beside it a link to Google Maps that follows the text while you type. Nothing goes to Google before a click.
-const placeRow = (pre, place, hint, ask = false) => `<div class="fld"><label class="fld"><span>Place</span><span class="frow addstep"><input type="text" id="${pre}Place" value="${esc(place)}" placeholder="${hint}" autocomplete="off" aria-label="Place">
-        <a class="btn icon" id="${pre}Map" target="_blank" rel="noopener noreferrer" title="Open in Google Maps" hidden>${icon('map', 16)}</a></span></label><span class="askrow">${askChip('place', ask, !!place.trim())}</span></div>`;
-function showMap(host, pre) {
-  const a = host.querySelector(`#${pre}Map`); if (!a) return;
-  const place = host.querySelector(`#${pre}Place`).value, to = mapLink(place);
-  a.hidden = !to;
-  host.querySelector('[data-ask="place"]').hidden = !!place.trim();
-  if (to) { a.href = to; a.setAttribute('aria-label', `Open “${place.trim()}” in Google Maps`); } else a.removeAttribute('href');
-}
+const askPlace = (place, ask) => `<span class="askrow">${askChip('place', ask, !!place.trim())}</span>`;
 // A new start keeps the length, a new end changes it, an empty field makes it all day.
 // An end that is not after the start is on the next day (up to 12 hours).
 // → { start, end, endNext, note } (note: the time is not exactly what was typed) or { error }
@@ -122,7 +114,7 @@ function html(e) {
           ${hasOtherDates(e, dayOf(e)) ? '<span class="frow"><button type="button" class="chip" data-separate>Edit only some dates…</button></span>' : ''}` : ''}</div>
       ${e.type === 'online' ? `<label class="fld"><span>Link</span><span class="frow"><input type="text" id="evLink" value="${esc(e.link)}" placeholder="https://…" autocomplete="off">
         ${e.link ? `<a class="btn primary" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Join</a>` : ''}</span></label>` : ''}
-      ${e.type === 'offline' ? placeRow('ev', e.place, 'Where?', asksOn(e).includes('place')) : ''}
+      ${e.type === 'offline' ? placeRow('ev', e.place, 'Where?', askPlace(e.place, asksOn(e).includes('place'))) : ''}
       <div class="fld"><span id="evNeedsLbl">Requirements</span><div id="evNeeds"></div><div id="evAddNeed">${addNeedRow('ev')}</div></div>
       <label class="fld"><span>Notes</span><textarea id="evDesc" rows="4" maxlength="5000">${esc(e.desc)}</textarea></label>
     </div>
@@ -153,17 +145,8 @@ function setClock(which, v) {
 // `typing`: a pause while the field is still in use. A link without https:// is completed when the field is left.
 function newText(typing = false) {
   const e = eventById(ed.id()); if (!e) return null;
-  return onlyTyped({ title: typedTitle('evTitle', e.title), desc: typedNew('evDesc', e.desc), place: typedNew('evPlace', e.place), link: newLink(e, typing) });
+  return onlyTyped({ title: typedTitle('evTitle', e.title), desc: typedNew('evDesc', e.desc), place: typedNew('evPlace', e.place), link: typedLink('evLink', e.link, typing) });
 }
-function newLink(e, typing) {
-  const text = typedIn('evLink')?.trim(); if (text === undefined || text === e.link) return undefined;
-  const link = webLink(text);
-  if (link === null) { if (!typing) showToast(`Not saved: “${text.slice(0, 40)}” is not a web link`); return undefined; }
-  return link !== e.link && !(typing && link !== text) ? link : undefined;
-}
-// A link without https:// counts as typed text, but it is completed only when its field is left.
-const linkWaits = () => { const el = sheet.querySelector('#evLink'), link = typed(el) && webLink(el.value.trim()); return !!link && link !== eventById(ed.id())?.link; };
-
 async function click(b) {
   const id = ed.id(), e = eventById(id);
   if (b.dataset.type && b.dataset.type !== e.type) change({ type: b.dataset.type });
@@ -188,7 +171,7 @@ const ed = makeEditor({
   how: () => [openDay],
   instead() { const was = cameFrom && eventById(cameFrom.id) ? cameFrom : null; if (!was) return ''; openDay = was.day; cameFrom = null; return was.id; },
   paint(e, drawn) { paintTools('event', e.id, e.type === 'birthday' ? '' : e.repeat); showMap(sheet, 'ev'); renderNeeds(e, drawn); },
-  newText, save: (id, patch) => updateEvent(id, patch), waits: linkWaits,
+  newText, save: (id, patch) => updateEvent(id, patch), waits: () => linkWaits('evLink', eventById(ed.id())?.link),
   input(el) { if (el.id === 'evPlace') showMap(sheet, 'ev'); },
   change(el) {
     if (el.id === 'evDate' && el.value) change({ date: el.value }, 'evDate');
@@ -233,7 +216,7 @@ export function newEvent({ title = '', date = state.selected, start = '', end = 
       <label class="fld"><span>${bday ? 'Whose birthday?' : 'What?'}</span><input type="text" id="neName" maxlength="300" autocomplete="off" placeholder="${bday ? 'e.g. Anna' : 'e.g. Team call'}"></label>
       ${radios('Kind of event', TYPES.map(([v, ic, l]) => [`data-netype="${v}"`, st.type === v, icon(ic, 16) + l]))}
       <div class="fld">${whenRow('ne', { date, start, end, endNext }, bday, st.ask.time)}<span class="whenmsg" id="neWhenMsg" role="alert"></span><span class="muted small" id="neOptions"></span></div>
-      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : placeRow('ne', st.place, 'Where? (optional)', st.ask.place)}`}
+      ${bday ? '' : `${st.type === 'online' ? `<label class="fld"><span>Link</span><input type="text" id="neLink" placeholder="https://…" autocomplete="off" value="${esc(st.link)}"><span class="note need" id="neLinkNote" role="status"></span></label>` : placeRow('ne', st.place, 'Where? (optional)', askPlace(st.place, st.ask.place))}`}
       <div class="fld"><span id="neNeedsLbl">Requirements</span><ul class="rows" id="neNeeds"></ul>${addNeedRow('ne')}</div>
       <div class="modalbtns"><span class="grow"></span><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn primary" data-ok>Add ${bday ? 'birthday' : 'event'}</button></div></div>`;
     d.querySelector('#neName').value = title;

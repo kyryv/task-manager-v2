@@ -8,8 +8,9 @@ import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, importSetting
 import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.134';
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.134';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.134';
-import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.134';
-import { needsOn, needCls, needMark, statusIcon } from './needview.js?v=1.0.134';
+import { isGoal, isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.134';
+import { fold, foldBtn, isFolded, needsOn, needCls, needMark, sharedMark, statusIcon } from './needview.js?v=1.0.134';
+import { neededBy, notNeeded } from './steps.js?v=1.0.134';
 import { hasReminder } from './reminders.js?v=1.0.134';
 import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.134';
 import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.134';
@@ -21,7 +22,7 @@ import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.134';
 import { biteFolder, playShark } from './shark.js?v=1.0.134';
 import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.134';
 import { calm, esc, phoneWidth, plural, radios, TABLE_HEAD } from './helpers.js?v=1.0.134';
-import { canNest, childrenOf, depthOf, descendants, eventById, folderById, folderIds, goalsById, isInside, MAX_DEPTH, taskById } from './lookup.js?v=1.0.134';
+import { canNest, childrenOf, depthOf, descendants, eventById, folderById, folderIds, goalsById, isInside, MAX_DEPTH, stepsIn, taskById } from './lookup.js?v=1.0.134';
 
 // Folder colours: no status hues (red, yellow, green, blue mean status).
 export const COLORS = [['#8B7CF6', 'violet'], ['#22C3E6', 'cyan'], ['#D8B98A', 'sand'], ['#C792EA', 'lilac'], ['#8FA8C8', 'steel'], ['#C9D4DA', 'silver']];
@@ -31,11 +32,11 @@ const PRESET = { work: '#8B7CF6', uni: '#22C3E6', personal: '#D8B98A' };
 // How many open tasks each folder has itself, counted once for each new list: { folder: number }
 let counted = {};
 function openCounts() {
-  const { tasks, events, today } = state;
-  if (counted.tasks !== tasks || counted.events !== events || counted.today !== today) {
+  const { tasks, events, today, links } = state;
+  if (counted.tasks !== tasks || counted.links !== links || counted.events !== events || counted.today !== today) {
     const n = Object.create(null);
-    tasks.forEach((t) => { if (isActive(t) && isRoot(t, tasks, events, today)) n[t.cat] = (n[t.cat] || 0) + 1; });
-    counted = { tasks, events, today, n };
+    tasks.forEach((t) => { if (isActive(t) && isRoot(t, tasks, events, today, links)) n[t.cat] = (n[t.cat] || 0) + 1; });
+    counted = { tasks, events, today, links, n };
   }
   return counted.n;
 }
@@ -134,8 +135,8 @@ function head(title, ic, color, { up = true, back = false, edit = '', actions = 
   return `<div class="whead">${here}<h3>${edit ? `<button type="button" class="wname" data-editfolder="${esc(edit)}"${color ? ` style="--fc:${esc(color)}"` : ''} aria-label="Edit folder “${esc(title)}”"><span class="wn" data-name="${esc(title)}">${esc(title)}</span>${icon('edit', 16)}</button>` : esc(title)}</h3><span class="grow"></span>${actions}</div>`;
 }
 const PACE_CLS = { reached: 'ok', ontrack: 'ok', behind: 'soon', overdue: 'overdue', achieved: 'ok', nodate: '' };
-// One table row: icon · NAME · WHEN · INFO (Figma window). depth > 0 = a step, indented with a guide line.
-function taskRow(t, depth = 0, { when } = {}) {
+// One table row: icon · NAME · WHEN · INFO (Figma window). depth > 0 = a step, indented with a guide line; under = its main task here.
+function taskRow(t, depth = 0, { when, under = '', deep = false } = {}) {
   const day = t.due || t.date;
   const lone = !depth && !!t.parent && isSubQuest(t, goalsById()); // a sub-goal left open by a finished goal
   const sub = !!depth && isSubQuest(t, goalsById()); // a sub-goal keeps its goal look under its parent
@@ -148,30 +149,32 @@ function taskRow(t, depth = 0, { when } = {}) {
   const wcls = when != null ? '' : over ? 'overdue' : t.due && isDueSoon(t, state.today) ? 'soon' : '';
   let info = '', icls = '';
   if (quest && t.status === 'active') {
-    const pace = questPace(t, questGoal(t, goalsById()), state.tasks, state.today);
-    const p = progressOf(t, state.tasks);
+    const pace = questPace(t, questGoal(t, goalsById()), state.tasks, state.today, state.links);
+    const p = progressOf(t, state.tasks, state.links);
     info = `${t.kind === 'count' ? `${t.count}/${t.goal}` : `${p.done}/${p.all}`} · ${PACE_LABEL[pace.status].replace(/^./, (c) => c.toUpperCase())}`;
     icls = PACE_CLS[pace.status];
   } else if (over) { info = 'Overdue'; icls = 'overdue'; }
   else {
-    const p = progressOf(t, state.tasks);
+    const p = progressOf(t, state.tasks, state.links);
     if (p.all) info = `${p.done}/${p.all} steps`;
     else if (!depth && t.parent) { const p0 = taskById(t.parent); const e0 = !p0 && eventById(t.parent); if (p0 && p0.status === 'done') info = `step of “${esc(p0.title)}”`; else if (e0) info = `for “${esc(e0.title)}”`; }
     else if (t.repeat) info = `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(t.repeat))}</span>`;
   }
   if (info && !info.startsWith('<')) info = `<span class="wt">${info}</span>`; // long labels shorten with "…"; the bell stays visible
+  info += sharedMark(t, under);
   if (t.status === 'active' && hasReminder('task', t)) info += `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`;
   const open = (quest ? `data-editquest="${esc(t.id)}"` : `data-open="${esc(t.id)}"`)
     + (quest && t.kind !== 'count' && t.status === 'active' ? `${sub ? '' : ' data-drop="quest"'} data-quest-id="${esc(t.id)}"` : '');
-  const stepDrop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"` : !quest && t.status === 'active' ? ` data-drop="toprow" data-row-id="${esc(t.id)}"` : '';
+  const stepDrop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}" data-under="${esc(under)}"` : !quest && t.status === 'active' ? ` data-drop="toprow" data-row-id="${esc(t.id)}"` : '';
   return `<li${stepDrop} class="trow${t.status === 'done' ? ' done' : ''}${depth ? ' step' : ''}${quest ? ' strong' : ''}" data-drag-id="${esc(t.id)}" ${open} style="--depth:${depth}" tabindex="0" data-kbclick>
-    <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>
+    ${(quest && !deep && foldBtn(t, cls)) || `<button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>`}
     <span class="title">${esc(t.title)}</span><span class="wc ${wcls}">${whenText}</span><span class="wi ${icls}">${info}</span></li>`;
 }
-// Without the steps that are done: the Done window has them all.
-function withSteps(t, depth, out) {
-  out.push(taskRow(t, depth));
-  if (depth < 3) stepsOf(t.id, state.tasks).filter((s) => s.status !== 'done').sort((a, b) => a.order - b.order).forEach((s) => withSteps(s, depth + 1, out));
+// Without the steps that are done: the Done window has them all. A goal can be folded (needview.js).
+function withSteps(t, depth, out, under = '') {
+  const last = depth >= 3; // the steps of the third level are only in the editors
+  out.push(taskRow(t, depth, { under, deep: last }));
+  if (!last && !(isGoal(t, goalsById()) && isFolded(t.id))) stepsIn(t.id).filter((s) => s.status !== 'done').forEach((s) => withSteps(s, depth + 1, out, t.id));
 }
 function habitRow(h) {
   const r = state.reminders.find((x) => x.id === 'h_' + h.id && !x.off);
@@ -184,7 +187,7 @@ function habitRow(h) {
 function eventRow({ e, day }) {
   const now = day === state.today && e.start, n = needsOn(e, day);
   const needs = stepsOf(e.id, state.tasks).filter(isActive).sort((a, b) => a.order - b.order), under = []; // what it needs: like the steps of a task
-  needs.forEach((t) => withSteps(t, 1, under));
+  needs.forEach((t) => withSteps(t, 1, under, e.id));
   const info = [n && needMark(n, { short: true }), !now && e.start && `<span class="wt">${e.start}</span>`, e.repeat && `${icon('repeat', 16)}<span class="wt">${esc(repeatLabel(e.repeat))}</span>`,
     hasReminder('event', e) && `<span class="rb" title="Reminder set">${icon('reminder', 16)}</span>`].filter(Boolean).join('');
   return `<li class="trow${needCls(n)}" data-open-event="${esc(e.id)}" data-drag-event="${esc(e.id)}" data-on="${day}" tabindex="0" data-kbclick><span class="check muted" title="Event">${icon(e.type, 16)}</span>
@@ -193,7 +196,7 @@ function eventRow({ e, day }) {
 function folderWindow(id) {
   const f = id === 'inbox' ? null : folderById(id);
   if (id !== 'inbox' && !f) return folderWindow('inbox');
-  const inThis = (t) => t.status !== 'deleted' && (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks, state.events, state.today);
+  const inThis = (t) => t.status !== 'deleted' && (f ? t.cat === f.id : !folderById(t.cat)) && isRoot(t, state.tasks, state.events, state.today, state.links);
   const all = state.tasks.filter(inThis);
   const quests = all.filter((t) => t.status === 'active' && isQuest(t, goalsById()));
   // Order (user rule): quests → tasks with a date / time, earliest first → tasks without a date in their own order;
@@ -401,6 +404,7 @@ export function foldersPart(s) {
     },
     always() { paintSync(s); },
     then() {
+      keepFold();
       playShark(); // a re-render mid-bite puts the shark back where it was in its timeline
       const nf = folderById(o), pf = folderById(was);
       if (was !== o && ((nf && nf.parent && nf.parent === was) || (pf && pf.parent && pf.parent === o))) decodeWindow(el);
@@ -461,9 +465,11 @@ function decodeIcon(btn, toBack) {
   const show = toBack ? btn.querySelector('.hbk') : btn.querySelector('.hic');
   const hide = toBack ? btn.querySelector('.hic') : btn.querySelector('.hbk');
   if (!show || !hide) return;
+  const own = btn.matches('.foldbtn'); // a goal keeps the colour of its state
+  if (own) { if (btn._on === toBack) return; btn._on = toBack; }
   clearInterval(btn._dc);
   const final = show.dataset.final || (show.dataset.final = show.innerHTML);
-  const folderCol = btn.style.color || 'var(--accent-text)', backCol = btn.style.getPropertyValue('--back') || 'var(--text)';
+  const folderCol = own ? 'currentColor' : btn.style.color || 'var(--accent-text)', backCol = own ? 'currentColor' : btn.style.getPropertyValue('--back') || 'var(--text)';
   const [from, to] = toBack ? [folderCol, backCol] : [backCol, folderCol];
   const pool = Object.keys(FOLDER_ICONS);
   const n = DECODE_ICON.frames;
@@ -478,6 +484,14 @@ function decodeIcon(btn, toBack) {
   };
   step();
   btn._dc = setInterval(step, DECODE_ICON.every);
+}
+
+// The list was drawn again while the pointer or the focus is on the button of a goal: it still shows its arrow. After a
+// press the new arrow comes with the same animation.
+let pressed = '';
+function keepFold() {
+  const id = pressed; pressed = '';
+  document.querySelectorAll('#p-folders .foldbtn').forEach((b) => { if (b.dataset.fold === id ? lastPt || b === document.activeElement : pointerOn(b)) decodeIcon(b, true); });
 }
 
 /* ---------- folder list edits (all with Undo) ---------- */
@@ -523,7 +537,8 @@ async function deleteFolder(id) {
     msg = `Folder “${f.name}” deleted · contents kept in ${where}`;
   } else {
     list = state.folders.filter((x) => !ids.includes(x.id)).map((x) => ({ ...x }));
-    tasks = inside.map((t) => ({ ...t, status: 'deleted', closedAt: now, updated: now }));
+    const go = new Set(notNeeded(inside, new Set(), taskById, state.links).map((t) => t.id)); // a step that a task of another folder needs stays, in that folder
+    tasks = inside.map((t) => { if (go.has(t.id)) return { ...t, status: 'deleted', closedAt: now, updated: now }; const to = neededBy(t, go, taskById, state.links).cat; return { ...t, cat: ids.includes(to) ? target : to, updated: now }; });
     events = evs.map((e) => ({ ...e, status: 'deleted', updated: now }));
     goals = habits.map((g) => ({ ...g, state: 'deleted', updated: now }));
     msg = `Folder “${f.name}” and its contents moved to Trash`;
@@ -654,18 +669,19 @@ export function initFolders() {
   const nameHover = (e) => { const n = e.target.closest('.wname'); if (n && e.pointerType !== 'touch') requestAnimationFrame(() => syncName(n)); };
   panel.addEventListener('pointerover', nameHover);
   panel.addEventListener('pointerout', nameHover);
-  panel.addEventListener('pointerover', (e) => { const b = e.target.closest('.hereup'); if (b && !b.contains(e.relatedTarget) && e.pointerType !== 'touch') decodeIcon(b, true); });
-  panel.addEventListener('pointerout', (e) => { const b = e.target.closest('.hereup'); if (b && !b.contains(e.relatedTarget) && e.pointerType !== 'touch') decodeIcon(b, false); });
-  panel.addEventListener('focusin', (e) => { const b = e.target.closest('.hereup'); if (b && b.matches(':focus-visible')) decodeIcon(b, true); });
-  panel.addEventListener('focusout', (e) => { const b = e.target.closest('.hereup'); if (b) decodeIcon(b, false); });
+  panel.addEventListener('pointerover', (e) => { const b = e.target.closest('.hereup, .foldbtn'); if (b && !b.contains(e.relatedTarget) && e.pointerType !== 'touch') decodeIcon(b, true); });
+  panel.addEventListener('pointerout', (e) => { const b = e.target.closest('.hereup, .foldbtn'); if (b && !b.contains(e.relatedTarget) && e.pointerType !== 'touch') decodeIcon(b, false); });
+  panel.addEventListener('focusin', (e) => { const b = e.target.closest('.hereup, .foldbtn'); if (b && b.matches(':focus-visible')) decodeIcon(b, true); });
+  panel.addEventListener('focusout', (e) => { const b = e.target.closest('.hereup, .foldbtn'); if (b) decodeIcon(b, false); });
   panel.addEventListener('click', async (e) => {
     const row = e.target.closest('[data-editquest], [data-edithabit]');
     if (row && !e.target.closest('button') && !wasDragging()) { e.stopPropagation(); if (row.dataset.editquest) openQuestEditor(row.dataset.editquest); else openHabitEditor(row.dataset.edithabit); return; }
-    const b = e.target.closest('[data-openfolder], [data-newfolder], [data-editfolder], [data-up], [data-sortdate], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify], [data-more]');
+    const b = e.target.closest('[data-fold], [data-openfolder], [data-newfolder], [data-editfolder], [data-up], [data-sortdate], [data-restore], [data-forever], [data-emptytrash], [data-pref], [data-export], [data-import], [data-palette], [data-replaytour], [data-signout], [data-notify], [data-more]');
     if (!b) return;
     e.stopPropagation();
     if (wasDragging()) return;
-    if (b.dataset.openfolder != null) {
+    if (b.dataset.fold) { pressed = b.dataset.fold; fold(b.dataset.fold); }
+    else if (b.dataset.openfolder != null) {
       // a new folder chosen in the sidebar columns (mouse, touch or keyboard): the shark bites it (not on load, not again)
       if (b.matches('.dcol .dicon') && b.getAttribute('aria-current') !== 'true') biteFolder(b.dataset.openfolder);
       set({ openFolder: b.dataset.openfolder });

@@ -105,9 +105,10 @@ test('the same field on two devices without a connection: the newer one counts, 
   assert.deepEqual(told.sort(), ['t', 'title']);
 });
 
-const MAPS = [['times', 'tasktimes', { start: '08:00', minutes: 30 }, { start: '09:00', minutes: 30 }], ['monthDays', 'taskdays', { day: 30, at: '2026-11-30' }, { day: 31, at: '2026-11-30' }], ['logs', 'goallog', 3, 5]];
-for (const [kind, where, one, next] of MAPS) {
-  const id = kind === 'logs' ? 'h_2026-12-15' : 'a', value = (w) => { const d = w.server.all(where)[id]; if (!d) return null; const { updated, goal, date, ...v } = d; return kind === 'logs' ? v.amount : v; };
+const MAPS = [['times', 'tasktimes', { start: '08:00', minutes: 30 }, { start: '09:00', minutes: 30 }], ['monthDays', 'taskdays', { day: 30, at: '2026-11-30' }, { day: 31, at: '2026-11-30' }], ['logs', 'goallog', 3, 5],
+  ['links', 'steplinks', { order: 1 }, { order: 2 }, 'a~b'], ['details', 'taskdetails', { text: 'Prague' }, { text: 'Brno' }, 'a~place']];
+for (const [kind, where, one, next, key = 'a'] of MAPS) {
+  const id = kind === 'logs' ? 'h_2026-12-15' : key, value = (w) => { const d = w.server.all(where)[id]; if (!d) return null; const { updated, goal, date, step, task, what, ...v } = d; return kind === 'logs' ? v.amount : v; };
   test(`${kind}: changed again while the save before is on its way and then refused: the new value stays`, async () => {
     const [w, pc, phone] = await two(); pc.client.slow = 1;
     pc.sync.apply({ tasks: [T({ id: 'a' })] }); await w.run(LONG);
@@ -129,6 +130,25 @@ for (const [kind, where, one, next] of MAPS) {
     assert.deepEqual([value(w), phone.state[kind]], [null, {}]);
   });
 }
+test('two devices without a connection: different main tasks for one step, and the place and the link, all stay', async () => {
+  const [w, pc, phone] = await two();
+  pc.sync.apply({ tasks: ['a', 'b', 'c'].map((id) => T({ id })) }); await w.run(LONG);
+  pc.connect(false); phone.connect(false);
+  pc.sync.apply({ links: { 'a~b': { order: 1 } }, details: { 'a~place': { text: 'Prague' } } }); phone.sync.apply({ links: { 'a~c': { order: 1 } }, details: { 'a~link': { text: 'https://a.cz' } } });
+  await w.run(60000); pc.connect(true); await w.run(LONG); phone.connect(true); await w.run(LONG);
+  same(pc, phone);
+  assert.deepEqual([Object.keys(pc.state.links).sort(), Object.keys(pc.state.details).sort()], [['a~b', 'a~c'], ['a~link', 'a~place']]);
+  assert.deepEqual([...pc.clashes, ...phone.clashes], []);
+});
+test('two devices without a connection give a task another place: the app says so', async () => {
+  const [w, pc, phone] = await two();
+  pc.sync.apply({ tasks: [T({ id: 'a' })], details: { 'a~place': { text: 'Home' } } }); await w.run(LONG);
+  pc.connect(false); phone.connect(false);
+  pc.sync.apply({ details: { 'a~place': { text: 'Prague' } } }); await w.run(60000); phone.sync.apply({ details: { 'a~place': { text: 'Brno' } } }); await w.run(60000);
+  pc.connect(true); await w.run(LONG); phone.connect(true); await w.run(LONG);
+  same(pc, phone);
+  assert.deepEqual([...pc.clashes, ...phone.clashes].map((c) => [c.kind, c.id, c.fields[0].field]), [['details', 'a~place', 't']]);
+});
 test('deleted for good and brought back at once: all of it is in the database', async () => {
   const [w, pc, phone] = await two();
   const all = { tasks: [T({ id: 'a' })], times: { a: { start: '08:00', minutes: 30 } }, monthDays: { a: { day: 31, at: '2026-11-30' } }, logs: { 'a_2026-12-15': 4 }, events: [{ id: 'e', title: 'E', date: '2026-12-18', created: 1, updated: 1 }],

@@ -51,6 +51,7 @@ function folderChoices(sel, none, noneIcon) {
   return out.map((o) => ({ ...o, on: o.v === cur }));
 }
 function menuItems(name, spec) {
+  if (spec.items) return { title: spec.title, items: spec.items };
   if (name === 'folder') return { title: 'Folder', items: folderChoices(spec.cat, spec.none || 'Inbox (no folder)', spec.noneIcon || 'inbox') };
   if (name === 'repeat') {
     const opts = spec.repeats || (REPEATS.some(([v]) => v === spec.repeat) ? REPEATS : [...REPEATS, [spec.repeat, repeatLabel(spec.repeat)]]);
@@ -60,39 +61,44 @@ function menuItems(name, spec) {
   return { title: 'Reminder', items: c.opts.map(([v, label]) => ({ v, label, on: v === c.cur })), at: c };
 }
 // spec: { kind: 'task' | 'event' | 'habit', id, cat, repeat, none, noneIcon, repeats (own choices), onFolder(v), onRepeat(v) }
+// A menu of its own: title, items [{ v, label, ic, note, off }], onPick(v), find: with a field that searches the items (find(text, item) → how well it fits, 0 = not).
 // For an item that is not saved yet also: host (the card of its window), draft (see reminderChoices), onReminder(v, at)
 export function openMenu(name, anchor, spec) {
-  const again = menu && menu.name === name;
+  const again = menu && menu.name === name && menu.anchor === anchor;
   closeMenu();
   if (again || !anchor) return;
   const host = spec.host || sheet;
   const { title, items, at } = menuItems(name, spec);
   const el = document.createElement('div');
   el.className = 'edmenu'; el.setAttribute('role', 'menu'); el.setAttribute('aria-label', title);
-  el.innerHTML = `<div class="edmenu-t">${title}</div>` + items.map((o) => `<button type="button" role="menuitemradio" aria-checked="${!!o.on}" data-pick="${esc(o.v)}" style="--depth:${o.depth || 0}">
-      ${o.ic ? `<span class="mi"${o.color ? ` style="color:${esc(o.color)}"` : ''}>${o.ic}</span>` : ''}<span class="ml">${esc(o.label)}</span>${o.on ? icon('check', 16) : ''}</button>`).join('')
+  const rows = (list) => list.map((o) => `<button type="button" ${spec.items ? 'role="menuitem"' : `role="menuitemradio" aria-checked="${!!o.on}"`} data-pick="${esc(o.v)}" style="--depth:${o.depth || 0}"${o.off ? ' aria-disabled="true"' : ''}>
+      ${o.ic ? `<span class="mi"${o.color ? ` style="color:${esc(o.color)}"` : ''}>${o.ic}</span>` : ''}<span class="ml">${esc(o.label)}</span>${o.note ? `<span class="muted small">${esc(o.note)}</span>` : ''}${o.on ? icon('check', 16) : ''}</button>`).join('');
+  const found = (text) => rows((text.trim() ? items.map((o) => [spec.find(text, o), o]).filter(([fit]) => fit).sort((a, b) => b[0] - a[0]).map(([, o]) => o) : items).slice(0, 60)) || '<p class="empty">Nothing found</p>';
+  el.innerHTML = `<div class="edmenu-t">${title}</div>` + (spec.find ? `<input type="text" class="edmenu-find" placeholder="Search" aria-label="Search" autocomplete="off"><div class="edmenu-list">${found('')}</div>` : rows(items))
     + (at ? `<div class="edmenu-at"${at.cur === 'at' ? '' : ' hidden'}>${spec.kind === 'habit'
       ? `<input type="time"${spec.onReminder ? '' : ` data-remtime="${esc(spec.id)}"`} value="${esc(at.atVal)}" aria-label="Remind me at"><span class="muted small">unless already done</span>`
       : `<input type="datetime-local"${spec.onReminder ? '' : ` data-remat="${spec.kind}:${esc(spec.id)}"`} value="${esc(at.atVal)}" aria-label="Remind me on">`}</div><p class="edmenu-n">Reminders appear only while the app is open. If it is closed, you see them the next time.</p>` : '');
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pick]'); if (!b) return;
     e.stopPropagation(); // not a button of the editor itself
-    pick(b.dataset.pick);
+    if (!b.hasAttribute('aria-disabled')) pick(b.dataset.pick);
   });
   el.addEventListener('change', (e) => {
     if (spec.kind === 'habit' && !e.target.value) setTimeout(() => closeMenu(true)); // time cleared = no reminder
     if (spec.onReminder && (e.target.value || spec.kind === 'habit')) spec.onReminder(e.target.value ? 'at' : '', e.target.value);
   });
+  const field = el.querySelector('.edmenu-find');
+  if (field) field.addEventListener('input', (e) => { e.stopPropagation(); el.querySelector('.edmenu-list').innerHTML = found(field.value); });
   host.append(el);
   host.addEventListener('keydown', menuKeys, true);
   const s = host.getBoundingClientRect(), r = anchor.getBoundingClientRect();
   const top = r.bottom - s.top + 6;
   el.style.top = top + 'px';
   el.style.maxHeight = Math.max(160, (host === sheet ? s.height - top : innerHeight - r.bottom - 6) - 16) + 'px';
-  if (name === 'folder') el.style.left = r.left - s.left + 'px'; else el.style.right = Math.max(12, Math.min(s.right - r.right, s.width - el.offsetWidth - 14)) + 'px'; // never past the left edge
+  if (name === 'folder' || spec.items) el.style.left = Math.max(12, Math.min(r.left - s.left, s.width - el.offsetWidth - 14)) + 'px'; else el.style.right = Math.max(12, Math.min(s.right - r.right, s.width - el.offsetWidth - 14)) + 'px'; // never past the left edge
   anchor.setAttribute('aria-expanded', 'true');
   menu = { name, anchor, el, spec, host };
-  (el.querySelector('[aria-checked="true"]') || el.querySelector('button')).focus({ preventScroll: false });
+  (field && matchMedia('(hover: hover)').matches ? field : el.querySelector('[aria-checked="true"]') || el.querySelector('button') || field).focus({ preventScroll: false }); // on a phone the keyboard would hide the list
 }
 export const menuOpen = () => !!menu;
 export function closeMenu(refocus) {
@@ -105,6 +111,7 @@ export function closeMenu(refocus) {
 }
 function pick(v) {
   const { name, spec, el } = menu;
+  if (spec.onPick) { closeMenu(true); spec.onPick(v); return; }
   const remind = spec.onReminder || ((choice, at) => chooseReminder(spec.kind, spec.id, choice, at));
   if (name === 'reminder' && v === 'at') { // stays open to set the moment
     const box = el.querySelector('.edmenu-at'), inp = box.querySelector('input');
@@ -121,10 +128,11 @@ function pick(v) {
 }
 function menuKeys(e) {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  if (step && e.target.dataset.pick !== undefined) {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], field = e.target.classList.contains('edmenu-find');
+  if (field && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); menu.el.querySelector('[data-pick]')?.click(); return; }
+  if (step && (field || e.target.dataset.pick !== undefined)) {
     e.preventDefault();
-    const all = [...menu.el.querySelectorAll('[data-pick]')];
+    const all = [...menu.el.querySelectorAll('.edmenu-find, [data-pick]')];
     all[(all.indexOf(e.target) + step + all.length) % all.length].focus();
   }
 }
@@ -216,11 +224,12 @@ export const unfinished = (newItem) => !!sheet.querySelector(newItem)?.value.tri
 /* ---------- "Add a step", in the editors of a task and a quest ---------- */
 // What is typed there becomes a step of `id`: with Enter, "Add", or when the field or the editor is left. → a promise, if it does
 export function addStep(id) {
-  const el = sheet.querySelector('#edNewStep, #qNewStep'), text = el ? el.value.trim() : '';
+  const el = sheet.querySelector('#edNewStep, #qNewStep'), text = el ? el.value.trim() : '', finds = sheet.querySelector('.finds');
   if (!text || !taskById(id)) return undefined;
   const p = parseQuick(text, { today: state.today, folders: state.folders });
   if (!(p.asTask || p).title) return undefined; // only a date: it stays in the field
   el.value = '';
+  if (finds) { finds.hidden = true; el.setAttribute('aria-expanded', 'false'); }
   return addTask(p.asTask || p, { parent: id, date: '' });
 }
 

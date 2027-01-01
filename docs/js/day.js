@@ -4,7 +4,7 @@ import { keeper } from './draw.js?v=1.0.134';
 import { state, loadPrefs } from './state.js?v=1.0.134';
 import {
   formatHeading, formatDay, isActive, isDoneToday,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, waitText } from './model.js?v=1.0.134';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, mapLink, waitText } from './model.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
 import { folderDisplay } from './folders.js?v=1.0.134';
 import { habitsForDay } from './goals.js?v=1.0.134';
@@ -14,36 +14,39 @@ import { missedNeed } from './needs.js?v=1.0.134';
 import { needsOn, needCls, needMark, needWords, statusIcon } from './needview.js?v=1.0.134';
 import { openEditor } from './editor.js?v=1.0.134';
 import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.134';
-import { eventById, folderById, goalsById, taskById } from './lookup.js?v=1.0.134';
+import { detailOf, folderById, goalsById, mainTasks, neededFor, taskById } from './lookup.js?v=1.0.134';
 
 export const HOUR_PX = 40, LAST_HOUR = 23;
 const FIRST_HOUR = 6; // the usual start; a day with an earlier item starts earlier
 export const firstHour = (grid) => +grid.dataset.first; // the hour at the top of the schedule that is shown
 
 
-// The event that needs this task
-const needed = (t) => { const e = eventById(t.parent); return e && e.status !== 'deleted' ? e : null; };
 // data-part: a click on this part of a row or block opens the editor with that part ready to change (panels.js).
 export function folderMark(t) {
   const f = folderById(t.cat);
   if (!f) return '';
-  const at = t.parent && (taskById(t.parent) || needed(t)) ? '' : ' data-part="folder"'; // a step lives in the folder of its main item
+  const at = t.parent && (taskById(t.parent) || neededFor(t)) ? '' : ' data-part="folder"'; // a step lives in the folder of its main item
   if (folderDisplay() === 'colour') return `<span class="fbar"${at} style="background:${esc(f.color)}" title="${esc(f.name)}"></span>`;
   return `<span class="fic"${at} style="color:${esc(f.color)}" title="${esc(f.name)}">${icon(f.icon, 16, f.name)}</span>`;
 }
+// The main tasks of a step. One that is in Trash is named only if it is the last one.
+const mainsNow = (t) => { const all = mainTasks(t); return all.length ? all : [taskById(t.parent)].filter(Boolean); };
 // calm = not red, also with an old plan date: a deadline of today is still in time. skip = a late repeating task gets "Skip to …".
 function row(t, { dateLabel = '', dateCls = '', calm = false, skip = false } = {}) {
   const [ic, cls, verb] = calm ? [t.due ? 'deadline' : 'task', t.due ? 'soon' : 'muted', 'Complete'] : statusIcon(t);
   const time = state.times[t.id];
-  const parent = t.parent ? taskById(t.parent) : null, ev = t.parent && !parent ? needed(t) : null; // ev: it is a requirement of this event
+  const mains = mainsNow(t), ev = neededFor(t); // ev: it is a requirement of this event
+  const place = detailOf(t.id, 'place'), link = detailOf(t.id, 'link');
   const to = skip && t.repeat ? (ev ? missedNeed(ev, t, state.today) : skipMissed(t, state.today, state.monthDays[t.id])) : null;
-  const p = progressOf(t, state.tasks);
+  const p = progressOf(t, state.tasks, state.links);
   const meta = [
     time && `<span class="m" data-part="time">${icon('time', 16)}${time.start}</span>`,
     hasReminder('task', t) && `<span class="m" title="Reminder set">${icon('reminder', 16)}</span>`,
     t.repeat && `<span class="m">${icon('repeat', 16)}${esc(repeatLabel(t.repeat))}</span>`,
     p.all && `<span class="m">${p.done}/${p.all}</span>`,
-    parent && `<span class="m par" title="Step of “${esc(parent.title)}”">↳ ${esc(parent.title)}</span>`,
+    place && `<a class="m golink" href="${esc(mapLink(place))}" target="_blank" rel="noopener noreferrer" title="${esc(place)} · open in Google Maps" aria-label="Open “${esc(place)}” in Google Maps">${icon('offline', 16)}</a>`,
+    link && `<a class="m golink" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="${esc(link)}" aria-label="Open the link of “${esc(t.title)}”">${icon('link', 16)}</a>`,
+    mains.length && `<span class="m par" title="Step of ${mains.map((m) => `“${esc(m.title)}”`).join(' and ')}">↳ ${esc(mains[0].title)}${mains.length > 1 ? ` +${mains.length - 1}` : ''}</span>`,
     ev && `<span class="m par" title="Needed for “${esc(ev.title)}”">↳ ${esc(ev.title)}</span>`,
     folderMark(t),
     dateLabel && `<span class="m d ${dateCls}">${esc(dateLabel)}</span>`,
@@ -76,7 +79,7 @@ function noTasks(tasks, events, done = 0, later = 0) {
     : `No ${later ? 'other ' : ''}tasks${done ? ' left' : ''}. ${plural(evs.length, 'event')}${name ? `${evs.length > 1 ? (sel === today ? ', next' : ', first') : ''}: <b>${esc(name.title)}</b>${name.start ? ' at ' + name.start : ''}` : ''}.`;
   const goals = goalsById();
   if (!state.loaded) return '';
-  const free = withoutDay(tasks, state.tasks, state.events).filter((t) => !isQuest(t, goals)).sort(byTime({}));
+  const free = withoutDay(tasks, state.tasks, state.events, state.links).filter((t) => !isQuest(t, goals)).sort(byTime({}));
   return `<div class="empty dayfree"><p>${text}</p>${free.length
     ? `<button type="button" class="btn" data-undated aria-expanded="${state.showUndated}">${state.showUndated ? 'Hide tasks without a day' : plural(free.length, 'task') + ' without a day'}</button>` : ''}</div>${
     free.length && state.showUndated ? `<ul class="rows">${free.map((t) => row(t)).join('')}</ul>` : ''}`;
@@ -143,7 +146,7 @@ function schedule(tasks, events) {
     const [ic, cls] = statusIcon(t), moment = isMoment(t);
     return `<div class="blk${lanes > MANY ? ' many' : ''}${moment ? ` moment${cls === 'overdue' ? ' late' : ''}` : ''}${t.status === 'done' ? ' done' : ''}${h < 38 ? ' short' : ''}"${lanes > MANY ? ` title="${tip(t.title, s, e, lanes)}"` : ''} data-drag-id="${esc(t.id)}" data-open="${esc(t.id)}" tabindex="0" data-kbclick role="group" aria-label="${esc(t.title)}, in the schedule" data-s="${s}" data-e="${e}" style="top:${top}px;height:${h}px;left:calc(${lane} * (100% / ${lanes}));width:calc(100% / ${lanes} - 4px)">${moment ? '' : '<i class="rz top" data-rz="top" aria-hidden="true"></i><i class="rz bot" data-rz="bot" aria-hidden="true"></i>'}
       <button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon(ic, 16)}</button>
-      <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm"><span data-part="time">${moment ? 'due ' : ''}${fromMin(s)}${moment ? '' : '–' + fromMin(e)}</span></span></span>${folderMark(t)}</div>`;
+      <span class="bt"><span class="title">${esc(t.title)}</span><span class="bm"><span data-part="time">${moment ? 'due ' : ''}${fromMin(s)}${moment ? '' : '–' + fromMin(e)}</span>${detailOf(t.id, 'place') ? ' · ' + esc(detailOf(t.id, 'place')) : ''}</span></span>${folderMark(t)}</div>`;
   }).join('');
   let now = '';
   if (sel === state.today) {

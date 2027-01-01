@@ -7,6 +7,7 @@
 // writes old text over newer text.
 import { undoItem, undoKeys } from './model.js?v=1.0.134';
 import { VALUES, LISTS, MAPS, forEachOf } from './kinds.js?v=1.0.134';
+import { mainOf, stepOf } from './steps.js?v=1.0.134';
 
 export const MAX_STEPS = 20;
 // These change by themselves and say nothing about what the user did.
@@ -113,6 +114,7 @@ export function planUndo(step, st, now = Date.now()) {
     if ((k === 'tasks' && recordStays) || (k === 'events' && datesStay)) { stay.add(a.id); return; } // with its reminder
     const used = stay.has(a.id) || differs(a, n, [...SOFT, 'order'])
       || (k !== 'goals' && st.tasks.some((x) => x.parent === a.id && !isNew.has(x.id)))
+      || (k === 'tasks' && Object.keys(st.links || {}).some((x) => mainOf(x) === a.id && !(step.links || {})[x]))
       || (k === 'goals' && Object.keys(st.logs || {}).some((x) => ownerOf('logs', x) === a.id && !(step.logs || {})[x]));
     stay.delete(a.id);
     if (!used) { out.gone[k].push(a.id); return; }
@@ -147,12 +149,14 @@ export function planUndo(step, st, now = Date.now()) {
 /* ---------- "Close without changes" in an editor ---------- */
 // The parts of `steps` that belong to the item `id`: the item, its steps, and what a change to it added (one date of a
 // series, a record in Done). A step for many items ("Move all to today") counts for this item only.
-export function stepsFor(id, steps, tasks) {
+export function stepsFor(id, steps, tasks, links = {}) {
   const ids = new Set([id]), touches = (s, k) => (s[k] || []).some(([b]) => ids.has(b.id));
+  const pairs = [...Object.keys(links), ...steps.flatMap((s) => Object.keys(s.links || {}))];
   const all = [...tasks, ...steps.flatMap((s) => [...(s.tasks || []).flat(), ...((s.added || {}).tasks || [])])];
   for (let n = 0; n < ids.size;) {
     n = ids.size;
     all.forEach((t) => { if (t.parent && ids.has(t.parent)) ids.add(t.id); });
+    pairs.forEach((key) => { if (ids.has(mainOf(key))) ids.add(stepOf(key)); });
     steps.forEach((s) => ['tasks', 'events'].forEach((k) => { if (touches(s, k)) ((s.added || {})[k] || []).forEach((x) => ids.add(x.id)); }));
   }
   const own = (list, idOf = (x) => x.id) => (list || []).filter(([b]) => ids.has(idOf(b)));
@@ -171,7 +175,7 @@ export function stepsFor(id, steps, tasks) {
 export function planDiscard(id, steps, st, now = Date.now()) {
   const gone = new Set();
   let cur = { ...st }, later = false;
-  stepsFor(id, steps, st.tasks).reverse().forEach((s) => {
+  stepsFor(id, steps, st.tasks, st.links).reverse().forEach((s) => {
     const p = planUndo(s, cur, now);
     if (p.kept) later = true;
     Object.values(p.gone).flat().forEach((x) => gone.add(x));

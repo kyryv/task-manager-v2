@@ -464,7 +464,6 @@ a.btn.icon { color: var(--text); }
 .frow3 input { width: 100%; }
 input.num { width: 72px; }
 .hdays { display: flex; gap: 4px; flex-wrap: wrap; }
-.qsteps { display: grid; gap: 4px; }
 .pastlog { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .pastlog label { display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--muted); text-align: center; }
 .pastlog .we { color: var(--text); opacity: .8; }
@@ -1086,10 +1085,6 @@ button.chip.dl7:hover { border-color: var(--accent); }
 }
 
 /* ---------- "Part of" in the task editor ---------- */
-.partrow { display: flex; flex-wrap: wrap; gap: 8px; }
-.partrow select { flex: 1 1 200px; min-width: 0; }
-.partrow .moves { display: inline-flex; gap: 8px; }
-.partrow .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .blk:focus-visible, .evchip:focus-visible { outline-offset: -2px; z-index: 3; }
 @media (max-width: 899px) { .kbset { display: none; } } /* a phone has no keys */
 
@@ -1357,4 +1352,50 @@ button.chip.dl7:hover { border-color: var(--accent); }
   .day:has(.mk > span + span) .evs .evmore.short { display: none; }
   .day:has(.mk > span + span):has(.evmore.short)::after { content: ''; position: absolute; right: 4px; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-text); }
 }
+
+/* ---------- steps and goals (1.0.135) ---------- */
+/* The round button of a goal with open steps folds them. Its icon changes as the folder icon does, without a light circle. */
+.foldbtn { display: grid; }
+.foldbtn > span { grid-area: 1 / 1; display: inline-flex; color: inherit; }
+.foldbtn .hbk { opacity: 0; }
+.check.foldbtn:hover { background: none; }
+@media (hover: none) { .foldbtn .hic { opacity: 0; } .foldbtn .hbk { opacity: 1; } }
+/* The steps in an editor look like the rows of a folder */
+.stepbox { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.steptree { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+#editor .steptree .trow, #editor .steptree .trow.step { grid-template-columns: calc(22px + var(--depth) * 18px) minmax(0, 1fr) auto auto; grid-template-areas: none; align-items: center; min-height: 30px; padding: 0 6px 0 2px; }
+#editor .steptree .trow > * { grid-area: auto; margin: 0; }
+#editor .steptree .trow .check { justify-self: end; }
+#editor .steptree .trow .title { display: block; white-space: nowrap; }
+#editor .steptree .trow:hover { background: var(--card); box-shadow: none; }
+@media (pointer: coarse) { #editor .steptree .trow { min-height: 40px; } }
+.finds { list-style: none; margin: -2px 0 0; padding: 4px; display: grid; gap: 1px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.finds[hidden] { display: none; }
+.finds button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 2px 8px 2px 2px; border: 0; border-radius: 7px; background: none; color: var(--text); font: 500 var(--fs-md) var(--font); text-align: left; cursor: pointer; }
+.finds button:hover, .finds button:focus-visible { background: var(--panel); }
+.finds .check { width: 24px; height: 24px; pointer-events: none; }
+.finds .title { flex: 1 1 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finds .small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) { .finds button { min-height: 42px; } }
+/* What a task is a step of: the name opens it, the arrow has the rest */
+.mainchip { padding: 0; gap: 0; max-width: 100%; }
+.mainchip::after { display: none; } /* its two buttons are large enough */
+.finds .cap { padding: 3px 8px 2px; font-size: var(--fs-xs); color: var(--muted); }
+.mainchip button { display: inline-flex; align-items: center; gap: 5px; min-width: 0; min-height: 24px; padding: 3px 4px 3px 9px; border: 0; border-radius: 999px 0 0 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mainchip button > span:not(.caret) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mainchip button + button { flex: none; padding: 3px 10px 3px 6px; border-left: 1px solid var(--line); border-radius: 0 999px 999px 0; }
+.mainchip button:hover, .mainchip [aria-expanded="true"] { background: var(--card); }
+.crumbs .chip { max-width: 100%; }
+@media (pointer: coarse) { .mainchip button { min-height: 32px; } .mainchip button + button { padding-inline: 11px 13px; } #edAddMain, .morechips .chip { min-height: 32px; } }
+.edmenu .ml + .small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edmenu button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.edmenu:has(.edmenu-find) { width: min(380px, calc(100% - 28px)); overflow: hidden; grid-template-rows: auto auto minmax(0, 1fr); }
+.edmenu-find { width: 100%; margin-bottom: 4px; padding: 7px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: var(--fs-md) var(--font); }
+.edmenu:has([role="menuitem"]), .edmenu:has(.edmenu-find) { grid-template-columns: minmax(0, 1fr); }
+.edmenu-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; align-content: start; min-height: 0; max-height: 330px; overflow: auto; }
+@media (pointer: coarse) { .edmenu-find { font-size: 16px; } }
+/* Place and link of a task */
+.morechips { display: flex; flex-wrap: wrap; gap: 6px; }
+.morechips:empty { display: none; }
+.golink { color: inherit; } .golink:hover { color: var(--accent-text); }
 /* ?v=1.0.134 (sw.js checks it) */

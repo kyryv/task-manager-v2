@@ -6,6 +6,7 @@ import { norm, normEvent, normMonthDay } from './model.js?v=1.0.134';
 import { normGoal, round2 } from './goals-model.js?v=1.0.134';
 import { normReminder } from './reminders-model.js?v=1.0.134';
 import { isTime } from './helpers.js?v=1.0.134';
+import { linkKey, mainOf, stepOf } from './steps.js?v=1.0.134';
 
 // Items: records with an id and fields. In `state` as a list, in the database as one record each; merge.js saves only the
 // fields that changed. col = the collection, word = what reminders (`kind`) and recordsOf() call it.
@@ -20,6 +21,7 @@ export const ITEMS = {
 //   col, part     the collection, and its name in the backup file and for lists that cannot be read
 //   of            the kinds of items that it belongs to; it is deleted for good together with them
 //   owner(id)     the item that a value belongs to
+//   also(id)      another item that it cannot be without
 //   none          what "no value" is
 //   same(a, b)    is it the same value?
 //   plain(v)      the value as the app uses it, without what only saving needs
@@ -32,6 +34,8 @@ const sameId = (id) => id;
 const ownerOfLog = (key) => key.slice(0, key.lastIndexOf('_')); // 'goalId_YYYY-MM-DD', see logKey()
 const time = (v) => (v ? { start: v.start, minutes: v.minutes } : null);
 const minutesOf = (x) => Math.max(15, +x.minutes || 60);
+const place = (v) => (v && Number.isFinite(+v.order) ? { order: +v.order } : null);
+const words = (v) => (v && typeof v.text === 'string' && v.text.trim() ? { text: v.text.slice(0, 1000) } : null);
 export const VALUES = {
   times: { // a task's time of day
     col: 'tasktimes', part: 'times', of: ['task'], owner: sameId, none: null, told: true,
@@ -54,7 +58,25 @@ export const VALUES = {
     plain: normMonthDay, read: normMonthDay, fromFile: normMonthDay,
     write: (v) => ({ day: v.day, at: v.at }),
   },
+  links: { // a further main task of a step (steps.js)
+    col: 'steplinks', part: 'stepLinks', of: ['task'], owner: stepOf, also: mainOf, none: null,
+    same: (a, b) => (a && b ? a.order === b.order : !a && !b),
+    plain: place, read: place, fromFile: place,
+    write: (v, id) => ({ step: stepOf(id), task: mainOf(id), order: v.order }),
+  },
+  details: { // more about a task, one record for each: 'taskId~place' and 'taskId~link'
+    col: 'taskdetails', part: 'taskDetails', of: ['task'], owner: stepOf, none: null, told: true,
+    same: (a, b) => (a ? a.text : '') === (b ? b.text : ''),
+    plain: words, write: (v, id) => ({ task: stepOf(id), what: mainOf(id), text: v.text }),
+    read: (d) => words(d) && { ...words(d), updated: +d.updated || 0 },
+    fromFile: words,
+  },
 };
+// The app reads `links` and `details` since 1.0.135 and writes them one release later, so that no old window that is still
+// open meets data it does not know. The demo saves nothing and can have them at once (lookup.js, canWriteNew).
+export const WRITE_NEW = false;
+export const DETAILS = { place: 300, link: 1000 }; // and how long they can be
+export const detailKey = (id, what) => linkKey(id, what);
 export const LISTS = Object.keys(ITEMS), MAPS = Object.keys(VALUES);
 // { kind: make(kind) } for the lists, the maps, or both
 export const forEachOf = (kinds, make) => Object.fromEntries(kinds.map((kind) => [kind, make(kind)]));
@@ -71,7 +93,7 @@ export function withValue(map, id, value) {
 export function recordsOf(word, ids, st) {
   const own = new Set(ids);
   return {
-    ...forEachOf(MAPS, (kind) => (VALUES[kind].of.includes(word) ? Object.keys(st[kind] || {}).filter((id) => own.has(VALUES[kind].owner(id))) : [])),
+    ...forEachOf(MAPS, (kind) => (VALUES[kind].of.includes(word) ? Object.keys(st[kind] || {}).filter((id) => own.has(VALUES[kind].owner(id)) || (VALUES[kind].also && own.has(VALUES[kind].also(id)))) : [])),
     reminders: st.reminders.filter((r) => r.kind === word && own.has(r.target)).map((r) => r.id),
     goals: word === 'task' ? st.goals.filter((g) => g.type === 'quest' && own.has(g.id)).map((g) => g.id) : [],
   };

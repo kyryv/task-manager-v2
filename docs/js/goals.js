@@ -6,7 +6,7 @@
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
 import { state, set } from './state.js?v=1.0.134';
-import { formatDay, ymd, addDays, stepsOf } from './model.js?v=1.0.134';
+import { formatDay, ymd, addDays } from './model.js?v=1.0.134';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor, ruleOn, weekRule, pausedLately, round2,
@@ -19,7 +19,8 @@ import { setSetting } from './sync.js?v=1.0.134';
 import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.134';
 import { loadPrefs } from './state.js?v=1.0.134';
 import { esc, plural, TABLE_HEAD } from './helpers.js?v=1.0.134';
-import { folderById, goalById, goalsById, isInside, taskById } from './lookup.js?v=1.0.134';
+import { folderById, goalById, goalsById, isInside, stepsIn, taskById } from './lookup.js?v=1.0.134';
+import { foldBtn, isFolded, sharedMark } from './needview.js?v=1.0.134';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const PACE_IC = { achieved: ['trophy', 'ok'], reached: ['check', 'ok'], ontrack: ['check', 'ok'], behind: ['time', 'soon'], overdue: ['overdue', 'overdue'], nodate: ['quest', 'muted'] };
@@ -62,9 +63,9 @@ function dotIcon(st) {
 const whead = (ic, title, actions) => `<div class="whead"><span class="here">${icon(ic, 16)}</span><h3>${title}</h3><span class="grow"></span>${actions}</div>`;
 // One quest = one row (Figma table style), its open steps right under it. A step that is itself a quest
 // (a sub-goal) gets the same row, indented, with its own progress, "+1" and steps.
-function questRow({ t, g }, depth = 0) {
-  const p = questProgress(t, state.tasks);
-  const pace = questPace(t, g, state.tasks, state.today);
+function questRow({ t, g }, depth = 0, under = '') {
+  const p = questProgress(t, state.tasks, state.links);
+  const pace = questPace(t, g, state.tasks, state.today, state.links);
   const [pic, pcls] = PACE_IC[pace.status];
   const due = t.due || t.date;
   const won = t.status === 'done';
@@ -73,20 +74,20 @@ function questRow({ t, g }, depth = 0) {
   const num = t.kind === 'count' ? `${t.count}/${t.goal}${g.unit ? ' ' + esc(g.unit) : ''}` : p.all ? `${p.done}/${p.all}` : '0 steps';
   const info = paused ? `${num} · paused` : `${num} · ${PACE_LABEL[pace.status].replace(/^./, (c) => c.toUpperCase())}`;
   const bump = !won && !paused && t.kind === 'count' ? `<button type="button" class="mini" data-bump="1" data-q="${esc(t.id)}" aria-label="One more: ${esc(t.title)}">${icon('plus', 12)}1</button>` : '';
-  const drop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}"${t.kind !== 'count' ? ` data-quest-id="${esc(t.id)}"` : ''}`
+  const drop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}" data-under="${esc(under)}"${t.kind !== 'count' ? ` data-quest-id="${esc(t.id)}"` : ''}`
     : !won ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : '';
   const rows = [`<li class="trow strong${depth ? ' step' : ''}${paused ? ' muted' : ''}${won ? ' won' : ''}" data-editquest="${esc(t.id)}" data-drag-id="${esc(t.id)}"${drop} style="--depth:${depth}" tabindex="0" data-kbclick>
     ${won ? `<span class="check ok" title="${PACE_LABEL[pace.status]}">${icon('trophy', 16)}</span>`
-      : `<button type="button" class="check ${pcls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon('quest', 16)}</button>`}
+      : (depth < 4 && foldBtn(t, pcls)) || `<button type="button" class="check ${pcls}" data-toggle="${esc(t.id)}" aria-label="Complete “${esc(t.title)}”">${icon('quest', 16)}</button>`}
     <span class="title">${fmark(t.cat)}${esc(t.title)}</span><span class="wc ${pace.status === 'overdue' ? 'overdue' : ''}">${when}</span>
-    <span class="wi ${paused ? '' : pcls}"><span class="wt">${info}</span>${bump}</span></li>`];
-  if (!won && t.kind !== 'count' && depth < 4) {
-    stepsOf(t.id, state.tasks).filter((x) => x.status === 'active').sort((x, y) => x.order - y.order).forEach((st) => {
-      if (isSubQuest(st, goalsById())) { rows.push(questRow({ t: st, g: questGoal(st, goalsById()) }, depth + 1)); return; }
+    <span class="wi ${paused ? '' : pcls}"><span class="wt">${info}</span>${sharedMark(t, under)}${bump}</span></li>`];
+  if (!won && t.kind !== 'count' && depth < 4 && !isFolded(t.id)) {
+    stepsIn(t.id).filter((x) => x.status === 'active').forEach((st) => {
+      if (isSubQuest(st, goalsById())) { rows.push(questRow({ t: st, g: questGoal(st, goalsById()) }, depth + 1, t.id)); return; }
       const d = st.due || st.date;
-      rows.push(`<li class="trow step" style="--depth:${depth + 1}" data-open="${esc(st.id)}" data-drag-id="${esc(st.id)}" data-drop="steprow" data-row-id="${esc(st.id)}" tabindex="0" data-kbclick>
+      rows.push(`<li class="trow step" style="--depth:${depth + 1}" data-open="${esc(st.id)}" data-drag-id="${esc(st.id)}" data-drop="steprow" data-row-id="${esc(st.id)}" data-under="${esc(t.id)}" tabindex="0" data-kbclick>
         <button type="button" class="check ${st.due ? 'soon' : 'muted'}" data-toggle="${esc(st.id)}" aria-label="Complete step “${esc(st.title)}”">${icon(st.due ? 'deadline' : 'task', 16)}</button>
-        <span class="title">${esc(st.title)}</span><span class="wc">${d ? formatDay(d, state.today) : ''}</span><span class="wi"></span></li>`);
+        <span class="title">${esc(st.title)}</span><span class="wc">${d ? formatDay(d, state.today) : ''}</span><span class="wi">${sharedMark(st, t.id)}</span></li>`);
     });
   }
   return rows.join('');
@@ -188,9 +189,9 @@ function openCheckin() {
   const wk = weekStart(state.today);
   dlg.querySelector('.ckbody').innerHTML = `
     ${qs.length ? `<h3>${icon('quest', 16)}Quests</h3>${qs.map(({ t, g }) => {
-      const pace = questPace(t, g, state.tasks, state.today); const [pic, pcls] = PACE_IC[pace.status];
+      const pace = questPace(t, g, state.tasks, state.today, state.links); const [pic, pcls] = PACE_IC[pace.status];
       return `<div class="ckq"><div class="ckline"><b>${esc(t.title)}</b><span class="stat ${pcls}">${icon(pic, 16)}${PACE_LABEL[pace.status]}</span></div>
-        ${t.kind === 'count' ? `<span class="muted">${t.count} / ${t.goal}${g.unit ? ' ' + esc(g.unit) : ''}</span>` : `<label class="fld"><span>Next step</span><input type="text" data-ckstep="${esc(t.id)}" placeholder="${esc((nextStep(t, state.tasks) || {}).title || 'What is the next small step?')}" maxlength="300"></label>`}
+        ${t.kind === 'count' ? `<span class="muted">${t.count} / ${t.goal}${g.unit ? ' ' + esc(g.unit) : ''}</span>` : `<label class="fld"><span>Next step</span><input type="text" data-ckstep="${esc(t.id)}" placeholder="${esc((nextStep(t, state.tasks, state.links) || {}).title || 'What is the next small step?')}" maxlength="300"></label>`}
         <label class="ckopt"><input type="checkbox" data-ckfocus="${esc(t.id)}" ${g.focus ? 'checked' : ''}> Keep in Focus</label></div>`; }).join('')}` : ''}
     ${hs.length ? `<h3>${icon('habit', 16)}Habits this week</h3>${hs.map((h) => `<div class="ckq"><div class="ckline"><b>${esc(h.title)}</b>
         <span class="stat ${weekHit(h, state.logs, wk, state.today) ? 'ok' : 'soon'}">${icon(weekHit(h, state.logs, wk, state.today) ? 'check' : 'time', 16)}${weekHit(h, state.logs, wk, state.today) ? 'target hit' : 'not yet'}</span></div>

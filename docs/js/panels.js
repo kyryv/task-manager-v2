@@ -151,7 +151,7 @@ export function initPanels() {
     const oe = e.target.closest('[data-open-event]');
     if (oe && !e.target.closest('button')) { openEventEditor(oe.dataset.openEvent, oe.dataset.on, at); return; }
     const op = e.target.closest('[data-open]');
-    if (op && !e.target.closest('button')) { openEditor(op.dataset.open, at); return; }
+    if (op && !e.target.closest('button, a')) { openEditor(op.dataset.open, at); return; }
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const act = b.dataset.act;

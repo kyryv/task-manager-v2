@@ -3,7 +3,7 @@ import { pad } from './helpers.js?v=1.0.134';
 import { ymd } from './model.js?v=1.0.134';
 
 // The parts of the file in their order: the folders, and every kind of data (kinds.js, tested in saving.test.mjs).
-const NAMES = { tasks: 'tasks', categories: 'folders', events: 'events', goals: 'goals', goallog: 'amounts of goals', reminders: 'reminders', times: 'times of tasks', monthDays: 'days of monthly tasks' };
+const NAMES = { tasks: 'tasks', categories: 'folders', events: 'events', goals: 'goals', goallog: 'amounts of goals', reminders: 'reminders', times: 'times of tasks', monthDays: 'days of monthly tasks', stepLinks: 'steps of several tasks', taskDetails: 'places and links of tasks' };
 export const PARTS = Object.keys(NAMES);
 
 // Read all parts at the same time. `readers` = { part: async () => list }. → { data: { part: list }, missing: [part] }

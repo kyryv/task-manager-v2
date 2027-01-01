@@ -8,7 +8,7 @@ import { state } from './state.js?v=1.0.134';
 import {
   startEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, toggleDone, remove, update, folderMsg, FOCUS_MAX, restore, restoreHabit,
 } from './actions.js?v=1.0.134';
-import { formatDay, addDays, stepsOf } from './model.js?v=1.0.134';
+import { formatDay, addDays } from './model.js?v=1.0.134';
 import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './goals-model.js?v=1.0.134';
 import { icon } from './icons.js?v=1.0.134';
 import { showToast } from './toast.js?v=1.0.134';
@@ -17,10 +17,11 @@ import { makeEditor, onlyTyped, sheetHead, typedIn, typedNew, typedTitle } from 
 import { defaultBefore } from './reminders.js?v=1.0.134';
 import { taskReminder } from './reminders-model.js?v=1.0.134';
 import { habitChart, habitStats } from './goals.js?v=1.0.134';
+import { paintFinds, paintSteps, stepsField, takeFound } from './stepfield.js?v=1.0.134';
 import { openWindow, closeWindow } from './ui.js?v=1.0.134';
 import { openEditor } from './editor.js?v=1.0.134';
 import { chooseRadio, esc, radios, short } from './helpers.js?v=1.0.134';
-import { goalById, goalsById, taskById } from './lookup.js?v=1.0.134';
+import { goalById, goalsById, mainTasks, stepsIn, taskById } from './lookup.js?v=1.0.134';
 
 const sheet = document.getElementById('editor');
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
@@ -38,9 +39,10 @@ export const openHabitEditor = (id) => { if (goalById(id)) { kind = 'habit'; ed.
 export const goalEditorOpen = () => ed.isOpen();
 export const closeGoalEditor = () => ed.close();
 
+const tree = (id, depth) => stepsIn(id).map((s) => [s, mainTasks(s).map((m) => m.title), depth && tree(s.id, depth - 1)]);
 function sigOf(x) {
   const quest = kind === 'quest';
-  return JSON.stringify([x, quest ? questGoalOf(x) : x, quest ? stepsOf(x.id, state.tasks) : Object.keys(state.logs).filter((k) => k.startsWith(x.id + '_')).map((k) => k + state.logs[k]), state.folders.length,
+  return JSON.stringify([x, quest ? questGoalOf(x) : x, quest ? tree(x.id, 2) : Object.keys(state.logs).filter((k) => k.startsWith(x.id + '_')).map((k) => k + state.logs[k]), state.folders.length,
     state.goals.filter((h) => h.quest === x.id).map((h) => h.id + h.state)]);
 }
 const NONE = { none: 'No folder', noneIcon: 'folder' };
@@ -52,21 +54,18 @@ function menuFor(name, anchor) {
 function questHtml(t) {
   const g = questGoalOf(t);
   const count = g.measure === 'count';
-  const steps = stepsOf(t.id, state.tasks).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.order - b.order);
+  const mains = mainTasks(t);
   const won = t.status === 'done';
-  return `${sheetHead(`${icon('quest', 16)} ${t.parent && taskById(t.parent) ? `Part of “${esc(taskById(t.parent).title)}”` : 'Quest'}`, won ? '' : toolBtn('reminder'))}
+  return `${sheetHead(`${icon('quest', 16)} ${mains.length ? `Part of ${mains.map((m) => `“${esc(m.title)}”`).join(' and ')}` : 'Quest'}`, won ? '' : toolBtn('reminder'))}
     <div class="sbody">
-      <div class="crumbs">${folderChip(t.cat, { ...NONE, fixed: t.parent && taskById(t.parent) ? 'The parts of a quest are in the folder of the quest' : '' })}</div>
+      <div class="crumbs">${folderChip(t.cat, { ...NONE, fixed: mains.length ? 'The parts of a quest are in the folder of the quest' : '' })}</div>
       <label class="fld"><span>1 · What do you want to achieve?</span><textarea id="qTitle" class="edtitle" rows="2" enterkeyhint="done" maxlength="300">${esc(t.title)}</textarea></label>
       <div class="fld"${!count && !won ? ` data-drop="quest" data-quest-id="${esc(t.id)}"` : ''}><span>2 · How will you know it is done?</span>
         ${radios('Measure', [['data-measure="steps"', !count, `${icon('task', 16)}Steps`], ['data-measure="count"', count, `${icon('plus', 16)}A number`]])}
         ${count ? `<div class="frow3"><label class="fld"><span>Now</span><input type="number" id="qCount" min="0" value="${t.count}"></label>
             <label class="fld"><span>Target</span><input type="number" id="qGoal" min="1" value="${t.goal || 10}"></label>
             <label class="fld"><span>Unit</span><input type="text" id="qUnit" value="${esc(g.unit)}" placeholder="clients, km, books…" maxlength="30"></label></div>`
-          : `<ul class="rows qsteps">${steps.map((s) => `<li class="row${s.status === 'done' ? ' done' : ''}" data-open="${esc(s.id)}" data-drag-id="${esc(s.id)}" data-drop="steprow" data-row-id="${esc(s.id)}" tabindex="0" data-kbclick>
-              <button type="button" class="check ${s.status === 'done' ? 'ok' : 'muted'}" data-steptoggle="${esc(s.id)}" aria-label="${s.status === 'done' ? 'Reopen' : 'Complete'} “${esc(s.title)}”">${icon(s.status === 'done' ? 'done' : 'task', 16)}</button>
-              <span class="title">${esc(s.title)}</span><span class="meta">${s.due || s.date ? `<span class="m">${formatDay(s.due || s.date, state.today)}</span>` : ''}</span></li>`).join('')}</ul>
-            <div class="frow"><input type="text" id="qNewStep" enterkeyhint="done" placeholder="Add a step, e.g. “Outline due fri”" maxlength="300" aria-label="New step"><button type="button" class="btn" id="qAddStep" data-addline>${icon('plus', 16)}Add</button></div>`}
+          : stepsField('q', 'aria-label="New step"')}
         <input type="text" id="qDoneWhen" value="${esc(g.doneWhen)}" placeholder="Done when… (optional, e.g. “signed contract with the 20th client”)" maxlength="300" aria-label="Done when"></div>
       <div class="fld"><span>3 · By when?</span><div class="whenrow">
         <div class="wcol whenday"><label for="qDue">Deadline</label><span class="wfields"><input type="date" id="qDue" value="${t.due || ''}">${t.due
@@ -270,7 +269,8 @@ async function clickQuest(b, t) {
   const { id } = t;
   if (b.dataset.measure) updateQuest(id, {}, { measure: b.dataset.measure }, say(b.dataset.measure === 'count' ? 'Measured by a number' : 'Measured in steps', t));
   else if (b.hasAttribute('data-nodue')) updateQuest(id, { due: '' }, {}, say('Deadline removed', t));
-  else if (b.dataset.steptoggle) toggleWithHamster(b.dataset.steptoggle);
+  else if (b.dataset.usestep) takeFound('q', id, b.dataset.usestep);
+  else if (b.dataset.stepdone) toggleWithHamster(b.dataset.stepdone);
   else if (b.hasAttribute('data-qpause')) pauseGoal(id, questGoalOf(t).state !== 'paused');
   else if (b.hasAttribute('data-qdone')) { if ((await toggleDone(id)) && ed.id() === id) startEdits(id); } // as "Complete" for a task: × does not take it back
   else if (b.hasAttribute('data-qdelete')) { if (await remove(id) && ed.id() === id) closeGoalEditor(); }
@@ -291,7 +291,8 @@ const ed = makeEditor({
   restore: (id) => (kind === 'quest' ? restore : restoreHabit)(id), how: () => [kind], opening(what) { kind = what; },
   texts: ['qTitle', 'qDoneWhen', 'qUnit', 'hTitle', 'hUnit'],
   line: 'qNewStep', takeLine: (id) => addStep(id),
-  paint: (x) => { paintTools(kind === 'quest' ? 'task' : 'habit', x.id); },
+  paint(x, drawn) { paintTools(kind === 'quest' ? 'task' : 'habit', x.id); if (drawn && kind === 'quest') paintSteps('q', x.id, 'data-open'); },
+  input(el) { if (el.id === 'qNewStep') paintFinds('q', ed.id()); },
   newText, save: (id, p) => (p.task ? updateQuest(id, p.task, p.goal) : updateHabit(id, p.goal)),
   change: (el) => (kind === 'quest' ? changeQuest : changeHabit)(el, itemOf(ed.id())),
   click(b) {

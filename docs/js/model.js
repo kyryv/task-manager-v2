@@ -3,6 +3,7 @@
 // Task format and repeat rules are copied from v1 (docs/app.js in kyryv/task-manager) so both
 // versions read and write exactly the same documents. See FIREBASE-HANDOFF.md, section 4.
 import { fromMin, isDay, isTime, pad, toMin } from './helpers.js?v=1.0.134';
+import { linkedSteps, mainsOf, neededBy, orderIn } from './steps.js?v=1.0.134';
 
 /* ---------- ids ---------- */
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -152,10 +153,14 @@ export function skipMissed(t, today = todayStr(), rec = null) {
   return { ...(t.kind === 'count' ? { count: 0 } : {}), ...(t.date ? { date: next } : {}), ...(t.due ? { due: t.date ? addDays(next, gap) : next } : {}) };
 }
 // Everything that changes with it: the steps start again, as after completing. No copy goes to Done.
-export function skipChanges(t, tasks, { now = Date.now(), today = todayStr(), rec = null } = {}) {
+export function skipChanges(t, tasks, { now = Date.now(), today = todayStr(), rec = null, links = null } = {}) {
   const to = skipMissed(t, today, rec); if (!to) return [];
-  return [{ ...t, ...to, updated: now }, ...tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }))];
+  return [{ ...t, ...to, updated: now }, ...stepsAgain(t, tasks, now, links)];
 }
+// A new round of a repeating task: its done steps are open again. A step that another open task also needs stays done: it
+// was done for that one too.
+export const stepsAgain = (t, tasks, now, links = null) => stepsOf(t.id, tasks, links).filter((k) => k.status === 'done' && !neededBy(k, new Set([t.id]), (id) => findIn(tasks, id), links))
+  .map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }));
 
 // What completing a task changes (v1 rules). Returns the new versions of every task that changes.
 // Not repeating: the task is done. Repeating: a done copy is kept for history (new id, no repeat, no parent),
@@ -166,12 +171,11 @@ export function doneId(t, tasks) {
   const id = `${t.id}-${t.date || t.due}`;
   return (t.date || t.due) && id.length <= 200 && !tasks.some((x) => x.id === id) ? id : newId();
 }
-export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = () => doneId(t, tasks), rec = null, withSteps = false } = {}) {
-  if (!t.repeat) return [t, ...(withSteps ? tasks.filter((k) => k.parent === t.id && k.status === 'active') : [])].map((k) => ({ ...k, status: 'done', closedAt: now, updated: now }));
+export function completeChanges(t, tasks, { now = Date.now(), today = todayStr(), id = () => doneId(t, tasks), rec = null, withSteps = false, links = null } = {}) {
+  if (!t.repeat) return [t, ...(withSteps ? stepsOf(t.id, tasks, links).filter(isActive) : [])].map((k) => ({ ...k, status: 'done', closedAt: now, updated: now }));
   const copy = { ...t, id: id(), repeat: '', parent: '', status: 'done', closedAt: now, updated: now };
   const moved = { ...t, ...advance(t, today, rec), updated: now };
-  const kids = tasks.filter((k) => k.parent === t.id && k.status === 'done').map((k) => ({ ...k, status: 'active', closedAt: 0, updated: now }));
-  return [moved, copy, ...kids];
+  return [moved, copy, ...stepsAgain(t, tasks, now, links)];
 }
 
 /* ---------- Undo ---------- */
@@ -413,7 +417,7 @@ export function dayLists(tasks, today = todayStr()) {
 // the rule itself (every Monday → every Wednesday), so it keeps its own "Skip to" button.
 export const movableToToday = (tasks, today = todayStr(), monthDays = {}) => dayLists(tasks, today).plans.filter((t) => !t.repeat || (!t.due && skipMissed(t, today, monthDays[t.id])?.date === today));
 // Open tasks without a day, for the first step on an empty day. Steps show with their main task.
-export const withoutDay = (tasks, all = tasks, events = []) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all, events));
+export const withoutDay = (tasks, all = tasks, events = [], links = null) => tasks.filter((t) => isActive(t) && !t.date && !t.due && isRoot(t, all, events, todayStr(), links));
 
 // This week, Monday to Sunday: what was finished, and what is still open up to Sunday (late items too).
 // A repeating task counts once for each time it was completed, and once while it is open.
@@ -437,16 +441,24 @@ export function dayCounts(tasks, today = todayStr()) {
 
 // A task's steps: tasks whose parent is that task (deleted ones do not count).
 // Shown on its own in its folder: a main task, a step whose main task is gone, or an open step of a finished one.
-// A requirement (needs.js) shows with its event, until that is over or gone.
-export function isRoot(t, tasks, events = [], today = todayStr()) {
-  if (!t.parent) return true;
-  const p = findIn(tasks, t.parent), e = !p && findIn(events, t.parent);
+// A requirement (needs.js) shows with its event, until that is over or gone. A step of several tasks (steps.js) shows with
+// each of them, so it is on its own only when none of them is left.
+export function isRoot(t, tasks, events = [], today = todayStr(), links = null) {
+  return mainsOf(t, links).every((id) => aloneWithout(t, id, tasks, events, today));
+}
+function aloneWithout(t, main, tasks, events, today) {
+  const p = findIn(tasks, main), e = !p && findIn(events, main);
   if (e) return !nextDayOf(e, today);
   return !p || p.status === 'deleted' || (p.status === 'done' && t.status === 'active');
 }
-export const stepsOf = (id, tasks) => kidsOf(id, tasks).filter((x) => x.status !== 'deleted' && x.id !== id);
-export function progressOf(t, tasks) {
-  const steps = stepsOf(t.id, tasks);
+export function stepsOf(id, tasks, links = null) {
+  const own = kidsOf(id, tasks), more = linkedSteps(id, links).map((x) => findIn(tasks, x)).filter((x) => x && x.parent !== id);
+  return [...own, ...more].filter((x) => x.status !== 'deleted' && x.id !== id);
+}
+// … in the order that the user gave them under this task
+export const stepsInOrder = (id, tasks, links = null) => stepsOf(id, tasks, links).sort((a, b) => orderIn(a, id, links) - orderIn(b, id, links));
+export function progressOf(t, tasks, links = null) {
+  const steps = stepsOf(t.id, tasks, links);
   return { done: steps.filter((s) => s.status === 'done').length, all: steps.length };
 }
 
@@ -629,9 +641,9 @@ export function dayMarkers(tasks, day, today = todayStr()) {
 
 // The open tasks and quests that can take `id` as a step: never itself, one of its own steps, or a quest that counts a number.
 // The one it is in now is always there, also when it is done.
-export function homesFor(id, tasks) {
+export function homesFor(id, tasks, links = null) {
   const own = new Set([id]), t = tasks.find((x) => x.id === id);
-  for (let more = true; more;) { more = false; tasks.forEach((x) => { if (own.has(x.parent) && !own.has(x.id)) { own.add(x.id); more = true; } }); }
+  for (let more = true; more;) { more = false; tasks.forEach((x) => { if (!own.has(x.id) && mainsOf(x, links).some((m) => own.has(m))) { own.add(x.id); more = true; } }); }
   return tasks.filter((x) => !own.has(x.id) && ((x.status === 'active' && x.kind !== 'count') || (t && x.id === t.parent)));
 }
 // The day that a key leads to in the calendar, '' for other keys. Weeks start on Monday; a month that is too short ends the move on its last day.

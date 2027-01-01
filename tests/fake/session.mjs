@@ -32,6 +32,8 @@ export async function session(seed, { app, wild = false } = {}) {
       amount: () => { const k = 'h_2026-12-1' + Math.floor(rnd() * 3), n = 1 + Math.floor(rnd() * 5); x.sync.apply({ logs: { [k]: (x.state.logs[k] || 0) + n } }); sums[k] = (sums[k] || 0) + n; },
       time: () => { if (!first()) return; const v = rnd() < 0.3 ? null : { start: time(), minutes: 30 }; x.sync.apply({ times: { [id]: v } }); want['times/' + id] = v; },
       day: () => { if (first()) return; const v = rnd() < 0.3 ? null : { day: 29 + Math.floor(rnd() * 3), at: '2026-11-30' }; x.sync.apply({ monthDays: { [id]: v } }); want['monthDays/' + id] = v; },
+      link: () => { const main = first() ? 'b' : 'c', v = rnd() < 0.3 ? null : { order: Math.floor(rnd() * 9) }; if (!x.state.links) return; x.sync.apply({ links: { [`a~${main}`]: v } }); want[`links/a~${main}`] = v; },
+      detail: () => { const what = first() ? 'place' : 'link', v = rnd() < 0.3 ? null : { text: text() }; if (!x.state.details) return; x.sync.apply({ details: { [`${id}~${what}`]: v } }); want[`details/${id}~${what}`] = v; },
       remind: () => { if (!first()) edit('reminders', 't_a', { before: one([0, 15, 60]) }); },
       // Only with a connection on both devices: the folders are one record with one list, and a list that is sent after a time
       // without a connection replaces the folder changes of the other device (a known limit).
@@ -44,7 +46,7 @@ export async function session(seed, { app, wild = false } = {}) {
       refuse: () => { if (!wild && !broken && Object.values(d).some((y) => y.client.waiting.some((j) => j.orphan))) return; broken = !broken; // orphans: saves from before a new start of the app, which nobody hears about
         if (broken) { const bad = one(['/tasks/a', '/tasktimes/', '/goallog/', '/taskdays/', '/meta/', '/events/e']); w.server.refuse = (ops) => (ops.some((o) => o.path.includes(bad)) ? 'invalid-argument' : ''); } else w.server.refuse = () => ''; },
     };
-    const name = one(['field', 'field', 'field', 'count', 'event', 'skip', 'goal', 'amount', 'time', 'day', 'remind', 'folder', 'setting', 'add', 'cable', 'cable', 'restart', 'refuse', ...(wild ? ['remove', 'field', 'time', 'time', 'day', 'amount', 'folder', 'setting', 'refuse', 'refuse'] : [])]);
+    const name = one(['field', 'field', 'field', 'count', 'event', 'skip', 'goal', 'amount', 'time', 'day', 'link', 'detail', 'remind', 'folder', 'setting', 'add', 'cable', 'cable', 'restart', 'refuse', ...(wild ? ['remove', 'field', 'time', 'time', 'day', 'amount', 'folder', 'setting', 'refuse', 'refuse'] : [])]);
     said.push(`${i} ${who} ${name}`);
     await acts[name]();
     await w.run(one(wild ? [0, 100, 300, 400, 700, 2000, 30000] : [0, 10, 100, 400, 2000, 30000]));
