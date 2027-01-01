@@ -2,15 +2,15 @@
 // Only the changed fields are sent (merge.js), so two devices can change one item. A change that is not sent yet goes on
 // top of what arrives from the database.
 // Before the first change on an account, v2 offers to download a backup in v1's export format.
-import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.133';
-import { normCats, newId, syncText } from './model.js?v=1.0.133';
-import { round2 } from './goals-model.js?v=1.0.133';
-import { ITEMS, VALUES, LISTS, MAPS, forEachOf, recordsOf, withValue } from './kinds.js?v=1.0.133';
-import { diff, sameItem, rebase, patched, takenBack, openFields, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.133';
-import { ask, openWindow, closeWindow } from './ui.js?v=1.0.133';
-import { choicesOf, fileName, fileOf, namesOf } from './backup.js?v=1.0.133';
-import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.133';
-import { short } from './helpers.js?v=1.0.133';
+import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.134';
+import { normCats, newId, syncText } from './model.js?v=1.0.134';
+import { round2 } from './goals-model.js?v=1.0.134';
+import { ITEMS, VALUES, LISTS, MAPS, forEachOf, recordsOf, withValue } from './kinds.js?v=1.0.134';
+import { diff, sameItem, rebase, patched, takenBack, openFields, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.134';
+import { ask, openWindow, closeWindow } from './ui.js?v=1.0.134';
+import { choicesOf, fileName, fileOf, namesOf } from './backup.js?v=1.0.134';
+import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.134';
+import { short } from './helpers.js?v=1.0.134';
 
 let backend = null;              // { write, readAll } — Firestore, or null in demo mode
 // What waits to be saved, for each kind of data (kinds.js). dirty = ids that changed here, removed = ids to delete for good,

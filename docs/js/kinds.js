@@ -2,10 +2,10 @@
 // database (store.js), Undo (undo.js, actions.js), export and import (backup.js, actions.js) all work from it.
 // A new kind needs an entry here, a name in backup.js and a place in state.js.
 // The folders and the settings are not here: each of them is one record of its own.
-import { norm, normEvent, normMonthDay } from './model.js?v=1.0.133';
-import { normGoal, round2 } from './goals-model.js?v=1.0.133';
-import { normReminder } from './reminders-model.js?v=1.0.133';
-import { isTime } from './helpers.js?v=1.0.133';
+import { norm, normEvent, normMonthDay } from './model.js?v=1.0.134';
+import { normGoal, round2 } from './goals-model.js?v=1.0.134';
+import { normReminder } from './reminders-model.js?v=1.0.134';
+import { isTime } from './helpers.js?v=1.0.134';
 
 // Items: records with an id and fields. In `state` as a list, in the database as one record each; merge.js saves only the
 // fields that changed. col = the collection, word = what reminders (`kind`) and recordsOf() call it.

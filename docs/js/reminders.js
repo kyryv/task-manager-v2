@@ -1,18 +1,18 @@
 // Reminders (Phase 6): the bell (Unread · Upcoming · Read), alerts while the app is open, "missed" ones on return,
 // and the reminder field the editors show. Reminders work while v2 is open in a tab (no push server); whatever
 // fired while it was closed shows up as missed. Read and snoozed state follows the account to every device.
-import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.133';
-import { findIn, formatDay } from './model.js?v=1.0.133';
-import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.133';
-import { isQuest, unitFor } from './goals-model.js?v=1.0.133';
-import { setReminder, readReminders } from './actions.js?v=1.0.133';
-import { openedAt } from './sync.js?v=1.0.133';
-import { icon } from './icons.js?v=1.0.133';
-import { openEditor } from './editor.js?v=1.0.133';
-import { openEventEditor } from './eventeditor.js?v=1.0.133';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.133';
-import { esc, phoneWidth, plural } from './helpers.js?v=1.0.133';
-import { eventById, goalsById, taskById } from './lookup.js?v=1.0.133';
+import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.134';
+import { findIn, formatDay } from './model.js?v=1.0.134';
+import { allReminders, status as remStatus, taskReminder, remId, BEFORE_OPTIONS, MONTH_OPTION, choiceOf, fromMs, toMs, DAY_START } from './reminders-model.js?v=1.0.134';
+import { isQuest, unitFor } from './goals-model.js?v=1.0.134';
+import { setReminder, readReminders } from './actions.js?v=1.0.134';
+import { openedAt } from './sync.js?v=1.0.134';
+import { icon } from './icons.js?v=1.0.134';
+import { openEditor } from './editor.js?v=1.0.134';
+import { openEventEditor } from './eventeditor.js?v=1.0.134';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.134';
+import { esc, phoneWidth, plural } from './helpers.js?v=1.0.134';
+import { eventById, goalsById, taskById } from './lookup.js?v=1.0.134';
 
 export const defaultBefore = () => { const v = loadPrefs().deadlineReminder; return v === 'off' ? null : v === undefined || v === '' ? 1440 : +v; };
 const since = () => +loadPrefs().remindersSince || openedAt;

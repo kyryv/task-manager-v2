@@ -5,8 +5,8 @@
 // or { label, run } for something outside the data (panel sizes).
 // The rule: an item that was changed after the step (on another device, in version 1) stays as it is. Undo never
 // writes old text over newer text.
-import { undoItem, undoKeys } from './model.js?v=1.0.133';
-import { VALUES, LISTS, MAPS, forEachOf } from './kinds.js?v=1.0.133';
+import { undoItem, undoKeys } from './model.js?v=1.0.134';
+import { VALUES, LISTS, MAPS, forEachOf } from './kinds.js?v=1.0.134';
 
 export const MAX_STEPS = 20;
 // These change by themselves and say nothing about what the user did.

@@ -1,27 +1,27 @@
 // Folders panel (Phase 4): the desktop of folders, and a window for a folder, Inbox, Done, Trash or Settings.
 // Folders are v1's categories (meta/categories); v2 adds `parent` (sub-folders, up to 3 levels) and `icon`.
 // Every change here has Undo (message for 8 s, or Ctrl+Z), except "Delete forever", which asks first.
-import { keeper } from './draw.js?v=1.0.133';
-import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.133';
-import { lostText } from './backup.js?v=1.0.133';
-import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, importSettings, applyTheme } from './sync.js?v=1.0.133';
-import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.133';
-import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.133';
-import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.133';
-import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.133';
-import { needsOn, needCls, needMark, statusIcon } from './needview.js?v=1.0.133';
-import { hasReminder } from './reminders.js?v=1.0.133';
-import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.133';
-import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.133';
-import { showToast, noteToast } from './toast.js?v=1.0.133';
-import { startTour, account } from './help.js?v=1.0.133';
-import { ask, openWindow, closeWindow } from './ui.js?v=1.0.133';
-import { sayKeys } from './focus.js?v=1.0.133';
-import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.133';
-import { biteFolder, playShark } from './shark.js?v=1.0.133';
-import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.133';
-import { calm, esc, phoneWidth, plural, radios, TABLE_HEAD } from './helpers.js?v=1.0.133';
-import { canNest, childrenOf, depthOf, descendants, eventById, folderById, folderIds, goalsById, isInside, MAX_DEPTH, taskById } from './lookup.js?v=1.0.133';
+import { keeper } from './draw.js?v=1.0.134';
+import { state, set, subscribe, loadPrefs, savePrefs } from './state.js?v=1.0.134';
+import { lostText } from './backup.js?v=1.0.134';
+import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, importSettings, applyTheme } from './sync.js?v=1.0.134';
+import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.134';
+import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.134';
+import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.134';
+import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.134';
+import { needsOn, needCls, needMark, statusIcon } from './needview.js?v=1.0.134';
+import { hasReminder } from './reminders.js?v=1.0.134';
+import { openQuestEditor, openHabitEditor } from './goaleditor.js?v=1.0.134';
+import { questsWindow, habitsWindow, questOpen, questLists, habitsOf } from './goals.js?v=1.0.134';
+import { showToast, noteToast } from './toast.js?v=1.0.134';
+import { startTour, account } from './help.js?v=1.0.134';
+import { ask, openWindow, closeWindow } from './ui.js?v=1.0.134';
+import { sayKeys } from './focus.js?v=1.0.134';
+import { wasDragging, setFolderDrop } from './dnd.js?v=1.0.134';
+import { biteFolder, playShark } from './shark.js?v=1.0.134';
+import { decodeWindow, keepDecode, stopDecode, swapText } from './decode.js?v=1.0.134';
+import { calm, esc, phoneWidth, plural, radios, TABLE_HEAD } from './helpers.js?v=1.0.134';
+import { canNest, childrenOf, depthOf, descendants, eventById, folderById, folderIds, goalsById, isInside, MAX_DEPTH, taskById } from './lookup.js?v=1.0.134';
 
 // Folder colours: no status hues (red, yellow, green, blue mean status).
 export const COLORS = [['#8B7CF6', 'violet'], ['#22C3E6', 'cyan'], ['#D8B98A', 'sand'], ['#C792EA', 'lilac'], ['#8FA8C8', 'steel'], ['#C9D4DA', 'silver']];

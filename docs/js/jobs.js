@@ -1,7 +1,7 @@
 // What is sent to the database in one piece (pure: no screen, no saving). A job is { items, values, folders,
 // settings, note }, see flush() in sync.js. The database takes or refuses a job as a whole, so a job must not be too
 // large, and an item that is refused must not hold up the others.
-import { VALUES } from './kinds.js?v=1.0.133';
+import { VALUES } from './kinds.js?v=1.0.134';
 
 export const MAX = 450; // Firestore allows 500 writes in one batch
 
