@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diff, patched, rebase, unsent, putBack, fieldsOf, oddKeys, isPart, canShow, mergeFolders, addedFolders, remember, tidy, noteFor, clashes, forget, joinNotes, mark } from '../docs/js/merge.js';
+import { diff, patched, rebase, takenBack, fieldsOf, oddKeys, isPart, canShow, mergeFolders, addedFolders, remember, tidy, noteFor, clashes, forget, joinNotes, mark } from '../docs/js/merge.js';
 import { norm, normEvent, completeChanges, doneId } from '../docs/js/model.js';
 
 const T = '2026-12-26';
@@ -34,11 +34,26 @@ test('amounts add up, and the left-out dates of a series come together', () => {
 
 test('a refused patch can be sent again and loses nothing', () => {
   const prior = task(), sent = task({ title: 'New', updated: 5 }), p = diff('tasks', prior, sent);
-  assert.deepEqual(diff('tasks', unsent(sent, prior, sent, p), sent).set.title, 'New');
+  let r = takenBack(sent, sent, prior, p); // the lists still have it
+  assert.deepEqual([r.base.title, r.cur.title], [prior.title, 'New']);
   const server = task({ desc: 'from the phone', updated: 6 }); // the database took the patch out before it said so
-  const cur = putBack(server, unsent(server, prior, sent, p), sent, p);
-  assert.deepEqual([cur.title, cur.desc], ['New', 'from the phone']);
-  assert.equal(putBack(task({ title: 'Newer' }), prior, sent, p).title, 'Newer', 'changed again since: that stays');
+  r = takenBack(server, server, prior, p);
+  assert.deepEqual([r.base.title, r.cur.title, r.cur.desc], [prior.title, 'New', 'from the phone']);
+  assert.equal(takenBack(prior, task({ title: 'Newer' }), prior, p).cur.title, 'Newer', 'changed again since: that stays');
+});
+test('a refused patch does not go over a later one; amounts and dates count both', () => {
+  const was = task({ kind: 'count', goal: 50, count: 10 }), one = { ...was, title: 'First', desc: 'note', count: 12 }, both = { ...one, title: 'Second', count: 17 };
+  const p = diff('tasks', was, one), q = diff('tasks', one, both), only2 = { ...was, title: 'Second', count: 15 };
+  for (const now of [both, only2]) { // the lists still have the refused one, or not
+    const r = takenBack(now, now, was, p, [q]);
+    assert.deepEqual([r.cur.title, r.cur.desc, r.cur.count], ['Second', 'note', 17]);
+    assert.deepEqual([r.base.title, r.base.desc, r.base.count], ['Second', was.desc, 15]);
+  }
+  const s = event({ repeat: '1w' }), e1 = { ...s, skip: ['2027-01-09'] }, e2 = { ...s, skip: ['2027-01-02', '2027-01-09'] }, e3 = { ...s, skip: ['2027-01-02'] };
+  const r = takenBack(e2, e2, s, diff('events', s, e1), [diff('events', e1, e2)]);
+  assert.deepEqual([r.base.skip, r.cur.skip], [['2027-01-02'], ['2027-01-02', '2027-01-09']]);
+  const gone = takenBack(e3, e3, s, diff('events', s, e1), [diff('events', e1, e2), diff('events', e2, e3)]);
+  assert.deepEqual(gone.cur.skip, ['2027-01-02'], 'a date that was brought back later stays back');
 });
 
 test('old formats are repaired with the next patch, and a patch without its item is found', () => {
@@ -46,6 +61,9 @@ test('old formats are repaired with the next patch, and a patch without its item
   const old = { id: 'a', title: 'x', date: T, dateType: 'due' };
   assert.ok(['date', 'due', 'dateType', 'status'].every((k) => oddKeys(old, norm(old)).includes(k)));
   assert.deepEqual(oddKeys({ ...task(), count: -4 }, task()), ['count']);
+  const two = event({ repeat: '1w', skip: ['2027-01-02', '2027-01-09'] });
+  assert.deepEqual(oddKeys({ ...two, skip: ['2027-01-09', '2027-01-02'] }, two), [], 'the order in which they were added');
+  assert.deepEqual(oddKeys({ ...two, skip: ['2027-01-09', 'x', '2027-01-02'] }, two), ['skip']);
   assert.deepEqual(oddKeys({ ...event({ repeat: '1w' }), skip: [] }, event({ repeat: '1w' })), []);
   assert.equal(isPart({ id: 'a', updated: 5, desc: 'x' }), true);
   assert.equal(isPart(task()), false);

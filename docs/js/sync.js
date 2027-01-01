@@ -6,7 +6,7 @@ import { state, set, loadPrefs, savePrefs } from './state.js?v=1.0.133';
 import { normCats, newId, syncText } from './model.js?v=1.0.133';
 import { round2 } from './goals-model.js?v=1.0.133';
 import { ITEMS, VALUES, LISTS, MAPS, forEachOf, recordsOf, withValue } from './kinds.js?v=1.0.133';
-import { diff, sameItem, rebase, unsent, putBack, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.133';
+import { diff, sameItem, rebase, patched, takenBack, openFields, fieldsOf, oddKeys, mergeFolders, addedFolders, remember, tidy, noteFor, loud, mark, clashes, forget, canShow, DAYS_KEPT } from './merge.js?v=1.0.133';
 import { ask, openWindow, closeWindow } from './ui.js?v=1.0.133';
 import { choicesOf, fileName, fileOf, namesOf } from './backup.js?v=1.0.133';
 import { parts, keysOf, mayBeOne, pauseAfter } from './jobs.js?v=1.0.133';
@@ -22,6 +22,7 @@ const K = forEachOf(LISTS, () => ({ dirty: new Set(), removed: new Set(), base: 
 const V = forEachOf(MAPS, () => ({ dirty: new Set(), removed: new Set(), base: {}, known: false }));
 let dirtyCats = false, baseCats = null, catsStored = false; // folders changed locally; the list in the database, and is there one
 const dirtySettings = new Set(); // synced settings changed locally
+const onWay = [];                // the jobs that the database has not answered yet, in their order
 let timer = 0, waitingSince = 0;
 const mine = new Map();          // the last version of an item that was made here: id → updated
 const purged = new Set();        // removed for good here
@@ -33,7 +34,7 @@ export function useBackend(b) { backend = b; status(); }
 
 /* ---------- what the app says about saving ---------- */
 const SLOW = 8000; // "Saving…" or "Loading…" for longer than this is worth a sign on the phone
-let flying = 0, seen = { fromCache: true, pending: false }, slowTimer = 0;
+let seen = { fromCache: true, pending: false }, slowTimer = 0;
 const failing = new Map();       // what the database has refused, and why: key of jobs.js → { code, alone: it was refused on its own }
 const lost = new Set();          // lists that cannot be read at the moment (watch.js)
 const whyRefused = () => ([...failing.values()][0] || { code: '' }).code;
@@ -46,7 +47,7 @@ const refusedNames = () => [...failing].filter(([, f]) => f.alone && f.code === 
 function status() {
   if (!backend) return;
   const refused = whyRefused(), refusedOf = refusedNames(), broken = lost.has('tasks');
-  const sync = syncText({ online: navigator.onLine, loaded: state.loaded, fromCache: seen.fromCache, busy: flying > 0 || pendingSave() || seen.pending, refused, broken, lost: lost.size > 0 });
+  const sync = syncText({ online: navigator.onLine, loaded: state.loaded, fromCache: seen.fromCache, busy: onWay.length > 0 || pendingSave() || seen.pending, refused, broken, lost: lost.size > 0 });
   if (sync === state.sync && refused === state.refused && refusedOf.join() === state.refusedOf.join() && slowTimer) return;
   if (sync !== state.sync || !slowTimer) {
     clearTimeout(slowTimer);
@@ -289,7 +290,7 @@ async function send(job) {
     told(job).forEach((x) => { j = remember(j, x.kind + '/' + x.id, { t: x.value }, ['t'], x.at); });
     return j;
   });
-  flying++;
+  onWay.push(job);
   try {
     await done;
     keys.forEach((k) => { failing.delete(k); group.delete(k); });
@@ -305,48 +306,64 @@ async function send(job) {
       queueMicrotask(flush);
     } else if (!retry) { tries++; retry = setTimeout(queue, pauseAfter(tries)); }
   }
-  flying--;
+  onWay.splice(onWay.indexOf(job), 1);
   status();
 }
 // The database refused all of it. Firestore takes a refused change out of its memory, before or after it says so. So the
-// lists may have lost it: put it back, except what has been changed here since then, and send it again later.
+// lists may have lost it: put it back, and send it again later. What was changed here since then stays, also if that is
+// on its way already: older text never goes over newer text.
 function takeBack(job) {
+  const after = onWay.slice(onWay.indexOf(job) + 1), laterOf = (list, x) => after.flatMap((j) => j[list].filter((y) => y.kind === x.kind && y.id === x.id));
   record((j) => {
-    job.items.forEach((x) => { if (x.patch) j = forget(j, x.kind + '/' + x.id, fieldsOf(x.patch)); });
-    told(job).forEach((x) => { j = forget(j, x.kind + '/' + x.id, ['t']); });
+    job.items.forEach((x) => { if (x.patch) j = forget(j, x.kind + '/' + x.id, openFields(x.patch, laterOf('items', x).map((l) => l.patch).filter(Boolean))); });
+    told(job).forEach((x) => { if (!laterOf('values', x).length) j = forget(j, x.kind + '/' + x.id, ['t']); });
     return j;
   });
   const next = forEachOf(LISTS, (kind) => new Map(state[kind].map((x) => [x.id, x]))), values = forEachOf(MAPS, (kind) => state[kind]);
   job.items.forEach((x) => {
-    const k = K[x.kind], cur = next[x.kind].get(x.id), base = k.base.get(x.id);
+    const k = K[x.kind], base = k.base.get(x.id), cur = next[x.kind].get(x.id), later = laterOf('items', x);
+    if (later.some((l) => l.remove || l.whole)) return; // deleted for good, or saved as a whole, since then
     if (x.remove) { if (!k.dirty.has(x.id)) { next[x.kind].delete(x.id); k.removed.add(x.id); } return; }
-    if (!x.prior) k.base.delete(x.id);
-    else if (base === x.item) k.base.set(x.id, x.prior);
-    else if (base) k.base.set(x.id, unsent(base, x.prior, x.item, x.patch));
     if (x.odd) k.odd.set(x.id, x.odd);
+    let item = cur || (later.at(-1) || x).item;
+    if (!x.prior) k.base.delete(x.id);
+    else if (base && x.patch) {
+      const r = takenBack(base, item, x.prior, x.patch, later.map((l) => l.patch));
+      k.base.set(x.id, base === x.item ? x.prior : r.base);
+      item = ITEMS[x.kind].norm({ ...r.cur, updated: Math.max(item.updated, x.item.updated) });
+    }
+    if (x.prior) later.reduce((was, l) => { l.prior = was; return patched(was, l.patch); }, x.prior); // they were made without it, as it turns out
     if (k.removed.has(x.id)) return;
-    const b = k.base.get(x.id);
-    next[x.kind].set(x.id, !cur ? x.item : b && x.patch ? ITEMS[x.kind].norm({ ...putBack(cur, b, x.item, x.patch), updated: Math.max(cur.updated, x.item.updated) }) : cur);
+    next[x.kind].set(x.id, item);
     k.dirty.add(x.id);
   });
   job.values.forEach((x) => {
-    const v = V[x.kind], { adds, same } = VALUES[x.kind], now = values[x.kind][x.id], put = (value) => { values[x.kind] = withValue(values[x.kind], x.id, value); };
+    const v = V[x.kind], { adds, same } = VALUES[x.kind], later = laterOf('values', x), put = (value) => { values[x.kind] = withValue(values[x.kind], x.id, value); };
+    if (later.length && (!adds || x.remove || later.some((l) => l.remove || l.whole))) { later[0].prior = x.prior; return; } // the later one counts
     if (x.remove) { if (!v.dirty.has(x.id)) { put(null); v.removed.add(x.id); } return; }
     if (!adds) { v.base = withValue(v.base, x.id, x.prior); if (!v.dirty.has(x.id)) put(x.value); }
     else {
-      if (same(v.base[x.id], x.value)) v.base = withValue(v.base, x.id, x.prior);
-      if (!v.dirty.has(x.id) && same(now, v.base[x.id])) put(round2((v.base[x.id] || 0) + x.value - x.prior));
+      const without = later.reduce((n, l) => { l.prior = n; return round2(n + l.add); }, x.prior);
+      if (same(v.base[x.id], round2(without + x.add))) v.base = withValue(v.base, x.id, without);
+      else if (!x.whole) put(Math.max(0, round2((values[x.kind][x.id] || 0) + x.add)));
+      else if (!v.dirty.has(x.id)) put(x.value);
     }
     v.dirty.add(x.id);
   });
   let folders = state.folders;
   if (job.folders) {
-    const { all, prior, stored } = job.folders;
-    if (baseCats === all) { baseCats = prior; catsStored = stored; }
-    if (!dirtyCats) folders = prior && baseCats ? normCats(mergeFolders(prior, all, baseCats)) : all;
-    dirtyCats = true;
+    const { all, prior, stored } = job.folders, later = after.map((j) => j.folders).filter(Boolean);
+    if (later.length) Object.assign(later[0], { prior, stored });
+    if (later.every((l) => l.fresh)) { // a later list has everything of this one
+      if (JSON.stringify(baseCats) === JSON.stringify(all)) { baseCats = prior; catsStored = stored; } // by content: an answer with the refused list makes a new one
+      if (!dirtyCats) folders = prior && baseCats ? normCats(mergeFolders(prior, all, baseCats)) : all;
+      dirtyCats = true;
+    }
   }
-  if (job.settings) { const p = Object.fromEntries(Object.entries(job.settings).filter(([k]) => !dirtySettings.has(k))); savePrefs(p); applyTheme(); Object.keys(job.settings).forEach((k) => dirtySettings.add(k)); }
+  if (job.settings) {
+    const open = Object.entries(job.settings).filter(([k]) => !dirtySettings.has(k) && !after.some((j) => j.settings && k in j.settings));
+    savePrefs(Object.fromEntries(open)); applyTheme(); open.forEach(([k]) => dirtySettings.add(k));
+  }
   set({ ...forEachOf(LISTS, (kind) => [...next[kind].values()]), ...values, folders });
 }
 export const pendingSave = () => [...Object.values(K), ...Object.values(V)].some((k) => k.dirty.size || k.removed.size) || dirtySettings.size > 0 || dirtyCats;

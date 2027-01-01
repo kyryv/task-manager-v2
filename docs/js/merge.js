@@ -53,24 +53,37 @@ export function rebase(kind, was, mine, theirs) {
   const p = diff(kind, was, mine);
   return p ? patched(theirs, p) : theirs;
 }
-// The database refused a patch. `base` is what the app believes the database has; it may already count the patch in. → the
-// version without it (`prior` = the version before the patch)
-export function unsent(base, prior, sent, p) {
-  const out = { ...base };
-  fieldsOf(p).forEach((k) => { if (same(base[k], sent[k])) { if (prior[k] === undefined) delete out[k]; else out[k] = prior[k]; } });
-  return out;
-}
-// … and the item on the screen, which may have lost the patch. A field that was changed here since then stays.
-export function putBack(cur, base, sent, p) {
-  const out = { ...cur };
-  fieldsOf(p).forEach((k) => { if (same(cur[k], base[k])) { if (sent[k] === undefined) delete out[k]; else out[k] = sent[k]; } });
-  return out;
+// Does this patch set or remove the field, whatever it was before? Then an earlier value of it does not count any more.
+const decides = (p, k) => k in p.set || p.gone.includes(k);
+// The fields of `p` that no patch of `later` decides.
+export const openFields = (p, later = []) => fieldsOf(p).filter((k) => !later.some((l) => decides(l, k)));
+// The database refused patch `p` of an item. `prior` = the version before it, `later` = the patches of the same item that
+// were sent after it: what they say is newer and stays. `base` = what the app believes the database has, `cur` = the item
+// on the screen. The library takes a refused change out of its memory before or after it says so: if `base` has the
+// patch still, it is taken out there; if not, the screen has lost it too, and gets it back. → { base, cur }
+export function takenBack(base, cur, prior, p, later = []) {
+  const b = { ...base }, c = { ...cur }, put = (to, k, v) => { if (v === undefined) delete to[k]; else to[k] = v; };
+  const without = later.reduce(patched, prior), full = later.reduce(patched, patched(prior, p));
+  openFields(p, later).forEach((k) => {
+    if (p.add[k] || p.drop[k]) { // a list of dates: each date for itself
+      const old = (x) => !later.some((l) => [...(l.add[k] || []), ...(l.drop[k] || [])].includes(x));
+      const came = (p.add[k] || []).filter(old), went = (p.drop[k] || []).filter(old), has = base[k] || [];
+      const list = (all, more, less) => [...new Set([...(all || []), ...more])].filter((x) => !less.includes(x)).sort();
+      if (came.every((x) => has.includes(x)) && !went.some((x) => has.includes(x))) b[k] = list(has, went, came); else c[k] = list(cur[k], came, went);
+    } else if (same(base[k], full[k])) put(b, k, without[k]);
+    else if (k in p.inc) c[k] = Math.max(0, (cur[k] || 0) + p.inc[k]);
+    else if (same(cur[k], base[k])) put(c, k, full[k]); // a field that was changed here since then stays
+  });
+  return { base: b, cur: c };
 }
 
 /* ---------- records in another form ---------- */
 // Fields that the app reads in another way than they are written (an old format, a missing field, an impossible amount).
 // The next patch of such a record writes them too, or the rest of it would be read differently afterwards.
-export const oddKeys = (raw, n) => [...new Set([...Object.keys(raw), ...Object.keys(n)])].filter((k) => k !== 'id' && !same(raw[k], n[k]) && !(n[k] === undefined && empty(raw[k])));
+// Dates in another order are no other form: the database keeps them in the order in which they were added.
+const DATES = new Set(Object.values(RULES).flatMap((r) => r.list));
+const sameDates = (k, a, b) => DATES.has(k) && Array.isArray(a) && Array.isArray(b) && same([...a].sort(), b);
+export const oddKeys = (raw, n) => [...new Set([...Object.keys(raw), ...Object.keys(n)])].filter((k) => k !== 'id' && !same(raw[k], n[k]) && !sameDates(k, raw[k], n[k]) && !(n[k] === undefined && empty(raw[k])));
 // Perhaps only a patch, without its item: the item was deleted for good on one device while another one, offline, changed it.
 export const isPart = (raw) => raw.created === undefined;
 // Can it be shown, if no item is known for it?

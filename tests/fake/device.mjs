@@ -132,7 +132,7 @@ export class World {
     const clock = this.clock, rnd = random(this.seed * 1000 + this.devices.length), id = `${this.n}-${name}-${this.devices.length}`;
     const store = from ? from.store : new Map(), on = {}, els = {};
     const client = from ? from.client : new Client(this.server, clock, rnd);
-    if (from) { client.listeners.clear(); client.waiting.forEach((j) => { j.ok = j.no = () => {}; }); if (client.online !== online) client.connect(online); } else if (!online) client.online = false;
+    if (from) { client.listeners.clear(); client.waiting.forEach((j) => { j.ok = j.no = () => {}; j.orphan = true; }); if (client.online !== online) client.connect(online); } else if (!online) client.online = false;
     const NativeDate = Date;
     class DeviceDate extends NativeDate { constructor(...a) { if (a.length) super(...a); else super(clock.now); } static now() { return clock.now; } }
     const ownMath = Object.defineProperties({}, Object.getOwnPropertyDescriptors(Math)); Object.defineProperty(ownMath, 'random', { value: rnd });

@@ -139,22 +139,44 @@ test('deleted for good and brought back at once: all of it is in the database', 
   assert.deepEqual(['tasks', 'events', 'goals', 'reminders', 'tasktimes', 'taskdays', 'goallog'].map((c) => Object.keys(w.server.all(c)).length), [1, 1, 1, 1, 1, 1, 1]);
   assert.equal(w.server.all('goallog')['a_2026-12-15'].amount, 4);
 });
-// A known fault (SAVE-15): the first of two waiting saves is refused because of something else in it, and the second is stored.
-// Then the app sends the first title again, over the second one.
-test('a title that was changed twice without a connection keeps the newer text, even if the first save is refused', { todo: 'SAVE-15' }, async () => {
-  const [w, pc] = await two();
-  const title = (t) => ({ tasks: [{ ...pc.state.tasks[0], title: t, updated: w.clock.now }] });
-  pc.sync.apply({ tasks: [T({ id: 'a' })] }); await w.run(LONG);
-  pc.connect(false); w.server.refuse = (ops) => (ops.some((o) => o.path.includes('/goallog/')) ? 'invalid-argument' : '');
-  pc.sync.apply({ ...title('First'), logs: { 'h_2026-12-15': 4 } }); await w.run(LONG);
-  pc.sync.apply(title('Second')); await w.run(LONG);
-  pc.connect(true); await w.run(LONG);
-  assert.equal(w.server.all('tasks').a.title, 'Second');
-});
+// Without a connection, two saves of the same thing wait. The first is refused because of something else in it, and the second
+// is stored. What the second one says is newer and stays (SAVE-15); the rest of the first one arrives later.
+const LATER = {
+  'a title': [(d, t) => ({ tasks: [{ ...d.state.tasks[0], title: 'First', desc: 'note', updated: t }] }), (d, t) => ({ tasks: [{ ...d.state.tasks[0], title: 'Second', updated: t }] }),
+    (s) => [s.all('tasks').a.title, s.all('tasks').a.desc], ['Second', 'note']],
+  'an amount of a task': [(d, t) => ({ tasks: [{ ...d.state.tasks[0], count: 2, updated: t }] }), (d, t) => ({ tasks: [{ ...d.state.tasks[0], count: 5, updated: t }] }), (s) => s.all('tasks').a.count, 5],
+  'a time': [() => ({ times: { a: { start: '08:00', minutes: 30 } } }), () => ({ times: { a: { start: '09:00', minutes: 30 } } }), (s) => s.all('tasktimes').a.start, '09:00'],
+  'a time that is removed': [() => ({ times: { a: { start: '08:00', minutes: 30 } } }), () => ({ times: { a: null } }), (s) => s.all('tasktimes'), {}],
+  'an amount of a habit': [() => ({ logs: { 'h_2026-12-14': 3 } }), () => ({ logs: { 'h_2026-12-14': 5 } }), (s) => s.all('goallog')['h_2026-12-14'].amount, 5],
+  'a folder': ['First', 'Second', (s) => s.all('meta').categories.items[0].name, 'Second'],
+  'a setting': [['holidays', 'off'], ['holidays', 'on'], (s) => s.all('meta').v2prefs.holidays, 'on'],
+  'a task that is deleted for good': [(d, t) => ({ tasks: [{ ...d.state.tasks[0], title: 'First', updated: t }] }), (d) => { d.sync.purge(['a']); return {}; }, (s) => s.all('tasks'), {}],
+  'a new task': [() => ({ tasks: [T({ id: 'n', title: 'First', desc: 'note' })] }), (d, t) => ({ tasks: [{ ...d.state.tasks.find((x) => x.id === 'n'), title: 'Second', updated: t }] }), (s) => [s.all('tasks').n.title, s.all('tasks').n.desc], ['Second', 'note']],
+};
+for (const [what, [first, second, stored, want]] of Object.entries(LATER)) {
+  test(`changed twice without a connection, and the first save is refused: ${what}`, async () => {
+    for (const both of [false, true]) { // `both`: the second save is refused too, and both arrive later
+      for (let seed = 1; seed <= 4; seed++) { // the library tells it before or after the lists change
+        const [w, pc, phone] = await two(seed);
+        const make = (x) => { if (Array.isArray(x)) pc.sync.setSetting(...x); else if (typeof x === 'string') { const l = pc.state.folders.map((f) => ({ ...f })); l[0].name = x; pc.sync.setFolders(l); } else pc.sync.apply(x(pc, w.clock.now)); };
+        pc.sync.apply({ tasks: [T({ id: 'a', kind: 'count', goal: 50 })] }); await w.run(LONG);
+        pc.connect(false);
+        make(first); pc.sync.apply({ logs: { 'bad_2026-12-15': 4 } }); await w.run(LONG); make(second); await w.run(LONG);
+        const sent = pc.client.waiting.length; let jobs = 0;
+        w.server.refuse = (ops) => (ops.some((o) => o.path.includes('/goallog/bad')) || (both && jobs++ < sent) ? 'invalid-argument' : '');
+        pc.connect(true); await w.run(3000);
+        if (!both) assert.deepEqual(stored(w.server), want, `seed ${seed}`);
+        w.server.refuse = () => ''; await w.run(300000);
+        assert.deepEqual(stored(w.server), want, `seed ${seed}, later`); assert.equal(w.server.all('goallog')['bad_2026-12-15'].amount, 4);
+        same(pc, phone); assert.equal(pc.state.sync, 'All saved');
+      }
+    }
+  });
+}
 
-// A known fault (SAVE-16): the database keeps added days in the order of arrival, the app sorts them, and takes the difference
-// for an old format (merge.js, oddKeys). Then the next day goes out as a whole list, over the days of the other device.
-test('days that are skipped on two devices without a connection are all kept, in whatever order they came', { todo: 'SAVE-16' }, async () => {
+// The database keeps added days in the order of arrival, the app sorts them. That is no old format (SAVE-16): the next day must
+// go out alone, or the whole list replaces the days of the other device.
+test('days that are skipped on two devices without a connection are all kept, in whatever order they came', async () => {
   const [w, pc, phone] = await two();
   const skip = (d, day) => d.sync.apply({ events: [{ ...d.state.events[0], skip: [...(d.state.events[0].skip || []), day].sort(), updated: w.clock.now }] });
   pc.sync.apply({ events: [{ id: 'e', title: 'E', date: '2026-12-01', repeat: '1d', created: 1, updated: 1 }] }); await w.run(LONG);

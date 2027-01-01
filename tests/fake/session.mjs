@@ -7,7 +7,6 @@ export const LONG = 20000; // enough for the pauses, the sending and the answers
 export const T = (o) => ({ title: 'Essay', created: 1, updated: 1, ...o });
 
 // Each device changes its own fields, so nothing may be lost, whatever the connection does. Amounts add up.
-// Skipped days: one event for each device, because of a known fault (SAVE-16, devices.test.mjs).
 // `wild`: both change the same fields, delete for good, and everything can happen at the worst moment. Then something may be
 // lost, so there is nothing to check: only for comparing two versions of the app (they must do the same).
 export async function session(seed, { app, wild = false } = {}) {
@@ -28,7 +27,7 @@ export async function session(seed, { app, wild = false } = {}) {
       field: () => edit('tasks', id, first() ? one([{ title: text() }, { q: 1 + Math.floor(rnd() * 4) }]) : one([{ desc: text() }, { cat: one(['work', 'uni']) }])),
       count: () => { const t = get('tasks', id); if (!t) return; const n = 1 + Math.floor(rnd() * 5); x.sync.apply({ tasks: [{ ...t, count: t.count + n, updated: now }] }); sums['tasks/' + id] = (sums['tasks/' + id] || 0) + n; },
       event: () => edit('events', ev, first() ? { title: text() } : { place: text() }),
-      skip: () => { const ev = first() ? 'e' : 'f', e = get('events', ev); if (!e) return; const day = `2026-12-${String(2 + Math.floor(rnd() * 28)).padStart(2, '0')}`; x.sync.apply({ events: [{ ...e, skip: [...new Set([...(e.skip || []), day])].sort(), updated: now }] }); skips.add(ev + day); },
+      skip: () => { const e = get('events', ev); if (!e) return; const day = `2026-12-${String(2 + Math.floor(rnd() * 28)).padStart(2, '0')}`; x.sync.apply({ events: [{ ...e, skip: [...new Set([...(e.skip || []), day])].sort(), updated: now }] }); skips.add(ev + day); },
       goal: () => edit('goals', 'h', first() ? { title: text() } : { target: 1 + Math.floor(rnd() * 9) }),
       amount: () => { const k = 'h_2026-12-1' + Math.floor(rnd() * 3), n = 1 + Math.floor(rnd() * 5); x.sync.apply({ logs: { [k]: (x.state.logs[k] || 0) + n } }); sums[k] = (sums[k] || 0) + n; },
       time: () => { if (!first()) return; const v = rnd() < 0.3 ? null : { start: time(), minutes: 30 }; x.sync.apply({ times: { [id]: v } }); want['times/' + id] = v; },
@@ -40,10 +39,10 @@ export async function session(seed, { app, wild = false } = {}) {
       setting: () => { const [k, v] = first() ? ['holidays', one(['on', 'off'])] : ['letterKeys', one(['on', 'off'])]; x.sync.setSetting(k, v); want['settings/' + k] = v; },
       add: () => { const t = T({ id: `new${i}`, title: text(), created: now, updated: now }); x.sync.apply({ tasks: [t], times: { [t.id]: { start: time(), minutes: 15 } } }); want[`tasks/${t.id}/title`] = t.title; },
       remove: () => { if (!wild || rnd() < 0.6) return; const what = one([['purge', ['a']], ['purge', ['b']], ['purgeEvents', ['e']], ['purgeGoals', ['h']]]); x.sync[what[0]](what[1]); },
-      cable: () => { if (wild || !broken) x.connect(!x.client.online); },
+      cable: () => { x.connect(!x.client.online); },
       restart: async () => { if (!wild && (broken || x.sync.pendingSave())) return; x.close(); d[who] = await startApp(w, who, { from: x, online: x.client.online }); },
-      refuse: () => { if (!wild && (!broken && Object.values(d).some((y) => y.client.waiting.length))) return; broken = !broken; // (waiting changes: a known fault, SAVE-15)
-        if (broken) { if (!wild) Object.values(d).forEach((y) => { if (!y.client.online) y.connect(true); }); const bad = one(['/tasks/a', '/tasktimes/', '/goallog/', '/taskdays/', '/meta/', '/events/e']); w.server.refuse = (ops) => (ops.some((o) => o.path.includes(bad)) ? 'invalid-argument' : ''); } else w.server.refuse = () => ''; },
+      refuse: () => { if (!wild && !broken && Object.values(d).some((y) => y.client.waiting.some((j) => j.orphan))) return; broken = !broken; // orphans: saves from before a new start of the app, which nobody hears about
+        if (broken) { const bad = one(['/tasks/a', '/tasktimes/', '/goallog/', '/taskdays/', '/meta/', '/events/e']); w.server.refuse = (ops) => (ops.some((o) => o.path.includes(bad)) ? 'invalid-argument' : ''); } else w.server.refuse = () => ''; },
     };
     const name = one(['field', 'field', 'field', 'count', 'event', 'skip', 'goal', 'amount', 'time', 'day', 'remind', 'folder', 'setting', 'add', 'cable', 'cable', 'restart', 'refuse', ...(wild ? ['remove', 'field', 'time', 'time', 'day', 'amount', 'folder', 'setting', 'refuse', 'refuse'] : [])]);
     said.push(`${i} ${who} ${name}`);
