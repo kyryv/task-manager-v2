@@ -1,21 +1,21 @@
 // Everything the user can do to tasks. Each change goes through `change()`, which keeps the old
 // versions so it can be undone (the Undo message, or Ctrl+Z for the last 20 changes; the rules are in undo.js).
-import { state, savePrefs } from './state.js?v=1.0.134';
-import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.134';
-import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.134';
-import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, ymd } from './model.js?v=1.0.134';
-import { ask as askFor, askKind, askOf, asksFor, ASK_KINDS, canAsk, attach, comesBack, completeNeed, follow, gone, missedNeed, needFor, repeatFor, split, waitsFor, wentWith, withNeed, NEEDS_MAX } from './needs.js?v=1.0.134';
-import { parseNeed } from './parse.js?v=1.0.134';
-import { joinNotes } from './merge.js?v=1.0.134';
-import { showToast } from './toast.js?v=1.0.134';
-import { history, planUndo, planDiscard } from './undo.js?v=1.0.134';
-import { VALUES, MAPS, DETAILS, detailKey, forEachOf } from './kinds.js?v=1.0.134';
-import { canLink, dayOf, isAbove, linkKey, mainOf, mainsOf, notNeeded, orderIn, stepOf } from './steps.js?v=1.0.134';
-import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.134';
-import { normGoal, newQuestGoal, isGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.134';
-import { normReminder } from './reminders-model.js?v=1.0.134';
-import { addMinutes, plural, short, toMin } from './helpers.js?v=1.0.134';
-import { canWriteNew, eventById, folderById, goalById, goalsById, isInside, mainTasks, stepsIn, taskById, tooLateFor } from './lookup.js?v=1.0.134';
+import { state, savePrefs } from './state.js?v=1.0.135';
+import { apply, purge, purgeEvents, purgeGoals, setFolders, beforeFirstChange, madeHere, purgedHere } from './sync.js?v=1.0.135';
+import { planChange, scopesOf, hasOtherDates, shownDay } from './series.js?v=1.0.135';
+import { norm, normEvent, newId, splitTitle, TITLE_MAX, NOTES_MAX, completeChanges, stepsOf, formatDay, repeatLabel, isSeries, occursOn, nextDayOf, formatHeading, typedDay, movableToToday, skipChanges, isMoment, changedEvent, endOf, movedTime, timeSpan, newMonthDay, ymd } from './model.js?v=1.0.135';
+import { ask as askFor, askKind, askOf, asksFor, ASK_KINDS, canAsk, attach, comesBack, completeNeed, follow, gone, missedNeed, needFor, repeatFor, split, waitsFor, wentWith, withNeed, NEEDS_MAX } from './needs.js?v=1.0.135';
+import { parseNeed } from './parse.js?v=1.0.135';
+import { joinNotes } from './merge.js?v=1.0.135';
+import { showToast } from './toast.js?v=1.0.135';
+import { history, planUndo, planDiscard } from './undo.js?v=1.0.135';
+import { VALUES, MAPS, DETAILS, detailKey, forEachOf } from './kinds.js?v=1.0.135';
+import { canLink, dayOf, isAbove, linkKey, mainOf, mainsOf, notNeeded, orderIn, stepOf } from './steps.js?v=1.0.135';
+import { ask, askTrophyPlace, isAsking, openWindow, closeWindow, windowOpen } from './ui.js?v=1.0.135';
+import { normGoal, newQuestGoal, isGoal, isQuest, isSubQuest, questGoal, questProgress, logKey, weekTotal, unitFor, round2, ruleOn, weekRule, withRule, withPause } from './goals-model.js?v=1.0.135';
+import { normReminder } from './reminders-model.js?v=1.0.135';
+import { addMinutes, plural, short, toMin } from './helpers.js?v=1.0.135';
+import { canWriteNew, eventById, folderById, goalById, goalsById, isInside, mainTasks, stepsIn, taskById, tooLateFor } from './lookup.js?v=1.0.135';
 
 const topOrder = () => state.tasks.reduce((m, x) => Math.min(m, x.order), Date.now()) - 1;
 // New steps go to the end of their task's list.

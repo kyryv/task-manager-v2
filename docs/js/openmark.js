@@ -1,5 +1,5 @@
 // The item that is open in an editor is highlighted in Day, the schedule, Calendar and Folders, so you see where it is.
-import { state } from './state.js?v=1.0.134';
+import { state } from './state.js?v=1.0.135';
 
 const NAMES = ['open', 'openEvent', 'editquest', 'edithabit', 'dragEvent']; // the data-… that hold the id of an item
 const attr = (n) => 'data-' + n.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
@@ -23,4 +23,4 @@ export function showOpen() {
     if (a.top < b.top) box.scrollTop -= b.top - a.top + 8; else if (a.bottom > b.bottom) box.scrollTop += Math.min(a.bottom - b.bottom + 8, a.top - b.top);
   }
 }
-// ?v=1.0.134 (sw.js checks it)
+// ?v=1.0.135 (sw.js checks it)

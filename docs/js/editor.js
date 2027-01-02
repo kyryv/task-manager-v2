@@ -1,21 +1,21 @@
 // Task editor (side sheet, mockup D; what all editors share is in sheet.js). × takes the changes back, "Close" keeps them. Steps are full tasks (steps.js).
-import { state, set } from './state.js?v=1.0.134';
-import { update, updateTime, remove, setDay, repeatMsg, folderMsg, addMain, dropMain, makeStep, placeStep, repeatNeed, needRepeat, restore } from './actions.js?v=1.0.134';
-import { formatDay, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.134';
-import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.134';
-import { paintFinds, paintSteps, stepsField, takeFound } from './stepfield.js?v=1.0.134';
-import { linkRow, linkWaits, placeRow, showLink, showMap, typedLink } from './placelink.js?v=1.0.134';
-import { matchItem } from './search.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { showToast } from './toast.js?v=1.0.134';
-import { isGoal } from './goals-model.js?v=1.0.134';
-import { toggleWithHamster } from './hamster.js?v=1.0.134';
-import { addStep, toolBtn, folderChip, paintTools, openMenu, clockChange } from './edmenu.js?v=1.0.134';
-import { makeEditor, onlyTyped, sheetHead, typedNew, typedTitle } from './sheet.js?v=1.0.134';
-import { addMinutes, esc, radios, short } from './helpers.js?v=1.0.134';
-import { canWriteNew, detailOf, eventById, folderById, goalsById, mainTasks, neededFor, stepsIn, taskById, tooLateFor } from './lookup.js?v=1.0.134';
-import { dayOf, lateFields } from './steps.js?v=1.0.134';
-import { mainDay } from './needview.js?v=1.0.134';
+import { state, set } from './state.js?v=1.0.135';
+import { update, updateTime, remove, setDay, repeatMsg, folderMsg, addMain, dropMain, makeStep, placeStep, repeatNeed, needRepeat, restore } from './actions.js?v=1.0.135';
+import { formatDay, isMoment, homesFor, nextDayOf } from './model.js?v=1.0.135';
+import { leadOf, leadText, waitsFor, comesBack, asksFor } from './needs.js?v=1.0.135';
+import { paintFinds, paintSteps, stepsField, takeFound } from './stepfield.js?v=1.0.135';
+import { linkRow, linkWaits, placeRow, showLink, showMap, typedLink } from './placelink.js?v=1.0.135';
+import { matchItem } from './search.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { showToast } from './toast.js?v=1.0.135';
+import { isGoal } from './goals-model.js?v=1.0.135';
+import { toggleWithHamster } from './hamster.js?v=1.0.135';
+import { addStep, toolBtn, folderChip, paintTools, openMenu, clockChange } from './edmenu.js?v=1.0.135';
+import { makeEditor, onlyTyped, sheetHead, typedNew, typedTitle } from './sheet.js?v=1.0.135';
+import { addMinutes, esc, radios, short } from './helpers.js?v=1.0.135';
+import { canWriteNew, detailOf, eventById, folderById, goalsById, mainTasks, neededFor, stepsIn, taskById, tooLateFor } from './lookup.js?v=1.0.135';
+import { dayOf, lateFields } from './steps.js?v=1.0.135';
+import { mainDay } from './needview.js?v=1.0.135';
 
 const sheet = document.getElementById('editor');
 

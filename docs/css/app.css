@@ -1407,4 +1407,4 @@ button.chip.dl7:hover { border-color: var(--accent); }
 .morechips { display: flex; flex-wrap: wrap; gap: 6px; }
 .morechips:empty { display: none; }
 .golink { color: inherit; } .golink:hover { color: var(--accent-text); }
-/* ?v=1.0.134 (sw.js checks it) */
+/* ?v=1.0.135 (sw.js checks it) */

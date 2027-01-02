@@ -5,22 +5,22 @@
 //   Habits: a card per habit with today's amount, + / done buttons, and a Mon→Sun chart of last week and this
 //           week (amount up the side, dashed target line, today highlighted), 4-week consistency and streak.
 // Also: the habits section of the Day panel and the weekly check-in (Sundays).
-import { state, set } from './state.js?v=1.0.134';
-import { formatDay, ymd, addDays } from './model.js?v=1.0.134';
+import { state, set } from './state.js?v=1.0.135';
+import { formatDay, ymd, addDays } from './model.js?v=1.0.135';
 import {
   isQuest, isSubQuest, isTrophy, questGoal, questProgress, questPace, nextStep, PACE_LABEL, weekDays, weekStart, dayStatus, amountOn, weekTotal,
   consistency, streakWeeks, habitLabel, stepFor, plannedOn, weekHit, unitFor, ruleOn, weekRule, pausedLately, round2,
-} from './goals-model.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { folderDisplay } from './folders.js?v=1.0.134';
-import { bumpQuest, setFocus, logHabit, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.134';
-import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.134';
-import { setSetting } from './sync.js?v=1.0.134';
-import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.134';
-import { loadPrefs } from './state.js?v=1.0.134';
-import { esc, plural, TABLE_HEAD } from './helpers.js?v=1.0.134';
-import { folderById, goalById, goalsById, isInside, stepsIn, taskById } from './lookup.js?v=1.0.134';
-import { foldBtn, isFolded, lateMark, sharedMark } from './needview.js?v=1.0.134';
+} from './goals-model.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { folderDisplay } from './folders.js?v=1.0.135';
+import { bumpQuest, setFocus, logHabit, FOCUS_MAX, pauseGoal } from './actions.js?v=1.0.135';
+import { openQuestEditor, openHabitEditor, newQuest, newHabit } from './goaleditor.js?v=1.0.135';
+import { setSetting } from './sync.js?v=1.0.135';
+import { openWindow, closeWindow, leaveWindow } from './ui.js?v=1.0.135';
+import { loadPrefs } from './state.js?v=1.0.135';
+import { esc, plural, TABLE_HEAD } from './helpers.js?v=1.0.135';
+import { folderById, goalById, goalsById, isInside, stepsIn, taskById } from './lookup.js?v=1.0.135';
+import { foldBtn, isFolded, lateMark, sharedMark } from './needview.js?v=1.0.135';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const PACE_IC = { achieved: ['trophy', 'ok'], reached: ['check', 'ok'], ontrack: ['check', 'ok'], behind: ['time', 'soon'], overdue: ['overdue', 'overdue'], nodate: ['quest', 'muted'] };
@@ -207,7 +207,7 @@ function openCheckin() {
     try { if (await finish()) closeWindow(dlg); } finally { saving = false; }
   };
   const finish = async () => {
-    const { addTask } = await import('./actions.js?v=1.0.134');
+    const { addTask } = await import('./actions.js?v=1.0.135');
     for (const inp of dlg.querySelectorAll('[data-ckstep]')) if (inp.value.trim() && !(await addTask({ title: inp.value.trim() }, { parent: inp.dataset.ckstep, date: '' }))) return false; // Cancel in the backup question
     for (const cb of dlg.querySelectorAll('[data-ckfocus]')) { const g = goalById(cb.dataset.ckfocus); if (!!(g && g.focus) !== cb.checked) await setFocus(cb.dataset.ckfocus, cb.checked); }
     for (const cb of dlg.querySelectorAll('[data-ckpause]')) if (cb.checked) await pauseGoal(cb.dataset.ckpause, true);

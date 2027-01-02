@@ -1,23 +1,23 @@
 // Event editor (uses the same side sheet as the task editor). Saves as you go.
 // Online events can hold a link ("Join"), offline events a place (with a button that opens it in Google Maps). Birthdays are all-day, yearly and have no folder.
-import { state } from './state.js?v=1.0.134';
-import { updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.134';
-import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.134';
-import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.134';
-import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.134';
-import { parseNeed } from './parse.js?v=1.0.134';
-import { toggleWithHamster } from './hamster.js?v=1.0.134';
-import { shownDay, hasOtherDates } from './series.js?v=1.0.134';
-import { putTime, notATime } from './timepick.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { showToast } from './toast.js?v=1.0.134';
-import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, clockChange, afterPress } from './edmenu.js?v=1.0.134';
-import { makeEditor, onlyTyped, sheetHead, typedNew, typedTitle } from './sheet.js?v=1.0.134';
-import { linkWaits, placeRow, showMap, typedLink } from './placelink.js?v=1.0.134';
-import { openWindow, closeWindow } from './ui.js?v=1.0.134';
-import { openEditor } from './editor.js?v=1.0.134';
-import { addMinutes, esc, radios } from './helpers.js?v=1.0.134';
-import { eventById, taskById } from './lookup.js?v=1.0.134';
+import { state } from './state.js?v=1.0.135';
+import { updateEvent, changeEvent, removeEvent, separateDates, addEvent, folderMsg, restoreEvent, addNeed, reopenNeed, setAsk } from './actions.js?v=1.0.135';
+import { webLink, isSeries, occursOn, seriesText, endOf, movedTime, timeSpan, timesTo, nextDayOf, stepsOf, formatDay } from './model.js?v=1.0.135';
+import { doneFor, waitsFor, asksFor, NEEDS_MAX } from './needs.js?v=1.0.135';
+import { needsOn, needBanner, needRows, asksOn } from './needview.js?v=1.0.135';
+import { parseNeed } from './parse.js?v=1.0.135';
+import { toggleWithHamster } from './hamster.js?v=1.0.135';
+import { shownDay, hasOtherDates } from './series.js?v=1.0.135';
+import { putTime, notATime } from './timepick.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { showToast } from './toast.js?v=1.0.135';
+import { toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen, clockChange, afterPress } from './edmenu.js?v=1.0.135';
+import { makeEditor, onlyTyped, sheetHead, typedNew, typedTitle } from './sheet.js?v=1.0.135';
+import { linkWaits, placeRow, showMap, typedLink } from './placelink.js?v=1.0.135';
+import { openWindow, closeWindow } from './ui.js?v=1.0.135';
+import { openEditor } from './editor.js?v=1.0.135';
+import { addMinutes, esc, radios } from './helpers.js?v=1.0.135';
+import { eventById, taskById } from './lookup.js?v=1.0.135';
 
 const sheet = document.getElementById('editor');
 const TYPES = [['online', 'online', 'Online'], ['offline', 'offline', 'Offline'], ['birthday', 'birthday', 'Birthday']];

@@ -1,16 +1,16 @@
 // "Steps" in the editors of a task and a quest: the list, the field for a new step, and below it the tasks that are already
 // there and fit what is typed, so a task can become a step without leaving the editor.
-import { state } from './state.js?v=1.0.134';
-import { isActive } from './model.js?v=1.0.134';
-import { isGoal } from './goals-model.js?v=1.0.134';
-import { askKind } from './needs.js?v=1.0.134';
-import { canLink, isAbove } from './steps.js?v=1.0.134';
-import { matchItem } from './search.js?v=1.0.134';
-import { addMain } from './actions.js?v=1.0.134';
-import { statusIcon, stepTree } from './needview.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { esc } from './helpers.js?v=1.0.134';
-import { canWriteNew, folderById, goalsById, mainTasks, neededFor, stepsIn, taskById } from './lookup.js?v=1.0.134';
+import { state } from './state.js?v=1.0.135';
+import { isActive } from './model.js?v=1.0.135';
+import { isGoal } from './goals-model.js?v=1.0.135';
+import { askKind } from './needs.js?v=1.0.135';
+import { canLink, isAbove } from './steps.js?v=1.0.135';
+import { matchItem } from './search.js?v=1.0.135';
+import { addMain } from './actions.js?v=1.0.135';
+import { statusIcon, stepTree } from './needview.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { esc } from './helpers.js?v=1.0.135';
+import { canWriteNew, folderById, goalsById, mainTasks, neededFor, stepsIn, taskById } from './lookup.js?v=1.0.135';
 
 const sheet = document.getElementById('editor');
 const SHOWN = 4;

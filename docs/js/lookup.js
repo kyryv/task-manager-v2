@@ -1,8 +1,8 @@
 // Finds things in the store by their id, and the rules for folders inside folders. It reads the store and changes nothing.
-import { state } from './state.js?v=1.0.134';
-import { findIn, stepsInOrder } from './model.js?v=1.0.134';
-import { lateFor, mainsOf } from './steps.js?v=1.0.134';
-import { WRITE_NEW, detailKey } from './kinds.js?v=1.0.134';
+import { state } from './state.js?v=1.0.135';
+import { findIn, stepsInOrder } from './model.js?v=1.0.135';
+import { lateFor, mainsOf } from './steps.js?v=1.0.135';
+import { WRITE_NEW, detailKey } from './kinds.js?v=1.0.135';
 
 /* ---------- by id (undefined = there is none) ---------- */
 export const taskById = (id) => findIn(state.tasks, id);

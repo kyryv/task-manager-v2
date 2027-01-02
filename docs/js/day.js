@@ -1,20 +1,20 @@
 // Day panel: the list for the selected day (overdue · due today · to do, done collapsed) and the schedule
 // with timed tasks. Rows and timed blocks can be dragged (see dnd.js); clicking a row opens the editor.
-import { keeper } from './draw.js?v=1.0.134';
-import { state, loadPrefs } from './state.js?v=1.0.134';
+import { keeper } from './draw.js?v=1.0.135';
+import { state, loadPrefs } from './state.js?v=1.0.135';
 import {
   formatHeading, formatDay, isActive, isDoneToday,
-  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, mapLink, waitText } from './model.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { folderDisplay } from './folders.js?v=1.0.134';
-import { habitsForDay } from './goals.js?v=1.0.134';
-import { isQuest } from './goals-model.js?v=1.0.134';
-import { hasReminder } from './reminders.js?v=1.0.134';
-import { missedNeed } from './needs.js?v=1.0.134';
-import { needsOn, needCls, needMark, needWords, lateMark, statusIcon } from './needview.js?v=1.0.134';
-import { openEditor } from './editor.js?v=1.0.134';
-import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.134';
-import { detailOf, folderById, goalsById, mainTasks, neededFor, taskById } from './lookup.js?v=1.0.134';
+  progressOf, repeatLabel, ymd, addDays, eventsOn, holidaysOn, deadlinesNear, byTime, shareWidth, firstHourOf, withoutDay, dayLists, movableToToday, skipMissed, isMoment, laterRepeats, endOf, eventsInto, mapLink, waitText } from './model.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { folderDisplay } from './folders.js?v=1.0.135';
+import { habitsForDay } from './goals.js?v=1.0.135';
+import { isQuest } from './goals-model.js?v=1.0.135';
+import { hasReminder } from './reminders.js?v=1.0.135';
+import { missedNeed } from './needs.js?v=1.0.135';
+import { needsOn, needCls, needMark, needWords, lateMark, statusIcon } from './needview.js?v=1.0.135';
+import { openEditor } from './editor.js?v=1.0.135';
+import { esc, fromMin, minuteNow, pad, plural, toMin } from './helpers.js?v=1.0.135';
+import { detailOf, folderById, goalsById, mainTasks, neededFor, taskById } from './lookup.js?v=1.0.135';
 
 export const HOUR_PX = 40, LAST_HOUR = 23;
 const FIRST_HOUR = 6; // the usual start; a day with an earlier item starts earlier

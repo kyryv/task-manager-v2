@@ -1,10 +1,10 @@
 // The place and the link of a task or an event: the fields, and the buttons beside them that open Google Maps or the page.
 // The buttons follow the text while you type. Nothing goes to another website before a click.
-import { mapLink, webLink } from './model.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { showToast } from './toast.js?v=1.0.134';
-import { esc } from './helpers.js?v=1.0.134';
-import { typedIn } from './sheet.js?v=1.0.134';
+import { mapLink, webLink } from './model.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { showToast } from './toast.js?v=1.0.135';
+import { esc } from './helpers.js?v=1.0.135';
+import { typedIn } from './sheet.js?v=1.0.135';
 
 const go = (id, ic, title) => `<a class="btn icon" id="${id}" target="_blank" rel="noopener noreferrer" title="${title}" hidden>${icon(ic, 16)}</a>`;
 function aim(a, to, label) {

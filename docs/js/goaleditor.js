@@ -3,25 +3,25 @@
 //   then the side sheet for the rest (steps, done-when, deadline, folder, Focus, reminder).
 //   New habit: a dialog (what · how much · how often); the sheet edits it later and fixes past days.
 // Both save as you go, like the task and event editors.
-import { toggleWithHamster } from './hamster.js?v=1.0.134';
-import { state } from './state.js?v=1.0.134';
+import { toggleWithHamster } from './hamster.js?v=1.0.135';
+import { state } from './state.js?v=1.0.135';
 import {
   startEdits, addQuest, updateQuest, setFocus, pauseGoal, addHabit, updateHabit, removeGoal, logHabit, toggleDone, remove, update, folderMsg, FOCUS_MAX, restore, restoreHabit,
-} from './actions.js?v=1.0.134';
-import { formatDay, addDays } from './model.js?v=1.0.134';
-import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './goals-model.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { showToast } from './toast.js?v=1.0.134';
-import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen } from './edmenu.js?v=1.0.134';
-import { makeEditor, onlyTyped, sheetHead, typedIn, typedNew, typedTitle } from './sheet.js?v=1.0.134';
-import { defaultBefore } from './reminders.js?v=1.0.134';
-import { taskReminder } from './reminders-model.js?v=1.0.134';
-import { habitChart, habitStats } from './goals.js?v=1.0.134';
-import { paintFinds, paintSteps, stepsField, takeFound } from './stepfield.js?v=1.0.134';
-import { openWindow, closeWindow } from './ui.js?v=1.0.134';
-import { openEditor } from './editor.js?v=1.0.134';
-import { chooseRadio, esc, radios, short } from './helpers.js?v=1.0.134';
-import { goalById, goalsById, mainTasks, stepsIn, taskById } from './lookup.js?v=1.0.134';
+} from './actions.js?v=1.0.135';
+import { formatDay, addDays } from './model.js?v=1.0.135';
+import { isSubQuest, UNITS, amountOn, weekday, round2, newQuestGoal } from './goals-model.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { showToast } from './toast.js?v=1.0.135';
+import { addStep, toolBtn, folderChip, paintTools, openMenu, closeMenu, menuOpen } from './edmenu.js?v=1.0.135';
+import { makeEditor, onlyTyped, sheetHead, typedIn, typedNew, typedTitle } from './sheet.js?v=1.0.135';
+import { defaultBefore } from './reminders.js?v=1.0.135';
+import { taskReminder } from './reminders-model.js?v=1.0.135';
+import { habitChart, habitStats } from './goals.js?v=1.0.135';
+import { paintFinds, paintSteps, stepsField, takeFound } from './stepfield.js?v=1.0.135';
+import { openWindow, closeWindow } from './ui.js?v=1.0.135';
+import { openEditor } from './editor.js?v=1.0.135';
+import { chooseRadio, esc, radios, short } from './helpers.js?v=1.0.135';
+import { goalById, goalsById, mainTasks, stepsIn, taskById } from './lookup.js?v=1.0.135';
 
 const sheet = document.getElementById('editor');
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
@@ -177,7 +177,7 @@ export function newQuest(title = '', { due = '', goal = 0, unit = '', cat = stat
     saving = false;
     if (!id) return; // Cancel in the backup question: the text stays
     closeWindow(d);
-    const { set } = await import('./state.js?v=1.0.134'); set({ openFolder: 'quests' }); openQuestEditor(id);
+    const { set } = await import('./state.js?v=1.0.135'); set({ openFolder: 'quests' }); openQuestEditor(id);
   };
   d.onclick = (e) => {
     if (opt.click(e)) return;
@@ -219,7 +219,7 @@ export function newHabit(title = '', quest = '', { target = 20, unit = 'minutes'
     saving = false;
     if (!id) return;
     closeWindow(d);
-    const { set } = await import('./state.js?v=1.0.134'); set({ openFolder: 'habits' });
+    const { set } = await import('./state.js?v=1.0.135'); set({ openFolder: 'habits' });
   };
   d.onclick = (e) => {
     if (opt.click(e)) return;

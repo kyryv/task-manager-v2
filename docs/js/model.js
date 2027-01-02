@@ -2,8 +2,8 @@
 // Pure functions only (no browser or Firebase code), so they can be tested with Node.
 // Task format and repeat rules are copied from v1 (docs/app.js in kyryv/task-manager) so both
 // versions read and write exactly the same documents. See FIREBASE-HANDOFF.md, section 4.
-import { fromMin, isDay, isTime, pad, toMin } from './helpers.js?v=1.0.134';
-import { linkedSteps, mainsOf, neededBy, orderIn } from './steps.js?v=1.0.134';
+import { fromMin, isDay, isTime, pad, toMin } from './helpers.js?v=1.0.135';
+import { linkedSteps, mainsOf, neededBy, orderIn } from './steps.js?v=1.0.135';
 
 /* ---------- ids ---------- */
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

@@ -15,12 +15,12 @@
 // somebody types), instead() (→ id of another item, when this one is gone), waits() (typed text that is not complete),
 //   trash           it can show an item that is in Trash
 //   whole           it is drawn again also while somebody types; the text and the cursor stay
-import { set, state, subscribe } from './state.js?v=1.0.134';
-import { startEdits, keepEdits, discardEdits, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.134';
-import { icon } from './icons.js?v=1.0.134';
-import { remember, giveBack } from './focus.js?v=1.0.134';
-import { halfTyped, saveTime } from './timepick.js?v=1.0.134';
-import { afterPress, closeMenu, endTyping, follow, oneLine, titleLeft, typed, unfinished } from './edmenu.js?v=1.0.134';
+import { set, state, subscribe } from './state.js?v=1.0.135';
+import { startEdits, keepEdits, discardEdits, deletedElsewhere, askRestore, sayGone } from './actions.js?v=1.0.135';
+import { icon } from './icons.js?v=1.0.135';
+import { remember, giveBack } from './focus.js?v=1.0.135';
+import { halfTyped, saveTime } from './timepick.js?v=1.0.135';
+import { afterPress, closeMenu, endTyping, follow, oneLine, titleLeft, typed, unfinished } from './edmenu.js?v=1.0.135';
 
 const sheet = document.getElementById('editor');
 const editors = [];
