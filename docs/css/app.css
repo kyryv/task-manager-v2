@@ -1354,7 +1354,7 @@ button.chip.dl7:hover { border-color: var(--accent); }
 }
 
 /* ---------- steps and goals (1.0.135) ---------- */
-/* The round button of a goal with open steps folds them. Its icon changes as the folder icon does, without a light circle. */
+/* The round button of a task or a goal with open steps folds them. Its icon changes as the folder icon does, without a light circle. */
 .foldbtn { display: grid; }
 .foldbtn > span { grid-area: 1 / 1; display: inline-flex; color: inherit; }
 .foldbtn .hbk { opacity: 0; }

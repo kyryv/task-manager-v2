@@ -8,7 +8,7 @@ import { purge, purgeEvents, purgeGoals, exportBackup, setSetting, importSetting
 import { changeFolders, foldersReady, restore, restoreEvent, restoreHabit, importData } from './actions.js?v=1.0.134';
 import { formatDay, isActive, isRoot, isOverdue, isDueSoon, progressOf, stepsOf, repeatLabel, newId, ymd, comingEvents, isSeries, nextDayOf, refusedText, waitText } from './model.js?v=1.0.134';
 import { icon, FOLDER_ICONS, deskIcon } from './icons.js?v=1.0.134';
-import { isGoal, isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.134';
+import { isQuest, isTrophy, isSubQuest, questGoal, questPace, PACE_LABEL, plannedOn, amountOn, weekTotal } from './goals-model.js?v=1.0.134';
 import { fold, foldBtn, isFolded, lateMark, needsOn, needCls, needMark, sharedMark, statusIcon } from './needview.js?v=1.0.134';
 import { neededBy, notNeeded } from './steps.js?v=1.0.134';
 import { hasReminder } from './reminders.js?v=1.0.134';
@@ -167,14 +167,14 @@ function taskRow(t, depth = 0, { when, under = '', deep = false } = {}) {
     + (quest && t.kind !== 'count' && t.status === 'active' ? `${sub ? '' : ' data-drop="quest"'} data-quest-id="${esc(t.id)}"` : '');
   const stepDrop = depth ? ` data-drop="steprow" data-row-id="${esc(t.id)}" data-under="${esc(under)}"` : !quest && t.status === 'active' ? ` data-drop="toprow" data-row-id="${esc(t.id)}"` : '';
   return `<li${stepDrop} class="trow${t.status === 'done' ? ' done' : ''}${depth ? ' step' : ''}${quest ? ' strong' : ''}" data-drag-id="${esc(t.id)}" ${open} style="--depth:${depth}" tabindex="0" data-kbclick>
-    ${(quest && !deep && foldBtn(t, cls)) || `<button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>`}
+    ${(!deep && foldBtn(t, cls, ic)) || `<button type="button" class="check ${cls}" data-toggle="${esc(t.id)}" aria-label="${t.status === 'done' ? 'Reopen' : 'Complete'} “${esc(t.title)}”">${icon(ic, 16)}</button>`}
     <span class="title">${esc(t.title)}</span><span class="wc ${wcls}">${whenText}</span><span class="wi ${icls}">${info}</span></li>`;
 }
-// Without the steps that are done: the Done window has them all. A goal can be folded (needview.js).
+// Without the steps that are done: the Done window has them all. Any task can be folded (needview.js).
 function withSteps(t, depth, out, under = '') {
   const last = depth >= 3; // the steps of the third level are only in the editors
   out.push(taskRow(t, depth, { under, deep: last }));
-  if (!last && !(isGoal(t, goalsById()) && isFolded(t.id))) stepsIn(t.id).filter((s) => s.status !== 'done').forEach((s) => withSteps(s, depth + 1, out, t.id));
+  if (!last && !isFolded(t.id)) stepsIn(t.id).filter((s) => s.status !== 'done').forEach((s) => withSteps(s, depth + 1, out, t.id));
 }
 function habitRow(h) {
   const r = state.reminders.find((x) => x.id === 'h_' + h.id && !x.off);
@@ -461,12 +461,12 @@ function syncName(n) {
   if (want === 'Edit') n._chk = setTimeout(() => syncName(n), 120);
 }
 const DECODE_ICON = { frames: 2, every: 65 };
-const FOLD_ICON = { frames: 1, every: 45 }; // the button of a goal is pressed often, so it is faster
+const FOLD_ICON = { frames: 2, every: 44 }; // the button that folds steps is pressed often, so it is a little faster
 function decodeIcon(btn, toBack) {
   const show = toBack ? btn.querySelector('.hbk') : btn.querySelector('.hic');
   const hide = toBack ? btn.querySelector('.hic') : btn.querySelector('.hbk');
   if (!show || !hide) return;
-  const own = btn.matches('.foldbtn'); // a goal keeps the colour of its state
+  const own = btn.matches('.foldbtn'); // it keeps the colour of its state
   if (own) { if (btn._on === toBack) return; btn._on = toBack; }
   clearInterval(btn._dc);
   const final = show.dataset.final || (show.dataset.final = show.innerHTML);

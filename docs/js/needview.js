@@ -40,19 +40,19 @@ export function needBanner(n) {
   return `<div class="needban${needCls(n)}">${icon('lock', 16)}<span>Not ready yet: ${n.no ? `no ${n.no}` : `${n.open} to do first`}${n.state === 'late' ? '. Something is late' : ''}</span></div>`;
 }
 
-/* ---------- a goal with open steps: its button folds them ---------- */
-// Which goals are folded is a matter of this device, like the sizes of the panels.
+/* ---------- a task or a goal with open steps: its button folds them ---------- */
+// Which ones are folded is a matter of this device, like the sizes of the panels.
 export const isFolded = (id) => (loadPrefs().folded || []).includes(id);
 export function fold(id) {
   const was = loadPrefs().folded || [], now = was.includes(id) ? was.filter((x) => x !== id) : [...was.filter(taskById), id];
   savePrefs({ folded: now });
   set({});
 }
-// → the button, or '' when there is nothing to fold: then it completes the goal, as for any task. folders.js moves the icons.
-export function foldBtn(t, cls) {
+// → the button, or '' when there is nothing to fold: then it completes the task. ic = its icon. folders.js moves the icons.
+export function foldBtn(t, cls, ic = 'quest') {
   const n = stepsIn(t.id).filter((s) => s.status === 'active').length; if (!n || t.status !== 'active' || t.kind === 'count') return '';
   const shut = isFolded(t.id), label = `${shut ? 'Show' : 'Hide'} ${n === 1 ? 'the open step' : `the ${n} open steps`} of “${t.title}”`;
-  return `<button type="button" class="check foldbtn ${cls}" data-fold="${esc(t.id)}" aria-expanded="${!shut}" aria-label="${esc(label)}" title="${shut ? 'Show' : 'Hide'} the steps"><span class="hic">${icon('quest', 16)}</span><span class="hbk">${icon(shut ? 'right' : 'unfold', 16)}</span></button>`;
+  return `<button type="button" class="check foldbtn ${cls}" data-fold="${esc(t.id)}" aria-expanded="${!shut}" aria-label="${esc(label)}" title="${shut ? 'Show' : 'Hide'} the steps"><span class="hic">${icon(ic, 16)}</span><span class="hbk">${icon(shut ? 'right' : 'unfold', 16)}</span></button>`;
 }
 
 /* ---------- the rows ---------- */
